@@ -1,6 +1,6 @@
 # CUSTOM-128 修正成本统计浮动窗口
 
-- 状态：已验证（定向回归）。真实桌面的人工验收保留在 OpenSpec。
+- 状态：已验证（定向回归）。真实桌面的人工验收进度随 OpenSpec 归档保留。
 - 功能分类：原功能修改。
 - 日期：2026-11-18（Asia/Shanghai）。
 - 工作分支：`codex/4.2.1/correction-metrics-floating-window`，起点 `48dd2729`。该起点已包含 [CUSTOM-127 Windows 启动修复](2026-11-18-fix-correction-metrics-windows-startup.md)，从集成节点 `08668196` 派生。集成目标为 `codex/4.2.1-baseline-organization`。
@@ -20,5 +20,5 @@
 - Windows `x-anylabeling-cu12` 的 `tests/test_correction_metrics` 和 `tests/test_labeling/test_correction_metrics_gate.py` 共 336 项通过。覆盖右侧列表保持隐藏、窗口滚动、手动刷新、关闭后继续记录、重开看到新数据及禁用功能。
 - Windows 原生 Qt 隐藏窗口复验通过，覆盖空窗口入口、模拟锁屏和解锁消息、载入第一张图片后建库及窗口关闭重开。OpenSpec 严格校验 21 项通过。
 - 扩展到整个 `tests/test_labeling` 时触发外层超时。停住的数字键保存用例单独通过，另有 5 项数字键用例拆开通过。其余标注用例拆跑也达到时限，期间出现的三项失败见[维护基线记录](../../reports/maintenance_baseline_20261117/full-recheck-summary.json)。Black 和 Flake8 在修改文件中的提示与父提交一致。
-- 本轮未执行全量 Windows、工具栏布局、点云、真实屏幕拖动或实际系统锁屏休眠。人工步骤见 [F4 验收清单](../../openspec/changes/add-annotation-correction-cost-statistics/manual-acceptance-checklist.md)。
+- 本轮未执行全量 Windows、工具栏布局、点云、真实屏幕拖动或实际系统锁屏休眠。人工步骤见 [F4 验收清单](../../openspec/changes/archive/2026-11-18-add-annotation-correction-cost-statistics/manual-acceptance-checklist.md)。
 - 可撤销本次独立功能提交恢复右侧栏面板。父提交中的 Windows 启动修复和独立保存的统计数据可保留。
