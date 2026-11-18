@@ -5,13 +5,25 @@
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
 | [remove-inspector-and-dense-review](changes/remove-inspector-and-dense-review/tasks.md) | 15/15 | 已实施并同步九份增量。Windows 完整范围的 14 个失败项均有基线记录。变更待归档 |
-| [add-annotation-correction-cost-statistics](changes/add-annotation-correction-cost-statistics/tasks.md) | 49/54 | 保留 5 项验收。当前范围为普通画布、统计面板的独立复核阶段及历史记录读取 |
+| [add-annotation-correction-cost-statistics](changes/add-annotation-correction-cost-statistics/tasks.md) | 49/54 | 浮动窗口已实现，统计与菜单入口回归 336 项通过。保留 5 项验收 |
 | [add-keypoint-display-presets](changes/add-keypoint-display-presets/tasks.md) | 0/22 | 方案暂停。适用范围为普通画布 |
 | [fix-windows-training-stop](changes/fix-windows-training-stop/tasks.md) | 0/5 | 训练停止问题已复现，修复方案待实施 |
 | [stabilize-maintenance-baseline](changes/stabilize-maintenance-baseline/tasks.md) | 9/9 | 维护规格校正及 Windows 训练停止对照完成 |
 | [organize-maintenance-baseline](changes/organize-maintenance-baseline/tasks.md) | 18/18 | 维护整理完成。原完整回归 20 个失败保留在该批次证据中 |
 
 [原密集复核](changes/archive/2026-11-18-add-dense-annotation-review-workflow/retirement-20261118.md)和[界面打磨](changes/archive/2026-11-18-polish-inspector-dense-review-ui/retirement-20261118.md)随产品退役封存，分别保持 61/66 和 20/20。旧增量和验收缺口随各自归档保留。[CUSTOM-126](../docs/custom_changes/2026-11-18-remove-inspector-and-dense-review.md)
+
+## 修正成本统计剩余验收
+
+浮动窗口已在本地提交 `7635663d` 实现，包含 Windows 空窗口启动修复 `48dd2729`。打开窗口或手动刷新可查看最新快照，关闭窗口后继续记录。以下 5 项仍待验收。[验证记录](changes/add-annotation-correction-cost-statistics/verification.md#2026-11-18-浮动窗口与-windows-启动复验) · [人工验收清单](changes/add-annotation-correction-cost-statistics/manual-acceptance-checklist.md)
+
+| 任务 | 还需完成 |
+| --- | --- |
+| [7.5](changes/add-annotation-correction-cost-statistics/tasks.md#L61) | 四语资源编译与分发检查。真实屏幕验证浮动窗口的移动、缩放、焦点及快捷键 |
+| [9.2](changes/add-annotation-correction-cost-statistics/tasks.md#L74) | 在真实桌面逐项验证矩形编辑、保存切图、继续修正及复核等操作，覆盖开启和关闭统计两种状态 |
+| [9.4](changes/add-annotation-correction-cost-statistics/tasks.md#L76) | 测量 30/300 矩形场景的 GUI 性能，以及 10,000 图/100,000 操作规模下的首屏、取消导出和心跳 |
+| [9.5](changes/add-annotation-correction-cost-statistics/tasks.md#L77) | 两位实际使用者用授权或自制样本开展对照试用 |
+| [10.4](changes/add-annotation-correction-cost-statistics/tasks.md#L85) | 在 GUI 验证关闭或回退后可正常打开、编辑、保存、导出旧标注，并核对统计库保留 |
 
 ---
 
