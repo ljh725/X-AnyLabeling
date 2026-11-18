@@ -1,6 +1,6 @@
 # 关键点三层显示验收清单
 
-状态为待执行。规格见 [KP 场景](specs/keypoint-display-presets/spec.md)，实施进度统一记录在 [任务清单](tasks.md)。历史试画说明见 [CUSTOM-122](../../../docs/custom_changes/2026-11-13-keypoint-three-layer-expression.md)。
+已完成原生窗口截图对照和程序点选复核，实际使用者的找点耗时、误判和首次点选记录待补。规格见 [KP 场景](specs/keypoint-display-presets/spec.md)，实施进度见 [任务清单](tasks.md)。[本轮验证报告](../../../reports/keypoint_display_presets_20261118/REPORT.md) · [CUSTOM-122](../../../docs/custom_changes/2026-11-13-keypoint-three-layer-expression.md)
 
 ## 配套样本
 
@@ -32,7 +32,7 @@
 | KP-15 | 5.1、5.2 | 符号边缘外少量可点，近邻点直接选最近者，列表同步 |
 | KP-16 | 5.2、5.3 | 点与当前矩形手柄重叠时手柄优先，拖动途中目标固定 |
 | KP-17 | 5.2 | 完全等距时按稳定规则直接选中，另一点可从对象列表选 |
-| KP-18 | 3.1、4.1、6.1 | 点、环、文字和命中同步显隐，临时显示恢复正确 |
+| KP-18 | 3.1、4.1、6.1 | 单项隐藏、过滤和全局标注开关同步影响点、环、文字和命中，恢复时按当前选择重新计算 |
 | KP-19 | 4.2、5.3、6.3 | 显示不写入描述、标注或撤销历史，正常编辑和导出仍有效 |
 
 ## 真实屏幕验收

@@ -1,11 +1,11 @@
 # OpenSpec 当前状态与历史记录
 
-更新于 2026-11-18。当前 5 个活动目录，合计 42/69，27 项未勾。各源 `tasks.md` 保留实际状态。
+更新于 2026-11-18。当前 5 个活动目录，合计 63/69，6 项未勾。各源 `tasks.md` 保留实际状态。
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
 | [remove-inspector-and-dense-review](changes/remove-inspector-and-dense-review/tasks.md) | 15/15 | 已实施并同步九份增量。Windows 完整范围的 14 个失败项均有基线记录。变更待归档 |
-| [add-keypoint-display-presets](changes/add-keypoint-display-presets/tasks.md) | 0/22 | 方案暂停。适用范围为普通画布 |
+| [add-keypoint-display-presets](changes/add-keypoint-display-presets/tasks.md) | 21/22 | 普通画布已实现。待记录实际使用者的找点耗时、误判与首次点选结果 |
 | [fix-windows-training-stop](changes/fix-windows-training-stop/tasks.md) | 0/5 | 训练停止问题已复现，修复方案待实施 |
 | [stabilize-maintenance-baseline](changes/stabilize-maintenance-baseline/tasks.md) | 9/9 | 维护规格校正及 Windows 训练停止对照完成 |
 | [organize-maintenance-baseline](changes/organize-maintenance-baseline/tasks.md) | 18/18 | 维护整理完成。原完整回归 20 个失败保留在该批次证据中 |

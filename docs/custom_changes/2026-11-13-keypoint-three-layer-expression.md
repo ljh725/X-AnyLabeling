@@ -1,12 +1,19 @@
 # CUSTOM-122：关键点三层表达与画布符号方案
 
-- 状态：**方案，未实施**。首版决策已写入 [OpenSpec 规格](../../openspec/changes/add-keypoint-display-presets/specs/keypoint-display-presets/spec.md)、[任务](../../openspec/changes/add-keypoint-display-presets/tasks.md)和[验收清单](../../openspec/changes/add-keypoint-display-presets/acceptance.md)。
-- 功能分类：原功能修改的后续设计，服务于密集复核中的框与关键点观察。
+- 状态：**已实现待验证**。普通画布代码、自动化和原生窗口样本已验证，实际使用者的对照记录待补。[OpenSpec 规格](../../openspec/changes/add-keypoint-display-presets/specs/keypoint-display-presets/spec.md) · [任务](../../openspec/changes/add-keypoint-display-presets/tasks.md) · [验收清单](../../openspec/changes/add-keypoint-display-presets/acceptance.md)
+- 功能分类：普通画布的可选显示与点选增强。
 - 创建日期：2026-11-13。最后更新：2026-11-18（Asia/Shanghai）。
 - 原始版本与基线提交：X-AnyLabeling 4.2.1；记录时 HEAD 为 `2b120beaf20968f2761022e53522c6080179e8f6`。
-- 实现提交 / PR：无。
-- 前置关系：承接 CUSTOM-121 的显示角色、点符号与编辑手柄分离设计；完整关键点审核仍另行规划。
-- 工作区边界：方案、概念示意图、OpenSpec、索引及操作记录。真实样本对照图随会话交付。
+- 工作分支：`codex/4.2.1/keypoint-display-tasks`，实施起点 `c03edc2c`，集成目标 `codex/4.2.1-baseline-organization`。
+- 实现提交：`ac3f9613`，本地保存，未推送、开 PR 或合入。
+- 前置关系：沿用原生画布的显隐入口、对象列表及矩形编辑手柄。完整关键点审核另行规划。
+- 工作区边界：源码、配置、翻译、专项测试、OpenSpec 和验证报告。原生窗口样本截图存于本机临时目录。
+
+## 2026-11-18 普通画布实现
+
+- 「视图」菜单提供关键点显示预设、关键点符号对照和关键点显示管理器。默认沿用原显示。用户设置统一保存精确标签别名、部位、侧别、符号和两档尺寸。
+- 画布以逻辑像素绘制部位符号和选中环。共享显隐、最近点命中和当前矩形手柄优先级。选中单点时在原有状态栏显示原始标签、组号及锁定、疑难状态。
+- 对照栏随图切换及映射更新，支持键盘横向浏览。发布资源包含中、英、日、韩四语。[本轮验证报告](../../reports/keypoint_display_presets_20261118/REPORT.md)
 
 ## 2026-11-16 首版决策
 
@@ -249,3 +256,4 @@ Canvas 从 CUSTOM-121 的有效可见性结果派生关键点样式，供点符�
 | 2026-11-13 | 按真实样本评审修订三层方案 | 更新两档符号、照片对比描边、单点解释、外围状态及统一显隐和命中规则 | 复核 `s1194` 静态对照；应用验证待实施 |
 | 2026-11-16 | 逐项确认首版范围、显示和操作 | 新增独立 OpenSpec 变更及两张本地样本的验收清单 | 已核对样本标注与场景对应关系，应用验收待实施 |
 | 2026-11-18 | 将任务清单与普通画布范围对齐 | 3.1 改为验证普通画布的单个标注隐藏、过滤和全局显隐，6.4 改为画布、标注和设置回归 | OpenSpec 严格校验通过，22 项编号及勾选状态已核对，进度 0/22 |
+| 2026-11-18 | 实施普通画布的关键点显示预设 | 保存别名和尺寸，接入符号、最近点命中、选中详情及对照栏，编译四语资源 | 画布 766 项通过。原生窗口核对 `s1194` 与 `s54`，实际使用者的对照记录待补 |
