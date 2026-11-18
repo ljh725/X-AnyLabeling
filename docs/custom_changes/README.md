@@ -20,6 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-128 | 修正成本统计浮动窗口 | 定向回归和 Windows 原生启动验证通过。支持手动刷新和关窗继续记录 | [定制记录](2026-11-18-correction-metrics-floating-window.md) |
 | CUSTOM-127 | Windows 空窗口打开修正成本统计崩溃 | 已修复。Windows 原生启动复验与 336 项自动化回归通过 | [定制记录](2026-11-18-fix-correction-metrics-windows-startup.md) |
 | CUSTOM-126 | 退役 Inspector 和 Dense Review | 已验证退役和旧数据兼容。Windows 全量保留既有失败 | [定制记录](2026-11-18-remove-inspector-and-dense-review.md) · [任务](../../openspec/changes/remove-inspector-and-dense-review/tasks.md) |
 | CUSTOM-125 | 维护基线规格校正与 Windows 训练停止复核 | 规格和链接已验证。训练停止延迟已确认，修复另立变更 | [定制记录](2026-11-18-stabilize-maintenance-baseline.md) |
@@ -33,7 +34,7 @@
 | CUSTOM-123 | Inspector 双屏导航简化（问题队列 + F1／F2 + 保存并复查） | 已验证：代码与自动化有证据；6.3 实际双屏按用户 2026-11-17 声明通过（仓库内未附截图）；已归档 | [实施与归档记录](2026-11-17-inspector-dual-screen-archive.md) · [归档变更](../../openspec/changes/archive/2026-11-17-simplify-inspector-dual-screen-navigation/tasks.md) · [操作说明](../zh_cn/inspector.md) |
 | CUSTOM-109 | Inspector 检查与复核工作流 | 11-10 按用户决定行政关闭并归档 55/55；原代码/自动化 52/55，另 3 项无新增人工证据 | [实施记录](2026-11-02-inspector-workflow.md) · [行政归档依据](../../openspec/changes/archive/2026-11-10-refactor-data-inspector-workflow/archive-decision-20261110.md) · [操作说明](../zh_cn/inspector.md) · [验证](../../openspec/changes/archive/2026-11-10-refactor-data-inspector-workflow/verification.md) |
 | CUSTOM-110 | 密集标注复核工作流 | 已退役并按 61/66 封存。原验收缺口与技术证据保留 | [退役决定](../../openspec/changes/archive/2026-11-18-add-dense-annotation-review-workflow/retirement-20261118.md) · [实施记录](2026-11-02-dense-annotation-review-workflow.md) · [归档任务](../../openspec/changes/archive/2026-11-18-add-dense-annotation-review-workflow/tasks.md) |
-| CUSTOM-111 | 修正成本统计 | 任务 49/54；菜单入口已接入启用设置和右侧栏面板；语言资源、真实屏幕 GUI 回归与性能、人工试用及回退验收待完成 | [状态记录](2026-11-03-correction-cost-statistics.md) · [任务](../../openspec/changes/add-annotation-correction-cost-statistics/tasks.md) · [验证](../../openspec/changes/add-annotation-correction-cost-statistics/verification.md) |
+| CUSTOM-111 | 修正成本统计 | 任务 49/54，菜单打开浮动统计窗口。语言资源、真实屏幕 GUI 回归与性能、人工试用及回退验收待完成 | [状态记录](2026-11-03-correction-cost-statistics.md) · [任务](../../openspec/changes/add-annotation-correction-cost-statistics/tasks.md) · [验证](../../openspec/changes/add-annotation-correction-cost-statistics/verification.md) |
 | CUSTOM-112～116 | v4.3.0 五项画布能力恢复（工具栏、滚轮导航、三态审核、仅填充透明度、显示参数保持） | 11-09 匹配性能与真实 DPI/双屏验收记录已完成；历史交付 bundle 本轮独立恢复 10/10 指纹一致，原路径已迁入本机归档；非新增人工验收 | [恢复记录](2026-11-04-canvas-controls-restore.md) · [最新实施结果](../../openspec/changes/archive/2026-11-17-restore-v430-canvas-controls/implementation-20261105.md) · [验证](../../openspec/changes/archive/2026-11-17-restore-v430-canvas-controls/verification.md) |
 | CUSTOM-117 | Ctrl + 左键拖拽多选（部分覆盖即选中） | 已验收并提交同步 GitHub（c58e16b6）；41 项交付专项通过，历史 225 项相关回归通过；11-06 用户实测确认 | [实现、修复与交付记录](2026-11-06-marquee-selection.md) |
 | CUSTOM-118 | 数字键提示条复核修复：图片生命周期禁用、显示设置同步、映射解析统一、打包翻译、刷新精简 | 已实现待验证；专项 87 项通过，受影响目录失败/挂起均已在基线 `f87fdfa8` 复现；真实屏幕人工验收未做 | [实施记录](2026-11-11-digit-key-hints.md) |

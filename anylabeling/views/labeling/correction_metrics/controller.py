@@ -333,6 +333,7 @@ class CorrectionMetricsController:
         except Exception as error:  # noqa: BLE001
             self.degrade("enter_image", error)
             self._round = None
+            self.refresh_panel()
             return False
         self._clock.attach(
             self._round.round_id,
@@ -341,6 +342,7 @@ class CorrectionMetricsController:
         )
         self._last_second = None
         self.tick()
+        self.refresh_panel()
         return True
 
     def leave_image(self):
@@ -353,6 +355,7 @@ class CorrectionMetricsController:
             self._round = None
         if self._store is not None:
             self._store.flush()
+        self.refresh_panel()
         return True
 
     # ------------------------------------------------------- edit observers
@@ -462,8 +465,10 @@ class CorrectionMetricsController:
             )
         except Exception as error:  # noqa: BLE001
             self.degrade("prediction_applied", error)
+            self.refresh_panel()
             return False
         self._clock.attach(self._round.round_id, ready=True)
+        self.refresh_panel()
         return True
 
     def prediction_unapplied(self, image_path, provenance=None):
@@ -812,16 +817,14 @@ class CorrectionMetricsController:
 
     # ------------------------------------------------------------ panel glue
     def show_panel(self):
-        """Create or raise the compact panel; never block annotation work."""
+        """Show the current snapshot in the reusable statistics window."""
         existing = getattr(self, "panel", None)
         panel = existing if existing is not None else self._build_panel()
         if panel is None:
             return False
         try:
             panel.refresh_with(self.current_row(draft=True), self.state())
-            panel.set_collapsed(False)
-            panel.show()
-            panel.raise_()
+            panel.show_panel()
             self.panel = panel
             return True
         except Exception as error:  # noqa: BLE001 - UI failure must not crash
@@ -851,12 +854,8 @@ class CorrectionMetricsController:
         try:
             from .panel import CorrectionMetricsPanel
 
-            sidebar = getattr(self.host, "right_sidebar", None)
-            layout = sidebar.layout() if sidebar is not None else None
             panel = CorrectionMetricsPanel(
-                self,
-                parent=sidebar if layout is not None else self.host,
-                scrollable=layout is not None,
+                self, parent=self.host, scrollable=True
             )
             panel.pause_requested.connect(self.pause)
             panel.finish_requested.connect(self.finish_round)
@@ -873,9 +872,6 @@ class CorrectionMetricsController:
             retry = getattr(panel, "retry_requested", None)
             if retry is not None:
                 retry.connect(self.retry_storage)
-            if layout is not None:
-                panel.hide()
-                layout.insertWidget(0, panel)
             return panel
         except Exception as error:  # noqa: BLE001
             self.degrade("panel", error)
@@ -891,8 +887,9 @@ class CorrectionMetricsController:
             return None
 
     def refresh_panel(self):
+        """Refresh a visible snapshot when its image or round changes."""
         panel = getattr(self, "panel", None)
-        if panel is None:
+        if panel is None or not panel.isVisible():
             return False
         try:
             panel.refresh_with(self.current_row(draft=True), self.state())

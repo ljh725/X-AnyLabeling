@@ -38,9 +38,9 @@ In short: **process = how much work you did; net = how much the result changed.*
 
 ---
 
-## 3. The panel: live cost for the current image
+## 3. Floating window for the current image snapshot
 
-The panel appears at the top of the right sidebar and shows data for the current image and round. The menu opens the sidebar and expands the panel while preserving canvas focus and selection.
+Choose **Workflow → Correction Cost Statistics** to open the floating window. Drag the title bar to move it, resize it, or close it and keep labeling. Recording continues while the feature is enabled. Open the window or click **Refresh snapshot** to see the latest values. Switching images or rounds also updates the snapshot.
 
 ### 3.1 What it shows
 
@@ -65,6 +65,7 @@ The panel appears at the top of the right sidebar and shows data for the current
 
 | Button | Action |
 | --- | --- |
+| Refresh snapshot | Load the latest results for the current image and round. |
 | Start recording / Pause timer / Resume timer | Switches according to the current timer state. |
 | Finish round | Enabled only when the round is saved, clean and unfinished; otherwise disabled with the reason in its tooltip (e.g. "Save the current version before marking it complete"). |
 | Continue correction | Appears once the round is complete; revokes completion and resumes timing. |
@@ -74,7 +75,7 @@ The panel appears at the top of the right sidebar and shows data for the current
 
 ### 3.3 Idle confirmation (never blocks, never auto-deducts)
 
-- After **120 seconds** without input, a bar appears: "Was this period spent reviewing?"
+- After **120 seconds** without input, opening the window or refreshing the snapshot displays the prompt "Was this period spent reviewing?"
 - It is a **prompt only**: it does not deduct time and does not block you (non-modal, never steals focus). The bar stays in the panel until you choose "Count as work" or "Exclude idle"; it also disappears when the round ends or the panel is collapsed.
 - Two choices:
   - **Count as work** — the idle period counts as review time (process time unchanged);
@@ -212,7 +213,7 @@ If this round is **not saved yet**: the draft view still shows the values above 
 ## 12. Known limitations
 
 - **Finishing a round is not a quality approval**: quality defaults to "not assessed"; only an explicitly sourced quality conclusion is recorded.
-- Scroll inside the panel to see more fields, or use the arrow next to the title to collapse the panel body.
+- Scroll inside the floating window to see more fields, or use the arrow at the top right to collapse the body.
 - **UI languages**: the feature ships built-in copy in Chinese, English, Japanese and Korean, but the compiled `.ts/.qm` catalogues have not been rebuilt yet, so some builds may still show the Chinese source strings or English.
 - **Only plain axis-aligned rectangles** are compared; rotated boxes, polygons, masks and points are excluded.
 - No mouse trails, typing frequency or employee identity are collected; no ranking, accuracy or "money saved" estimates are produced.

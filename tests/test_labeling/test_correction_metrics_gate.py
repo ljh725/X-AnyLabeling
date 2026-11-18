@@ -20,6 +20,7 @@ from anylabeling.views.labeling.label_widget import LabelingWidget
 from anylabeling.views.labeling.settings.runtime_applier import (
     SettingsRuntimeApplier,
 )
+from anylabeling.views.labeling.shape import Shape
 from anylabeling.views.mainwindow import MainWindow
 
 
@@ -108,6 +109,7 @@ def test_enabled_workflow_waits_for_first_image(view, tmp_path, scene_path):
     assert view.load_file(str(scene_path))
     assert view.correction_metrics is controller
     assert controller.enabled
+    assert controller.panel.field_text("round") != "N/A"
     assert list((tmp_path / "metrics").glob("*.sqlite3"))
 
 
@@ -145,7 +147,7 @@ def test_windows_event_filter_accepts_ctypes_msg(monkeypatch):
         event_filter.close()
 
 
-def test_enabled_workflow_action_shows_panel_in_the_sidebar(loaded_view):
+def test_enabled_workflow_opens_a_floating_snapshot_window(loaded_view):
     view = loaded_view
     view._config["correction_metrics_enabled"] = True
     view.toggle_right_sidebar()
@@ -158,14 +160,39 @@ def test_enabled_workflow_action_shows_panel_in_the_sidebar(loaded_view):
     controller = view.correction_metrics
     assert controller.enabled
     panel = controller.panel
-    assert view.right_sidebar.layout().indexOf(panel) >= 0
+    assert panel.isWindow()
+    assert panel.windowType() == QtCore.Qt.WindowType.Tool
+    assert view.right_sidebar.isHidden()
+    assert view.right_sidebar.layout().indexOf(panel) == -1
     assert panel.isVisible()
+    panel.resize(360, 320)
+    QtWidgets.QApplication.processEvents()
     scroll = panel.findChild(QtWidgets.QScrollArea)
     assert scroll.verticalScrollBar().maximum() > 0
-    panel.set_collapsed(True)
+
+    assert panel.field_text("transactions") == "0"
+    shape = Shape(label="person", shape_type="rectangle")
+    shape.points = [QtCore.QPointF(10, 10), QtCore.QPointF(40, 40)]
+    assert controller.edit("create", changed=[shape])
+    controller.tick()
+    assert panel.field_text("transactions") == "0"
+    panel.refresh_button.click()
+    assert panel.field_text("transactions") == "1"
+
+    assert panel.close()
+    assert not panel.isVisible()
+    assert controller.enabled
+    assert controller._clock_adapter.heartbeat.isActive()
+    shape.label = "vehicle"
+    assert controller.edit("relabel", changed=[shape])
+    assert not controller.refresh_panel()
+
     action.trigger()
     assert view.correction_metrics is controller
-    assert panel.body.isVisible()
+    assert controller.panel is panel
+    assert panel.isVisible()
+    assert panel.field_text("transactions") == "2"
+    assert view.right_sidebar.isHidden()
 
     SettingsRuntimeApplier(view).apply_correction_metrics(False)
     assert view.correction_metrics is None

@@ -278,14 +278,14 @@ def test_panel_and_children_never_take_focus(controller):
     panel = panel_of(controller)
     assert panel.focusPolicy() == Qt.FocusPolicy.NoFocus
     assert panel.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating) is True
-    assert panel.isWindow() is False
+    assert panel.isWindow() is True
 
     for widget in panel.findChildren(QWidget):
         assert widget.focusPolicy() == Qt.FocusPolicy.NoFocus, widget.objectName()
 
 
 def test_standalone_panel_is_a_tool_window_that_does_not_activate():
-    """7.5: a top-level panel is a Tool window; a sidebar panel stays a child."""
+    """7.5: a tool window opens without activating itself."""
     standalone = CorrectionMetricsPanel(None)
     try:
         assert standalone.windowFlags() & Qt.WindowType.Tool
@@ -301,27 +301,26 @@ def test_standalone_panel_is_a_tool_window_that_does_not_activate():
 
 
 def test_opening_the_panel_keeps_focus_and_selection(controller, host):
-    """7.5: showing the panel must not steal the canvas focus or its selection."""
+    """7.5: the tool window leaves the host's focus target and selection intact."""
     host.canvas.setFocus()
     QApplication.processEvents()
-    before_focus = QApplication.focusWidget()
+    assert host.focusWidget() is host.canvas
     host.canvas.set_selected([host.canvas.shapes[0]])
     before_selection = list(host.canvas.selected_shapes)
 
     panel = panel_of(controller)
     QApplication.processEvents()
 
-    after_focus = QApplication.focusWidget()
-    assert after_focus is before_focus
-    if after_focus is not None:
-        assert after_focus is not panel
-        assert not panel.isAncestorOf(after_focus)
+    assert panel.windowFlags() & Qt.WindowType.WindowDoesNotAcceptFocus
+    assert panel.testAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+    assert panel.focusWidget() is None
+    assert host.focusWidget() is host.canvas
     assert host.canvas.selected_shapes == before_selection
     assert panel.isVisible() is True
 
 
-def test_review_controls_fit_a_narrow_sidebar():
-    """7.5: the review button and stage tag fit 240 and 320 px without overlap."""
+def test_review_controls_fit_a_narrow_window():
+    """7.5: the review button and stage tag fit 320 and 460 px without overlap."""
     row = {
         "round_id": "0123456789abcdef0123456789abcdef",
         "origin": "unknown-existing",
@@ -381,10 +380,10 @@ def test_review_controls_fit_a_narrow_sidebar():
     try:
         assert panel.phase_tag.isHidden() is False
         assert panel.review_button.isHidden() is False
-        assert panel.minimumSizeHint().width() <= 240
+        assert panel.minimumSizeHint().width() <= 320
 
         leaves = (QLabel, QPushButton, QToolButton)
-        for width in (240, 320):
+        for width in (320, 460):
             panel.resize(width, panel.sizeHint().height())
             QApplication.processEvents()
             panel_width = panel.width()

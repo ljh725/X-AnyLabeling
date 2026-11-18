@@ -4335,8 +4335,6 @@ class LabelingWidget(LabelDialog):
             )
             return
 
-        if self.right_sidebar.isHidden():
-            self.toggle_right_sidebar()
         scope = controller.scope_roots
         if scope:
             # Make the started range visible instead of silent.

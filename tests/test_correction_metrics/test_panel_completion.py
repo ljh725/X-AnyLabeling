@@ -356,17 +356,17 @@ def test_excluded_idle_lowers_the_displayed_work_time(build_panel):
     assert widget.field_text("time") == i18n.tr("seconds", seconds=130)
 
 
-def test_idle_bar_fits_a_narrow_sidebar(build_panel):
+def test_idle_bar_fits_a_narrow_window(build_panel):
     controller = FakeController(
         row=make_row(completed=True, completion={"id": COMPLETION_ID}),
         saved=make_row(completed=True),
         state={"state": "closed", "seconds": 130.0, "idle_waiting": True},
     )
     widget = build_panel(controller)
-    assert widget.minimumSizeHint().width() <= 240
+    assert widget.minimumSizeHint().width() <= 320
 
     leaves = (QLabel, QPushButton, QToolButton)
-    widget.resize(240, widget.sizeHint().height())
+    widget.resize(320, widget.sizeHint().height())
     QApplication.processEvents()
     panel_width = widget.width()
     rectangles = []

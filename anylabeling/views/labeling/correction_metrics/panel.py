@@ -1,4 +1,4 @@
-"""Collapsible sidebar panel with the correction cost of the current image.
+"""Floating window for the current image's correction cost snapshot.
 
 The panel is a read-only view over a controller object.  It only calls the
 public surface documented for ``controller`` (``available``, ``enabled``,
@@ -16,10 +16,9 @@ the same segment.  A completed round shows its frozen time and completion
 record, offers "continue correction", and reports its quality on a separate
 row so completion is never presented as a quality approval.
 
-The panel is a read-only tool window: it never takes keyboard focus and never
-activates itself, so opening it cannot change the canvas selection or the
-shortcut target.  It also shows the dataset scope and offers the separate
-"start review" round.
+The tool window opens without activating itself, keeping the canvas selection
+and shortcut target. Values are refreshed on request and when the image or
+round changes. The collection session belongs to the labeling window.
 
 Design reference: D7 -- source / round / stage, timer state and seconds,
 starting and current rectangle counts, transactions, unique objects and
@@ -104,7 +103,7 @@ def format_rate(value):
 
 
 class _ElidedLabel(QLabel):
-    """Label that shortens with an ellipsis instead of widening the sidebar."""
+    """Label that shortens with an ellipsis instead of widening the window."""
 
     def __init__(self, alignment=None, parent=None):
         super().__init__("", parent)
@@ -142,7 +141,7 @@ class _ElidedLabel(QLabel):
 
 
 class _WrappedLabel(QLabel):
-    """Word-wrapped note that never forces the sidebar wider than it is."""
+    """Word-wrapped note that can shrink with the window."""
 
     def __init__(self, parent=None):
         super().__init__("", parent)
@@ -157,7 +156,7 @@ class _WrappedLabel(QLabel):
 
 
 class _Button(QPushButton):
-    """Push button that can shrink below its label so 240px sidebars fit."""
+    """Push button that can shrink below its label in narrow windows."""
 
     def minimumSizeHint(self):  # noqa: N802 - Qt naming
         hint = super().minimumSizeHint()
@@ -165,7 +164,7 @@ class _Button(QPushButton):
 
 
 class CorrectionMetricsPanel(QWidget):
-    """Current-image correction cost, collapsible for a narrow right sidebar."""
+    """Current-image correction cost in a movable, nonmodal tool window."""
 
     #: Target value for ``controller.pause(value)``.
     pause_requested = pyqtSignal(bool)
@@ -179,7 +178,9 @@ class CorrectionMetricsPanel(QWidget):
     def __init__(
         self, controller=None, parent=None, *, language=None, scrollable=False
     ):
-        super().__init__(parent)
+        super().__init__(
+            parent, Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus
+        )
         self._controller = None
         self._row = None
         self._saved = None
@@ -190,18 +191,11 @@ class CorrectionMetricsPanel(QWidget):
         self._fields = {}
         self._row_labels = {}
         self._idle_handled = False
-        # 7.5: a read-only side panel must never take focus or activate.
-        # ``Qt.Tool`` is only applied when the panel is a top-level window: on a
-        # child widget it would turn the panel into a floating window, drop it
-        # out of the host layout and deactivate the canvas window on show().
         self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
-        if parent is None:
-            try:
-                self.setWindowFlags(self.windowFlags() | Qt.WindowType.Tool)
-            except Exception:  # noqa: BLE001 - flags are best effort
-                pass
         self._build(scrollable)
+        if scrollable:
+            self.resize(460, 540)
         for child in self.findChildren(QWidget):
             child.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.setObjectName("CorrectionMetricsPanel")
@@ -222,17 +216,16 @@ class CorrectionMetricsPanel(QWidget):
         header = QHBoxLayout()
         header.setContentsMargins(0, 0, 0, 0)
         header.setSpacing(2)
-        self.title_label = _ElidedLabel()
-        self.title_label.setObjectName("metrics_title")
-        font = self.title_label.font()
-        font.setBold(True)
-        self.title_label.setFont(font)
+        self.refresh_button = _Button()
+        self.refresh_button.setObjectName("metrics_refresh_button")
+        self.refresh_button.clicked.connect(self.refresh)
         self.toggle_button = QToolButton()
         self.toggle_button.setObjectName("metrics_toggle_button")
         self.toggle_button.setAutoRaise(True)
         self.toggle_button.setCursor(Qt.CursorShape.PointingHandCursor)
         self.toggle_button.clicked.connect(self._on_toggle_clicked)
-        header.addWidget(self.title_label, 1)
+        header.addWidget(self.refresh_button)
+        header.addStretch()
         header.addWidget(self.toggle_button, 0)
         root.addLayout(header)
 
@@ -383,7 +376,6 @@ class CorrectionMetricsPanel(QWidget):
             scroll.setHorizontalScrollBarPolicy(
                 Qt.ScrollBarPolicy.ScrollBarAlwaysOff
             )
-            scroll.setMaximumHeight(320)
             scroll.setWidget(self.body)
             self._body_container = scroll
         root.addWidget(self._body_container)
@@ -500,8 +492,10 @@ class CorrectionMetricsPanel(QWidget):
     def show_panel(self):
         """Host convenience: expand, show and raise the panel."""
         self.set_collapsed(False)
-        self.show()
-        self.raise_()
+        if self.isVisible():
+            self.raise_()
+        else:
+            self.show()
 
     # -------------------------------------------------------------- actions
     def _on_toggle_clicked(self):
@@ -641,12 +635,15 @@ class CorrectionMetricsPanel(QWidget):
     # ---------------------------------------------------------------- paint
     def _render(self):
         language = self._ui_language()
-        self.title_label.setText(tr("title", language=language))
+        ready = self._compute_ready()
+        self.setWindowTitle(tr("title", language=language))
+        self.refresh_button.setText(tr("refresh", language=language))
+        self.refresh_button.setEnabled(ready)
         for widget, key in self._label_specs:
             widget.setText(tr(key, language=language))
         self.unsaved_badge.setText(tr("unsaved", language=language))
 
-        if self._compute_ready():
+        if ready:
             self.banner.hide()
         else:
             self.banner.setText(metrics_pending_message(language))
