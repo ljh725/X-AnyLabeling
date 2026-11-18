@@ -28,7 +28,7 @@ class _WindowsSessionEvents(QAbstractNativeEventFilter):
     def nativeEventFilter(self, event_type, message):
         if bytes(event_type) == b"windows_generic_MSG":
             msg = self.message_type.from_address(int(message))
-            if msg.hwnd == self.hwnd:
+            if msg.hWnd == self.hwnd:
                 if msg.message == 0x02B1 and msg.wParam in (7, 8):
                     self.locked = msg.wParam == 7
                     self.changed(self.locked or self.asleep)

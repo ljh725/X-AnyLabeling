@@ -1,14 +1,18 @@
 """Exercise statistics through the actual labeling workflow menu."""
 
-import copy
+import ctypes
+from ctypes import wintypes
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
 from PyQt6 import QtCore, QtGui, QtWidgets
 
-from anylabeling import config as app_config, user_config
+from anylabeling import config as app_config
 from anylabeling.resources import resources  # noqa: F401
+from anylabeling.views.labeling.correction_metrics.clock_adapter import (
+    _WindowsSessionEvents,
+)
 from anylabeling.views.labeling.correction_metrics.controller import (
     CorrectionMetricsController,
 )
@@ -16,7 +20,6 @@ from anylabeling.views.labeling.label_widget import LabelingWidget
 from anylabeling.views.labeling.settings.runtime_applier import (
     SettingsRuntimeApplier,
 )
-from anylabeling.views.labeling.settings.schema import load_template_config
 from anylabeling.views.mainwindow import MainWindow
 
 
@@ -35,18 +38,9 @@ def view(tmp_path, monkeypatch):
     app = QtWidgets.QApplication.instance()
     monkeypatch.setattr(app_config, "_work_directory", str(tmp_path))
     config_file = tmp_path / "config.yaml"
-    monkeypatch.setattr(app_config, "current_config_file", str(config_file))
     monkeypatch.setenv("XANYLABELING_METRICS_DIR", str(tmp_path / "metrics"))
-    config = copy.deepcopy(load_template_config())
-    config["language"] = "zh_CN"
-    user_config.begin_session(
-        target_path=str(config_file),
-        origin="file",
-        template=copy.deepcopy(config),
-        effective=config,
-        ensure_created=True,
-        normalizer=app_config.normalize_user_config,
-    )
+    config_file.write_text("language: zh_CN\n", encoding="utf-8")
+    config = app_config.get_config(str(config_file), show_msg=False)
     window = MainWindow(app, config=config)
     window.resize(1280, 800)
     window.show()
@@ -83,14 +77,72 @@ def test_workflow_action_opens_the_opt_in_setting(view, tmp_path):
 
 
 @pytest.fixture
-def loaded_view(view, tmp_path):
+def scene_path(tmp_path):
     image_path = tmp_path / "scene.png"
     image = QtGui.QImage(64, 64, QtGui.QImage.Format.Format_RGB32)
     image.fill(QtCore.Qt.GlobalColor.white)
     assert image.save(str(image_path))
-    view.load_file(str(image_path))
-    assert view.filename == str(image_path)
+    return image_path
+
+
+@pytest.fixture
+def loaded_view(view, scene_path):
+    assert view.load_file(str(scene_path))
+    assert view.filename == str(scene_path)
     return view
+
+
+def test_enabled_workflow_waits_for_first_image(view, tmp_path, scene_path):
+    view._config["correction_metrics_enabled"] = True
+    assert not view.filename
+
+    view.actions.open_correction_metrics.trigger()
+    QtWidgets.QApplication.processEvents()
+
+    controller = view.correction_metrics
+    assert controller.panel.isVisible()
+    assert not controller.enabled
+    assert controller.scope_roots is None
+    assert not (tmp_path / "metrics").exists()
+
+    assert view.load_file(str(scene_path))
+    assert view.correction_metrics is controller
+    assert controller.enabled
+    assert list((tmp_path / "metrics").glob("*.sqlite3"))
+
+
+def test_windows_event_filter_accepts_ctypes_msg(monkeypatch):
+    hwnd = 42
+    host = SimpleNamespace(window=lambda: SimpleNamespace(winId=lambda: hwnd))
+    wts = SimpleNamespace(
+        WTSRegisterSessionNotification=Mock(return_value=1),
+        WTSUnRegisterSessionNotification=Mock(),
+    )
+    monkeypatch.setattr(
+        ctypes, "windll", SimpleNamespace(wtsapi32=wts), raising=False
+    )
+    suspended = []
+    event_filter = _WindowsSessionEvents(host, suspended.append)
+    message = wintypes.MSG()
+
+    try:
+        for target, event, parameter in (
+            (hwnd, 0, 0),  # Ordinary window message.
+            (hwnd, 0x02B1, 7),  # Lock the host session.
+            (hwnd + 1, 0x02B1, 8),  # Ignore another window.
+            (hwnd, 0x0218, 4),  # Suspend while locked.
+            (hwnd, 0x02B1, 8),  # Unlock while still suspended.
+            (hwnd, 0x0218, 18),  # Resume.
+        ):
+            message.hWnd = target
+            message.message = event
+            message.wParam = parameter
+            assert event_filter.nativeEventFilter(
+                b"windows_generic_MSG", ctypes.addressof(message)
+            ) == (False, 0)
+        assert suspended == [True, True, True, False]
+    finally:
+        event_filter.close()
 
 
 def test_enabled_workflow_action_shows_panel_in_the_sidebar(loaded_view):
