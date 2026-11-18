@@ -5,6 +5,7 @@ from typing import Any, Callable
 
 from PyQt6 import QtCore, QtGui
 
+from ..keypoint_display import PREFERENCE as KEYPOINT_DISPLAY_PREFERENCE
 from .schema import (
     SETTING_FIELD_MAP,
     SETTING_FIELDS,
@@ -139,6 +140,7 @@ class SettingsController(QtCore.QObject):
         self._runtime_keys = set(self._field_map) | {
             "digit_shortcuts",
             "show_digit_shortcuts",
+            KEYPOINT_DISPLAY_PREFERENCE,
             "keep_prev",
             "keep_prev_scale",
             "keep_prev_brightness",

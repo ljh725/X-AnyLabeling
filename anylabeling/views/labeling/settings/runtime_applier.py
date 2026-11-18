@@ -10,6 +10,7 @@ from PyQt6.QtCore import Qt
 from anylabeling.views.common.device_manager import device_manager
 
 from .. import utils
+from ..keypoint_display import PREFERENCE as KEYPOINT_DISPLAY_PREFERENCE
 from ..logger import logger
 from ..shape import Shape
 from ..utils.qt import apply_application_font
@@ -237,6 +238,9 @@ class SettingsRuntimeApplier:
         host.correction_metrics = None
 
     def apply_change(self, key: str, value: Any) -> None:
+        if key == KEYPOINT_DISPLAY_PREFERENCE:
+            self._widget.apply_keypoint_display_config(value)
+            return
         if key == "digit_shortcuts":
             self._widget.drawing_digit_shortcuts = copy.deepcopy(value or {})
             bar = getattr(self._widget, "digit_shortcut_bar", None)

@@ -37,6 +37,8 @@ class MainWindow(QMainWindow):
 
         self.setContentsMargins(0, 0, 0, 0)
         self.setWindowTitle(__appname__)
+        status_bar = QStatusBar()
+        self.setStatusBar(status_bar)
 
         main_layout = QVBoxLayout()
         main_layout.setContentsMargins(10, 2, 10, 10)
@@ -60,11 +62,9 @@ class MainWindow(QMainWindow):
             self.settings.remove("window/state")
             self.settings.sync()
 
-        status_bar = QStatusBar()
         status_bar.showMessage(
             f"{__appname__} v{__version__} - {__appdescription__}"
         )
-        self.setStatusBar(status_bar)
         self._restore_window_geometry()
 
     def closeEvent(self, event):

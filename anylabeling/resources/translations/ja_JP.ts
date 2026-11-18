@@ -11787,4 +11787,239 @@ Response preview:
         <translation>再試行</translation>
     </message>
 </context>
+<context>
+    <name>KeypointDisplay</name>
+    <message>
+        <source>Keypoint Display Presets</source>
+        <translation>キーポイント表示プリセット</translation>
+    </message>
+    <message>
+        <source>Keypoint Display Manager</source>
+        <translation>キーポイント表示マネージャー</translation>
+    </message>
+    <message>
+        <source>Keypoint Legend</source>
+        <translation>キーポイント記号の凡例</translation>
+    </message>
+    <message>
+        <source>Display name</source>
+        <translation>表示名</translation>
+    </message>
+    <message>
+        <source>Body part</source>
+        <translation>部位</translation>
+    </message>
+    <message>
+        <source>Side</source>
+        <translation>左右</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>記号</translation>
+    </message>
+    <message>
+        <source>Label aliases</source>
+        <translation>ラベルの別名</translation>
+    </message>
+    <message>
+        <source>Symbol size</source>
+        <translation>部位記号のサイズ</translation>
+    </message>
+    <message>
+        <source>Small dot size</source>
+        <translation>小点のサイズ</translation>
+    </message>
+    <message>
+        <source>Edit aliases</source>
+        <translation>別名を編集</translation>
+    </message>
+    <message>
+        <source>Add definition</source>
+        <translation>定義を追加</translation>
+    </message>
+    <message>
+        <source>Remove definition</source>
+        <translation>定義を削除</translation>
+    </message>
+    <message>
+        <source>One exact label per line</source>
+        <translation>1 行に元のラベルを 1 つ入力</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>なし</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>Group %s</source>
+        <translation>グループ %s</translation>
+    </message>
+    <message>
+        <source>Locked</source>
+        <translation>ロック済み</translation>
+    </message>
+    <message>
+        <source>Difficult</source>
+        <translation>難しい</translation>
+    </message>
+    <message>
+        <source>Diamond</source>
+        <translation>ひし形</translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <translation>円</translation>
+    </message>
+    <message>
+        <source>Semicircle</source>
+        <translation>半円</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>正方形</translation>
+    </message>
+    <message>
+        <source>Up triangle</source>
+        <translation>上向き三角形</translation>
+    </message>
+    <message>
+        <source>Down triangle</source>
+        <translation>下向き三角形</translation>
+    </message>
+    <message>
+        <source>Hexagon</source>
+        <translation>六角形</translation>
+    </message>
+    <message>
+        <source>Pentagon</source>
+        <translation>五角形</translation>
+    </message>
+    <message>
+        <source>Rounded bar</source>
+        <translation>角丸の横長長方形</translation>
+    </message>
+    <message>
+        <source>Enter a display name for every definition.</source>
+        <translation>すべての定義に表示名を入力してください。</translation>
+    </message>
+    <message>
+        <source>Display name '%s' is already used.</source>
+        <translation>表示名「%s」は既に使用されています。</translation>
+    </message>
+    <message>
+        <source>Label '%s' is already bound to '%s'. Remove that binding first.</source>
+        <translation>ラベル「%s」は既に「%s」に割り当てられています。先に割り当てを解除してください。</translation>
+    </message>
+    <message>
+        <source>The keypoint display settings are invalid.</source>
+        <translation>キーポイント表示設定が無効です。</translation>
+    </message>
+    <message>
+        <source>Nose</source>
+        <translation>鼻</translation>
+    </message>
+    <message>
+        <source>Eye</source>
+        <translation>目</translation>
+    </message>
+    <message>
+        <source>Left eye</source>
+        <translation>左目</translation>
+    </message>
+    <message>
+        <source>Right eye</source>
+        <translation>右目</translation>
+    </message>
+    <message>
+        <source>Ear</source>
+        <translation>耳</translation>
+    </message>
+    <message>
+        <source>Left ear</source>
+        <translation>左耳</translation>
+    </message>
+    <message>
+        <source>Right ear</source>
+        <translation>右耳</translation>
+    </message>
+    <message>
+        <source>Shoulder</source>
+        <translation>肩</translation>
+    </message>
+    <message>
+        <source>Left shoulder</source>
+        <translation>左肩</translation>
+    </message>
+    <message>
+        <source>Right shoulder</source>
+        <translation>右肩</translation>
+    </message>
+    <message>
+        <source>Elbow</source>
+        <translation>肘</translation>
+    </message>
+    <message>
+        <source>Left elbow</source>
+        <translation>左肘</translation>
+    </message>
+    <message>
+        <source>Right elbow</source>
+        <translation>右肘</translation>
+    </message>
+    <message>
+        <source>Wrist</source>
+        <translation>手首</translation>
+    </message>
+    <message>
+        <source>Left wrist</source>
+        <translation>左手首</translation>
+    </message>
+    <message>
+        <source>Right wrist</source>
+        <translation>右手首</translation>
+    </message>
+    <message>
+        <source>Hip</source>
+        <translation>股関節</translation>
+    </message>
+    <message>
+        <source>Left hip</source>
+        <translation>左股関節</translation>
+    </message>
+    <message>
+        <source>Right hip</source>
+        <translation>右股関節</translation>
+    </message>
+    <message>
+        <source>Knee</source>
+        <translation>膝</translation>
+    </message>
+    <message>
+        <source>Left knee</source>
+        <translation>左膝</translation>
+    </message>
+    <message>
+        <source>Right knee</source>
+        <translation>右膝</translation>
+    </message>
+    <message>
+        <source>Ankle</source>
+        <translation>足首</translation>
+    </message>
+    <message>
+        <source>Left ankle</source>
+        <translation>左足首</translation>
+    </message>
+    <message>
+        <source>Right ankle</source>
+        <translation>右足首</translation>
+    </message>
+</context>
 </TS>

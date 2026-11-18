@@ -11789,4 +11789,239 @@ Click Rebuild region plan</translation>
         <translation>Retry</translation>
     </message>
 </context>
+<context>
+    <name>KeypointDisplay</name>
+    <message>
+        <source>Keypoint Display Presets</source>
+        <translation>Keypoint Display Presets</translation>
+    </message>
+    <message>
+        <source>Keypoint Display Manager</source>
+        <translation>Keypoint Display Manager</translation>
+    </message>
+    <message>
+        <source>Keypoint Legend</source>
+        <translation>Keypoint Legend</translation>
+    </message>
+    <message>
+        <source>Display name</source>
+        <translation>Display name</translation>
+    </message>
+    <message>
+        <source>Body part</source>
+        <translation>Body part</translation>
+    </message>
+    <message>
+        <source>Side</source>
+        <translation>Side</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>Symbol</translation>
+    </message>
+    <message>
+        <source>Label aliases</source>
+        <translation>Label aliases</translation>
+    </message>
+    <message>
+        <source>Symbol size</source>
+        <translation>Symbol size</translation>
+    </message>
+    <message>
+        <source>Small dot size</source>
+        <translation>Small dot size</translation>
+    </message>
+    <message>
+        <source>Edit aliases</source>
+        <translation>Edit aliases</translation>
+    </message>
+    <message>
+        <source>Add definition</source>
+        <translation>Add definition</translation>
+    </message>
+    <message>
+        <source>Remove definition</source>
+        <translation>Remove definition</translation>
+    </message>
+    <message>
+        <source>One exact label per line</source>
+        <translation>One exact label per line</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>None</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>Left</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>Right</translation>
+    </message>
+    <message>
+        <source>Group %s</source>
+        <translation>Group %s</translation>
+    </message>
+    <message>
+        <source>Locked</source>
+        <translation>Locked</translation>
+    </message>
+    <message>
+        <source>Difficult</source>
+        <translation>Difficult</translation>
+    </message>
+    <message>
+        <source>Diamond</source>
+        <translation>Diamond</translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <translation>Circle</translation>
+    </message>
+    <message>
+        <source>Semicircle</source>
+        <translation>Semicircle</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>Square</translation>
+    </message>
+    <message>
+        <source>Up triangle</source>
+        <translation>Up triangle</translation>
+    </message>
+    <message>
+        <source>Down triangle</source>
+        <translation>Down triangle</translation>
+    </message>
+    <message>
+        <source>Hexagon</source>
+        <translation>Hexagon</translation>
+    </message>
+    <message>
+        <source>Pentagon</source>
+        <translation>Pentagon</translation>
+    </message>
+    <message>
+        <source>Rounded bar</source>
+        <translation>Rounded bar</translation>
+    </message>
+    <message>
+        <source>Enter a display name for every definition.</source>
+        <translation>Enter a display name for every definition.</translation>
+    </message>
+    <message>
+        <source>Display name '%s' is already used.</source>
+        <translation>Display name '%s' is already used.</translation>
+    </message>
+    <message>
+        <source>Label '%s' is already bound to '%s'. Remove that binding first.</source>
+        <translation>Label '%s' is already bound to '%s'. Remove that binding first.</translation>
+    </message>
+    <message>
+        <source>The keypoint display settings are invalid.</source>
+        <translation>The keypoint display settings are invalid.</translation>
+    </message>
+    <message>
+        <source>Nose</source>
+        <translation>Nose</translation>
+    </message>
+    <message>
+        <source>Eye</source>
+        <translation>Eye</translation>
+    </message>
+    <message>
+        <source>Left eye</source>
+        <translation>Left eye</translation>
+    </message>
+    <message>
+        <source>Right eye</source>
+        <translation>Right eye</translation>
+    </message>
+    <message>
+        <source>Ear</source>
+        <translation>Ear</translation>
+    </message>
+    <message>
+        <source>Left ear</source>
+        <translation>Left ear</translation>
+    </message>
+    <message>
+        <source>Right ear</source>
+        <translation>Right ear</translation>
+    </message>
+    <message>
+        <source>Shoulder</source>
+        <translation>Shoulder</translation>
+    </message>
+    <message>
+        <source>Left shoulder</source>
+        <translation>Left shoulder</translation>
+    </message>
+    <message>
+        <source>Right shoulder</source>
+        <translation>Right shoulder</translation>
+    </message>
+    <message>
+        <source>Elbow</source>
+        <translation>Elbow</translation>
+    </message>
+    <message>
+        <source>Left elbow</source>
+        <translation>Left elbow</translation>
+    </message>
+    <message>
+        <source>Right elbow</source>
+        <translation>Right elbow</translation>
+    </message>
+    <message>
+        <source>Wrist</source>
+        <translation>Wrist</translation>
+    </message>
+    <message>
+        <source>Left wrist</source>
+        <translation>Left wrist</translation>
+    </message>
+    <message>
+        <source>Right wrist</source>
+        <translation>Right wrist</translation>
+    </message>
+    <message>
+        <source>Hip</source>
+        <translation>Hip</translation>
+    </message>
+    <message>
+        <source>Left hip</source>
+        <translation>Left hip</translation>
+    </message>
+    <message>
+        <source>Right hip</source>
+        <translation>Right hip</translation>
+    </message>
+    <message>
+        <source>Knee</source>
+        <translation>Knee</translation>
+    </message>
+    <message>
+        <source>Left knee</source>
+        <translation>Left knee</translation>
+    </message>
+    <message>
+        <source>Right knee</source>
+        <translation>Right knee</translation>
+    </message>
+    <message>
+        <source>Ankle</source>
+        <translation>Ankle</translation>
+    </message>
+    <message>
+        <source>Left ankle</source>
+        <translation>Left ankle</translation>
+    </message>
+    <message>
+        <source>Right ankle</source>
+        <translation>Right ankle</translation>
+    </message>
+</context>
 </TS>

@@ -15,6 +15,7 @@ from anylabeling.views.labeling.utils.colormap import label_colormap
 from anylabeling.views.labeling.utils.theme import get_theme
 
 from .. import utils
+from .keypoint_markers import KeypointMarkers, display_name, translate
 from .point_fit import PointFitMixin
 from .rectangle_crosshair import RectangleCrosshairMixin
 from .rectangle_edge import RectangleEdgeMixin
@@ -178,6 +179,7 @@ class Canvas(
         self.shapes_redo = []
         self.current = None
         self.selected_shapes = []  # save the selected shapes here
+        self.keypoint_markers = KeypointMarkers()
         self.selected_shapes_copy = []
         self._marquee_start = None
         self._marquee_end = None
@@ -805,6 +807,46 @@ class Canvas(
             return True
         return bool(shape.selected) or shape is self.h_shape
 
+    def keypoint_visible(self, shape):
+        """Use the same effective visibility for marker paint and input."""
+        return self._overlay_visible(shape) and (
+            not self._hide_backround or shape.selected
+        )
+
+    def set_keypoint_preferences(self, preferences):
+        """Replace the preset without changing annotation selection or data."""
+        previous = self.keypoint_markers
+        if self.h_shape is not None and (
+            previous.applies(self.h_shape)
+            or (preferences.enabled and self.h_shape.shape_type == "point")
+        ):
+            self._clear_keypoint_hover()
+        previous.configure(preferences)
+        self.update()
+
+    def _clear_keypoint_hover(self):
+        self.un_highlight()
+        self.override_cursor(CURSOR_DEFAULT)
+        self.setToolTip("")
+        self.setStatusTip("")
+        self.vertex_selected.emit(False)
+        self.shape_hover_changed.emit()
+
+    def sync_keypoint_visibility(self):
+        """Clear an existing point tooltip when the point becomes hidden."""
+        shape = self.h_shape
+        if (
+            shape is not None
+            and self.keypoint_markers.applies(shape)
+            and not self.keypoint_visible(shape)
+        ):
+            self._clear_keypoint_hover()
+
+    def _keypoint_focus_context(self):
+        return self.keypoint_markers.focus_context(
+            self.shapes, self.selected_shapes, self.keypoint_visible
+        )
+
     # --- Live rectangle size readout and minimum-size rules -----------
 
     @property
@@ -1111,15 +1153,27 @@ class Canvas(
     def _shape_hit_candidates(self, point):
         """Return shapes under a point in interaction priority order."""
         candidates = []
+        keypoint_hits = []
         epsilon = self.epsilon / self.scale
+        markers = self.keypoint_markers
+        context = (
+            self._keypoint_focus_context()
+            if markers.preferences.enabled
+            else None
+        )
         for stack_index, shape in enumerate(self.shapes):
-            if not self.is_visible(shape):
-                continue
-            if not shape.visible:
-                continue
             # Focus/background hiding stops painting unselected shapes, so
             # they must not stay hittable as invisible targets.
-            if self._hide_backround and not shape.selected:
+            if not self.keypoint_visible(shape):
+                continue
+            if markers.applies(shape):
+                distance = markers.hit_distance(
+                    shape, point, self.scale, context
+                )
+                if distance is not None:
+                    keypoint_hits.append(
+                        ((distance, not shape.selected, -stack_index), shape)
+                    )
                 continue
             rect = shape.bounding_rect()
             area = max(0.0, rect.width()) * max(0.0, rect.height())
@@ -1187,7 +1241,35 @@ class Canvas(
                 candidates.append((priority, shape))
 
         candidates.sort(key=lambda item: item[0])
-        return [shape for _, shape in candidates]
+        ordered = [shape for _, shape in candidates]
+        if not keypoint_hits:
+            return ordered
+        keypoint_hits.sort(key=lambda item: item[0])
+        keys = [shape for _, shape in keypoint_hits]
+        rectangle = self._keypoint_rectangle_handle_at(point)
+        if rectangle is None:
+            return keys + ordered
+        return [
+            rectangle,
+            *keys,
+            *(shape for shape in ordered if shape is not rectangle),
+        ]
+
+    def _keypoint_rectangle_handle_at(self, point):
+        rectangle = self._point_fit_selected_rectangle()
+        if rectangle is None:
+            return None
+        if (
+            rectangle.nearest_vertex(point, self.epsilon / self.scale)
+            is not None
+        ):
+            return rectangle
+        if any(
+            utils.distance(center - point) <= radius
+            for center, radius, _ in self._rectangle_edge_handles(rectangle)
+        ):
+            return rectangle
+        return None
 
     def drawing(self):
         """Check if user is drawing (mode==CREATE)"""
@@ -3004,6 +3086,9 @@ class Canvas(
         # Update shape/vertex fill and tooltip value accordingly.
         # self.setToolTip(self.tr("Image"))
         for shape in self._shape_hit_candidates(pos):
+            if self.keypoint_markers.applies(shape):
+                self._set_keypoint_hover(shape)
+                break
             if (
                 not shape.locked
                 and shape.selected
@@ -3208,6 +3293,52 @@ class Canvas(
 
         if prev_hover_shape != self.h_shape:
             self.shape_hover_changed.emit()
+
+    def _set_keypoint_hover(self, shape):
+        if self.h_shape is not shape or self.h_vertex is not None:
+            self.un_highlight()
+            self.h_shape = shape
+        name = display_name(
+            self.keypoint_markers.definition(shape), shape.label
+        )
+        if shape.locked:
+            text = self.tr("Locked shape '%s'") % name
+        else:
+            text = self.tr("Click & drag to move shape '%s'") % name
+        if shape.difficult:
+            text += " · " + translate("Difficult")
+        self.setToolTip(text)
+        self.setStatusTip(text)
+        self.override_cursor(CURSOR_DEFAULT if shape.locked else CURSOR_GRAB)
+
+    def _sync_keypoint_press_hover(self, point):
+        if not self.keypoint_markers.preferences.enabled:
+            return
+        hits = self._shape_hit_candidates(point)
+        shape = hits[0] if hits else None
+        if shape is not None and self.keypoint_markers.applies(shape):
+            self._set_keypoint_hover(shape)
+        elif self.h_shape is not None and self.keypoint_markers.applies(
+            self.h_shape
+        ):
+            self._clear_keypoint_hover()
+        if (
+            shape is not None
+            and shape.shape_type == "rectangle"
+            and shape.selected
+            and not shape.locked
+            and any(
+                self.keypoint_markers.applies(candidate)
+                for candidate in hits[1:]
+            )
+        ):
+            index = shape.nearest_vertex(point, self.epsilon / self.scale)
+            if index is not None and (
+                shape is not self.h_shape or self.h_vertex != index
+            ):
+                self.un_highlight()
+                self.h_shape, self.h_vertex = shape, index
+                shape.highlight_vertex(index, shape.MOVE_VERTEX)
 
     def add_point_to_edge(self):
         """Add a point to current shape"""
@@ -3536,6 +3667,7 @@ class Canvas(
                     self.repaint()
                     ev.accept()
                     return
+                self._sync_keypoint_press_hover(pos)
                 if self.selected_edge():
                     self.add_point_to_edge()
                 elif (
@@ -3819,6 +3951,8 @@ class Canvas(
 
     def select_shape_point(self, point, multiple_selection_mode):  # noqa: C901
         """Select the first shape created which contains this point."""
+        if multiple_selection_mode:
+            self._sync_keypoint_press_hover(point)
         self._selected_group_id = None
         if self.selected_vertex():  # A vertex is marked for selection.
             index, shape = self.h_vertex, self.h_shape
@@ -5041,8 +5175,14 @@ class Canvas(
                     else preview_outline
                 )
 
-        # Draw degrees
+        # Draw committed keypoints once, separately from editing vertices.
+        markers = self.keypoint_markers
+        keypoints = []
         for shape in self.shapes:
+            if markers.applies(shape):
+                if self.keypoint_visible(shape):
+                    keypoints.append(shape)
+                continue
             if (
                 shape.selected or not self._hide_backround
             ) and self.is_visible(shape):
@@ -5122,6 +5262,15 @@ class Canvas(
                     p.drawPath(cp)
                     p.fillPath(cp, QtGui.QColor(255, 153, 0, 255))
 
+        markers.paint(
+            p,
+            keypoints,
+            self._keypoint_focus_context() if keypoints else None,
+            self.pixmap,
+            self.compare_pixmap,
+            int(self.split_position * self.pixmap.width()),
+            self.scale,
+        )
         self._paint_rotation_handles(p)
 
         self._paint_groups(p)
@@ -5205,7 +5354,7 @@ class Canvas(
             if label_bounds.isEmpty():
                 label_bounds = self.rect()
             for shape in self.shapes:
-                if not self._overlay_visible(shape):
+                if markers.applies(shape) or not self._overlay_visible(shape):
                     continue
                 if shape.label in [
                     "AUTOLABEL_OBJECT",
@@ -6296,6 +6445,10 @@ class Canvas(
         self._magic_wand_source = None
         self.pixmap = pixmap
         if clear_shapes:
+            if self.h_shape is not None and self.keypoint_markers.applies(
+                self.h_shape
+            ):
+                self._clear_keypoint_hover()
             self.shapes = []
             self.visible.clear()
             self.image_changed.emit()
@@ -6364,6 +6517,7 @@ class Canvas(
     def set_shape_visible(self, shape: Shape, value: bool) -> None:
         """Set visibility for a shape"""
         self.visible[shape] = value
+        self.sync_keypoint_visibility()
         self.invalidate_rectangle_size_issues()
         self.update()
 

@@ -11789,4 +11789,239 @@ Response preview:
         <translation>다시 시도</translation>
     </message>
 </context>
+<context>
+    <name>KeypointDisplay</name>
+    <message>
+        <source>Keypoint Display Presets</source>
+        <translation>키포인트 표시 프리셋</translation>
+    </message>
+    <message>
+        <source>Keypoint Display Manager</source>
+        <translation>키포인트 표시 관리자</translation>
+    </message>
+    <message>
+        <source>Keypoint Legend</source>
+        <translation>키포인트 기호 범례</translation>
+    </message>
+    <message>
+        <source>Display name</source>
+        <translation>표시 이름</translation>
+    </message>
+    <message>
+        <source>Body part</source>
+        <translation>부위</translation>
+    </message>
+    <message>
+        <source>Side</source>
+        <translation>좌우</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>기호</translation>
+    </message>
+    <message>
+        <source>Label aliases</source>
+        <translation>라벨 별칭</translation>
+    </message>
+    <message>
+        <source>Symbol size</source>
+        <translation>부위 기호 크기</translation>
+    </message>
+    <message>
+        <source>Small dot size</source>
+        <translation>작은 점 크기</translation>
+    </message>
+    <message>
+        <source>Edit aliases</source>
+        <translation>별칭 편집</translation>
+    </message>
+    <message>
+        <source>Add definition</source>
+        <translation>정의 추가</translation>
+    </message>
+    <message>
+        <source>Remove definition</source>
+        <translation>정의 삭제</translation>
+    </message>
+    <message>
+        <source>One exact label per line</source>
+        <translation>한 줄에 원본 라벨 하나를 입력하세요</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>없음</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>왼쪽</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>오른쪽</translation>
+    </message>
+    <message>
+        <source>Group %s</source>
+        <translation>그룹 %s</translation>
+    </message>
+    <message>
+        <source>Locked</source>
+        <translation>잠김</translation>
+    </message>
+    <message>
+        <source>Difficult</source>
+        <translation>어려움</translation>
+    </message>
+    <message>
+        <source>Diamond</source>
+        <translation>마름모</translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <translation>원</translation>
+    </message>
+    <message>
+        <source>Semicircle</source>
+        <translation>반원</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>정사각형</translation>
+    </message>
+    <message>
+        <source>Up triangle</source>
+        <translation>위쪽 삼각형</translation>
+    </message>
+    <message>
+        <source>Down triangle</source>
+        <translation>아래쪽 삼각형</translation>
+    </message>
+    <message>
+        <source>Hexagon</source>
+        <translation>육각형</translation>
+    </message>
+    <message>
+        <source>Pentagon</source>
+        <translation>오각형</translation>
+    </message>
+    <message>
+        <source>Rounded bar</source>
+        <translation>둥근 가로 막대</translation>
+    </message>
+    <message>
+        <source>Enter a display name for every definition.</source>
+        <translation>모든 정의에 표시 이름을 입력하세요.</translation>
+    </message>
+    <message>
+        <source>Display name '%s' is already used.</source>
+        <translation>표시 이름 ‘%s’이 이미 사용 중입니다.</translation>
+    </message>
+    <message>
+        <source>Label '%s' is already bound to '%s'. Remove that binding first.</source>
+        <translation>라벨 ‘%s’은 이미 ‘%s’에 연결되어 있습니다. 기존 연결을 먼저 해제하세요.</translation>
+    </message>
+    <message>
+        <source>The keypoint display settings are invalid.</source>
+        <translation>키포인트 표시 설정이 올바르지 않습니다.</translation>
+    </message>
+    <message>
+        <source>Nose</source>
+        <translation>코</translation>
+    </message>
+    <message>
+        <source>Eye</source>
+        <translation>눈</translation>
+    </message>
+    <message>
+        <source>Left eye</source>
+        <translation>왼쪽 눈</translation>
+    </message>
+    <message>
+        <source>Right eye</source>
+        <translation>오른쪽 눈</translation>
+    </message>
+    <message>
+        <source>Ear</source>
+        <translation>귀</translation>
+    </message>
+    <message>
+        <source>Left ear</source>
+        <translation>왼쪽 귀</translation>
+    </message>
+    <message>
+        <source>Right ear</source>
+        <translation>오른쪽 귀</translation>
+    </message>
+    <message>
+        <source>Shoulder</source>
+        <translation>어깨</translation>
+    </message>
+    <message>
+        <source>Left shoulder</source>
+        <translation>왼쪽 어깨</translation>
+    </message>
+    <message>
+        <source>Right shoulder</source>
+        <translation>오른쪽 어깨</translation>
+    </message>
+    <message>
+        <source>Elbow</source>
+        <translation>팔꿈치</translation>
+    </message>
+    <message>
+        <source>Left elbow</source>
+        <translation>왼쪽 팔꿈치</translation>
+    </message>
+    <message>
+        <source>Right elbow</source>
+        <translation>오른쪽 팔꿈치</translation>
+    </message>
+    <message>
+        <source>Wrist</source>
+        <translation>손목</translation>
+    </message>
+    <message>
+        <source>Left wrist</source>
+        <translation>왼쪽 손목</translation>
+    </message>
+    <message>
+        <source>Right wrist</source>
+        <translation>오른쪽 손목</translation>
+    </message>
+    <message>
+        <source>Hip</source>
+        <translation>엉덩이</translation>
+    </message>
+    <message>
+        <source>Left hip</source>
+        <translation>왼쪽 엉덩이</translation>
+    </message>
+    <message>
+        <source>Right hip</source>
+        <translation>오른쪽 엉덩이</translation>
+    </message>
+    <message>
+        <source>Knee</source>
+        <translation>무릎</translation>
+    </message>
+    <message>
+        <source>Left knee</source>
+        <translation>왼쪽 무릎</translation>
+    </message>
+    <message>
+        <source>Right knee</source>
+        <translation>오른쪽 무릎</translation>
+    </message>
+    <message>
+        <source>Ankle</source>
+        <translation>발목</translation>
+    </message>
+    <message>
+        <source>Left ankle</source>
+        <translation>왼쪽 발목</translation>
+    </message>
+    <message>
+        <source>Right ankle</source>
+        <translation>오른쪽 발목</translation>
+    </message>
+</context>
 </TS>

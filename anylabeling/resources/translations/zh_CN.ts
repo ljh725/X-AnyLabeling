@@ -11798,4 +11798,239 @@ Response preview:
         <translation>未绑定</translation>
     </message>
 </context>
+<context>
+    <name>KeypointDisplay</name>
+    <message>
+        <source>Keypoint Display Presets</source>
+        <translation>关键点显示预设</translation>
+    </message>
+    <message>
+        <source>Keypoint Display Manager</source>
+        <translation>关键点显示管理器</translation>
+    </message>
+    <message>
+        <source>Keypoint Legend</source>
+        <translation>关键点符号对照</translation>
+    </message>
+    <message>
+        <source>Display name</source>
+        <translation>显示名称</translation>
+    </message>
+    <message>
+        <source>Body part</source>
+        <translation>部位</translation>
+    </message>
+    <message>
+        <source>Side</source>
+        <translation>侧别</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>符号</translation>
+    </message>
+    <message>
+        <source>Label aliases</source>
+        <translation>标签别名</translation>
+    </message>
+    <message>
+        <source>Symbol size</source>
+        <translation>部位符号尺寸</translation>
+    </message>
+    <message>
+        <source>Small dot size</source>
+        <translation>弱化小点尺寸</translation>
+    </message>
+    <message>
+        <source>Edit aliases</source>
+        <translation>编辑别名</translation>
+    </message>
+    <message>
+        <source>Add definition</source>
+        <translation>添加定义</translation>
+    </message>
+    <message>
+        <source>Remove definition</source>
+        <translation>删除定义</translation>
+    </message>
+    <message>
+        <source>One exact label per line</source>
+        <translation>每行输入一个原始标签</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>无</translation>
+    </message>
+    <message>
+        <source>Left</source>
+        <translation>左</translation>
+    </message>
+    <message>
+        <source>Right</source>
+        <translation>右</translation>
+    </message>
+    <message>
+        <source>Group %s</source>
+        <translation>组 %s</translation>
+    </message>
+    <message>
+        <source>Locked</source>
+        <translation>已锁定</translation>
+    </message>
+    <message>
+        <source>Difficult</source>
+        <translation>疑难</translation>
+    </message>
+    <message>
+        <source>Diamond</source>
+        <translation>菱形</translation>
+    </message>
+    <message>
+        <source>Circle</source>
+        <translation>圆形</translation>
+    </message>
+    <message>
+        <source>Semicircle</source>
+        <translation>半圆</translation>
+    </message>
+    <message>
+        <source>Square</source>
+        <translation>方形</translation>
+    </message>
+    <message>
+        <source>Up triangle</source>
+        <translation>上三角</translation>
+    </message>
+    <message>
+        <source>Down triangle</source>
+        <translation>下三角</translation>
+    </message>
+    <message>
+        <source>Hexagon</source>
+        <translation>六边形</translation>
+    </message>
+    <message>
+        <source>Pentagon</source>
+        <translation>五边形</translation>
+    </message>
+    <message>
+        <source>Rounded bar</source>
+        <translation>横向圆角矩形</translation>
+    </message>
+    <message>
+        <source>Enter a display name for every definition.</source>
+        <translation>请为每项定义填写显示名称。</translation>
+    </message>
+    <message>
+        <source>Display name '%s' is already used.</source>
+        <translation>显示名称「%s」已被使用。</translation>
+    </message>
+    <message>
+        <source>Label '%s' is already bound to '%s'. Remove that binding first.</source>
+        <translation>标签「%s」已绑定到「%s」。请先解除原绑定。</translation>
+    </message>
+    <message>
+        <source>The keypoint display settings are invalid.</source>
+        <translation>关键点显示设置无效。</translation>
+    </message>
+    <message>
+        <source>Nose</source>
+        <translation>鼻</translation>
+    </message>
+    <message>
+        <source>Eye</source>
+        <translation>眼</translation>
+    </message>
+    <message>
+        <source>Left eye</source>
+        <translation>左眼</translation>
+    </message>
+    <message>
+        <source>Right eye</source>
+        <translation>右眼</translation>
+    </message>
+    <message>
+        <source>Ear</source>
+        <translation>耳</translation>
+    </message>
+    <message>
+        <source>Left ear</source>
+        <translation>左耳</translation>
+    </message>
+    <message>
+        <source>Right ear</source>
+        <translation>右耳</translation>
+    </message>
+    <message>
+        <source>Shoulder</source>
+        <translation>肩</translation>
+    </message>
+    <message>
+        <source>Left shoulder</source>
+        <translation>左肩</translation>
+    </message>
+    <message>
+        <source>Right shoulder</source>
+        <translation>右肩</translation>
+    </message>
+    <message>
+        <source>Elbow</source>
+        <translation>肘</translation>
+    </message>
+    <message>
+        <source>Left elbow</source>
+        <translation>左肘</translation>
+    </message>
+    <message>
+        <source>Right elbow</source>
+        <translation>右肘</translation>
+    </message>
+    <message>
+        <source>Wrist</source>
+        <translation>腕</translation>
+    </message>
+    <message>
+        <source>Left wrist</source>
+        <translation>左腕</translation>
+    </message>
+    <message>
+        <source>Right wrist</source>
+        <translation>右腕</translation>
+    </message>
+    <message>
+        <source>Hip</source>
+        <translation>髋</translation>
+    </message>
+    <message>
+        <source>Left hip</source>
+        <translation>左髋</translation>
+    </message>
+    <message>
+        <source>Right hip</source>
+        <translation>右髋</translation>
+    </message>
+    <message>
+        <source>Knee</source>
+        <translation>膝</translation>
+    </message>
+    <message>
+        <source>Left knee</source>
+        <translation>左膝</translation>
+    </message>
+    <message>
+        <source>Right knee</source>
+        <translation>右膝</translation>
+    </message>
+    <message>
+        <source>Ankle</source>
+        <translation>踝</translation>
+    </message>
+    <message>
+        <source>Left ankle</source>
+        <translation>左踝</translation>
+    </message>
+    <message>
+        <source>Right ankle</source>
+        <translation>右踝</translation>
+    </message>
+</context>
 </TS>

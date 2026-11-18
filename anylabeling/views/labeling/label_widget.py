@@ -9,6 +9,7 @@ import re
 import shutil
 import zlib
 from collections import deque
+from dataclasses import replace
 from typing import Callable, Optional
 
 import cv2
@@ -73,6 +74,12 @@ from .settings.schema import (
 from .shape import Shape
 from .shape_filter import desired_visibility
 from .shared_view_state import SharedViewState, SharedViewStateStore
+from .keypoint_display import (
+    PREFERENCE as KEYPOINT_DISPLAY_PREFERENCE,
+    KeypointConfigError,
+    KeypointPreferences,
+    read_keypoint_preferences,
+)
 from .rectangle_size import (
     RectangleSizeConfigError,
     load_rectangle_size_rules,
@@ -93,6 +100,14 @@ from .widgets.description_editor import DescriptionEditor
 from .widgets.digit_shortcut_bar import (
     DigitShortcutBar,
     resolve_digit_mapping,
+)
+from .widgets.keypoint_display_dialog import (
+    KeypointDisplayDialog,
+    KeypointLegend,
+)
+from .widgets.keypoint_markers import (
+    display_name,
+    translate as translate_keypoint,
 )
 from .widgets.panel import (
     PanelCheckBox,
@@ -569,6 +584,14 @@ class LabelingWidget(LabelDialog):
                 "double_click_edit_label", True
             ),
         )
+        self._keypoint_position = ""
+        self._keypoint_status = ""
+        self._keypoint_notice = ""
+        self.canvas.set_keypoint_preferences(
+            self._read_keypoint_preferences(
+                self._config.get(KEYPOINT_DISPLAY_PREFERENCE)
+            )
+        )
         self.canvas.zoom_request.connect(self.zoom_request)
         self.canvas.pan_request.connect(self.pan_canvas)
         self.canvas.interaction_started.connect(self._zoom_animation.stop)
@@ -698,6 +721,9 @@ class LabelingWidget(LabelDialog):
         self.digit_shortcut_bar.setVisible(
             self._config.get("show_digit_shortcuts", False)
         )
+        self.keypoint_legend = KeypointLegend(self)
+        self.canvas.image_changed.connect(self._reset_keypoint_image_status)
+        self.statusBar().messageChanged.connect(self._restore_keypoint_status)
 
         features = QtWidgets.QDockWidget.DockWidgetFeature(0)
         for dock in [
@@ -2598,6 +2624,7 @@ class LabelingWidget(LabelDialog):
         )
         self.menus.view.addAction(self.rectangle_edge_action)
         self.menus.view.addAction(show_digit_shortcuts)
+        self._add_keypoint_display_actions()
 
         self._view_menu_filter = utils.StayOpenMenuFilter(self.menus.view)
         self.menus.view.installEventFilter(self._view_menu_filter)
@@ -2836,6 +2863,7 @@ class LabelingWidget(LabelDialog):
         central_layout.addWidget(canvas_panel, 1)
         central_layout.addWidget(self.compare_view_slider)
         central_layout.addWidget(self.digit_shortcut_bar)
+        central_layout.addWidget(self.keypoint_legend)
         central_layout.addWidget(self.image_tags_widget)
         central_widget = QWidget()
         central_widget.setLayout(central_layout)
@@ -3625,6 +3653,165 @@ class LabelingWidget(LabelDialog):
                 self.actions.show_digit_shortcuts.setChecked(checked)
         self.digit_shortcut_bar.setVisible(bool(checked))
 
+    @staticmethod
+    def _read_keypoint_preferences(value):
+        try:
+            return read_keypoint_preferences(value)
+        except KeypointConfigError as error:
+            logger.warning(
+                "Ignoring invalid keypoint display settings: %s", error
+            )
+            return KeypointPreferences()
+
+    def _add_keypoint_display_actions(self):
+        menu = self.menus.view
+        self._keypoint_enable_action = menu.addAction(
+            translate_keypoint("Keypoint Display Presets")
+        )
+        self._keypoint_legend_action = menu.addAction(
+            translate_keypoint("Keypoint Legend")
+        )
+        preferences = self.canvas.keypoint_markers.preferences
+        for action, key in (
+            (self._keypoint_enable_action, "enabled"),
+            (self._keypoint_legend_action, "legend"),
+        ):
+            action.setCheckable(True)
+            action.setChecked(getattr(preferences, key))
+            action.triggered.connect(
+                lambda checked, field=key: self._toggle_keypoint_display(
+                    field, checked
+                )
+            )
+        menu.addAction(
+            translate_keypoint("Keypoint Display Manager"),
+            self.open_keypoint_display_manager,
+        )
+
+    def _keypoint_config_baseline(self):
+        from anylabeling import user_config
+
+        session = user_config.current_session()
+        if session is not None and session.effective is self._config:
+            return session.editing_baseline(KEYPOINT_DISPLAY_PREFERENCE)
+        return self._config.get(
+            KEYPOINT_DISPLAY_PREFERENCE, user_config.DELETE
+        )
+
+    def _commit_keypoint_preferences(self, preferences, baseline):
+        value = preferences.to_config()
+        if not self.persist_user_preferences(
+            {KEYPOINT_DISPLAY_PREFERENCE: value},
+            baselines={KEYPOINT_DISPLAY_PREFERENCE: baseline},
+        ):
+            return False
+        self._config[KEYPOINT_DISPLAY_PREFERENCE] = value
+        self.apply_keypoint_display_config(value)
+        return True
+
+    def apply_keypoint_display_config(self, value):
+        """Refresh point display after the settings transaction commits."""
+        preferences = self._read_keypoint_preferences(value)
+        if preferences != self.canvas.keypoint_markers.preferences:
+            self.canvas.set_keypoint_preferences(preferences)
+        self._keypoint_enable_action.setChecked(preferences.enabled)
+        self._keypoint_legend_action.setChecked(preferences.legend)
+        self._refresh_keypoint_legend()
+        self._refresh_keypoint_status()
+
+    def _toggle_keypoint_display(self, key, checked):
+        preferences = replace(
+            self.canvas.keypoint_markers.preferences, **{key: checked}
+        )
+        if not self._commit_keypoint_preferences(
+            preferences, self._keypoint_config_baseline()
+        ):
+            self.apply_keypoint_display_config(
+                self._config.get(KEYPOINT_DISPLAY_PREFERENCE)
+            )
+
+    def open_keypoint_display_manager(self, _checked=False):
+        """Edit the display definitions using an atomic user preference save."""
+        baseline = self._keypoint_config_baseline()
+        dialog = KeypointDisplayDialog(
+            self.canvas.keypoint_markers.preferences,
+            lambda preferences: self._commit_keypoint_preferences(
+                preferences, baseline
+            ),
+            self,
+        )
+        dialog.exec()
+
+    def _refresh_keypoint_legend(self):
+        markers = self.canvas.keypoint_markers
+        entries = (
+            markers.legend_entries(self.canvas.shapes)
+            if markers.preferences.legend
+            else ()
+        )
+        self.keypoint_legend.set_entries(entries)
+
+    def _keypoint_selection_detail(self):
+        canvas = self.canvas
+        selected = canvas.selected_shapes
+        if len(selected) != 1:
+            return ""
+        shape = selected[0]
+        markers = canvas.keypoint_markers
+        if (
+            not markers.applies(shape)
+            or shape not in canvas.shapes
+            or not canvas.keypoint_visible(shape)
+        ):
+            return ""
+        name = display_name(markers.definition(shape), shape.label)
+        fields = [name]
+        if name != shape.label:
+            fields.append(shape.label)
+        if shape.group_id is not None:
+            fields.append(translate_keypoint("Group %s") % shape.group_id)
+        if shape.locked:
+            fields.append(translate_keypoint("Locked"))
+        if shape.difficult:
+            fields.append(translate_keypoint("Difficult"))
+        return " · ".join(fields)
+
+    def _refresh_keypoint_status(self):
+        enabled = self.canvas.keypoint_markers.preferences.enabled
+        previous = self._keypoint_status
+        if not enabled and not previous:
+            return
+        bar = self.statusBar()
+        current = bar.currentMessage()
+        if not enabled:
+            self._keypoint_position = self._keypoint_status = ""
+            if current == previous:
+                bar.clearMessage()
+            return
+        if current and current == self._keypoint_notice:
+            return
+        self._keypoint_status = " | ".join(
+            text
+            for text in (
+                self._keypoint_position,
+                self._keypoint_selection_detail(),
+            )
+            if text
+        )
+        if self._keypoint_status != current:
+            bar.showMessage(self._keypoint_status)
+
+    def _restore_keypoint_status(self, message):
+        if not message:
+            self._keypoint_notice = ""
+            if self.canvas.keypoint_markers.preferences.enabled:
+                self.queue_event(self._refresh_keypoint_status)
+
+    def _reset_keypoint_image_status(self):
+        self._keypoint_position = ""
+        self._refresh_keypoint_legend()
+        self._refresh_keypoint_status()
+
     def _sync_digit_shortcut_bar(self):
         # Both drawing cancellation and shape completion update the cards.
         workflow = getattr(self, "rectangle_creation", None)
@@ -3762,6 +3949,10 @@ class LabelingWidget(LabelDialog):
         QtCore.QTimer.singleShot(0, function)
 
     def status(self, message, delay=5000):
+        canvas = getattr(self, "canvas", None)
+        markers = getattr(canvas, "keypoint_markers", None)
+        if markers is not None and markers.preferences.enabled:
+            self._keypoint_notice = message if delay > 0 else ""
         self.statusBar().showMessage(message, delay)
 
     @staticmethod
@@ -6194,6 +6385,9 @@ class LabelingWidget(LabelDialog):
         )
         self.refresh_shape_lock_action()
         self.set_text_editing(True)
+        if hasattr(self, "keypoint_legend"):
+            self.canvas.sync_keypoint_visibility()
+            self._refresh_keypoint_status()
 
         selected_count = len(self.canvas.selected_shapes)
         is_drawing_mode = (
@@ -6412,6 +6606,10 @@ class LabelingWidget(LabelDialog):
             del blocker
         self.canvas.invalidate_rectangle_size_issues()
         self.canvas.update()
+        if hasattr(self, "keypoint_legend"):
+            self.canvas.sync_keypoint_visibility()
+            self._refresh_keypoint_legend()
+            self._refresh_keypoint_status()
         self._update_select_toggle_button_tooltip()
         if (
             hasattr(self, "navigator_dialog")
@@ -6855,14 +7053,26 @@ class LabelingWidget(LabelDialog):
         # no longer read at all.  Keep the integer formatting, the translated
         # sources and the "no image, no update" behaviour unchanged.
         if shape_height > 0 and shape_width > 0:
-            self.status(
-                str(self.tr("X: %d, Y: %d | H: %d, W: %d"))
-                % (int(pos.x()), int(pos.y()), shape_height, shape_width)
+            position = str(self.tr("X: %d, Y: %d | H: %d, W: %d")) % (
+                int(pos.x()),
+                int(pos.y()),
+                shape_height,
+                shape_width,
             )
         elif self.image_path:
-            self.status(
-                str(self.tr("X: %d, Y: %d")) % (int(pos.x()), int(pos.y()))
+            position = str(self.tr("X: %d, Y: %d")) % (
+                int(pos.x()),
+                int(pos.y()),
             )
+        else:
+            return
+        canvas = getattr(self, "canvas", None)
+        markers = getattr(canvas, "keypoint_markers", None)
+        if markers is not None and markers.preferences.enabled:
+            self._keypoint_position = position
+            self._refresh_keypoint_status()
+        else:
+            self.status(position)
 
     def on_navigator_request(self, x_ratio, y_ratio):
         """Handle navigation request from navigator widget."""
