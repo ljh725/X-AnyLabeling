@@ -1,6 +1,6 @@
 # CUSTOM-122：关键点三层表达与画布符号方案
 
-- 状态：**已验证**。普通画布自动化及样本验证通过，用户确认调整后的标签显示通过真实使用验收。[OpenSpec 规格](../../openspec/changes/add-keypoint-display-presets/specs/keypoint-display-presets/spec.md) · [任务](../../openspec/changes/add-keypoint-display-presets/tasks.md) · [验收清单](../../openspec/changes/add-keypoint-display-presets/acceptance.md)
+- 状态：**已验证**。普通画布自动化及样本验证通过，用户确认调整后的标签显示通过真实使用验收，OpenSpec 已归档。[主规格](../../openspec/specs/keypoint-display-presets/spec.md) · [归档任务](../../openspec/changes/archive/2026-11-19-add-keypoint-display-presets/tasks.md) · [验收清单](../../openspec/changes/archive/2026-11-19-add-keypoint-display-presets/acceptance.md)
 - 功能分类：普通画布的可选显示与点选增强。
 - 创建日期：2026-11-13。最后更新：2026-11-19（Asia/Shanghai）。
 - 原始版本与基线提交：X-AnyLabeling 4.2.1；记录时 HEAD 为 `2b120beaf20968f2761022e53522c6080179e8f6`。

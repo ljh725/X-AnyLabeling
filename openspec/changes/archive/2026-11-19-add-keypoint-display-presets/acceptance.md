@@ -1,6 +1,6 @@
 # 关键点三层显示验收清单
 
-已完成原生窗口截图对照和程序点选复核，用户确认调整后的关键点显示通过真实使用验收。规格见 [KP 场景](specs/keypoint-display-presets/spec.md)，实施进度见 [任务清单](tasks.md)。[原实施验证报告](../../../reports/keypoint_display_presets_20261118/REPORT.md) · [CUSTOM-122](../../../docs/custom_changes/2026-11-13-keypoint-three-layer-expression.md)
+已完成原生窗口截图对照和程序点选复核，用户确认调整后的关键点显示通过真实使用验收。规格见 [KP 场景](specs/keypoint-display-presets/spec.md)，实施进度见 [任务清单](tasks.md)。[原实施验证报告](../../../../reports/keypoint_display_presets_20261118/REPORT.md) · [CUSTOM-122](../../../../docs/custom_changes/2026-11-13-keypoint-three-layer-expression.md)
 
 ## 配套样本
 
