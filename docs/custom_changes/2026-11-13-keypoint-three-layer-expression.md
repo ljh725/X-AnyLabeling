@@ -2,12 +2,18 @@
 
 - 状态：**已实现待验证**。普通画布代码、自动化和原生窗口样本已验证，实际使用者的对照记录待补。[OpenSpec 规格](../../openspec/changes/add-keypoint-display-presets/specs/keypoint-display-presets/spec.md) · [任务](../../openspec/changes/add-keypoint-display-presets/tasks.md) · [验收清单](../../openspec/changes/add-keypoint-display-presets/acceptance.md)
 - 功能分类：普通画布的可选显示与点选增强。
-- 创建日期：2026-11-13。最后更新：2026-11-18（Asia/Shanghai）。
+- 创建日期：2026-11-13。最后更新：2026-11-19（Asia/Shanghai）。
 - 原始版本与基线提交：X-AnyLabeling 4.2.1；记录时 HEAD 为 `2b120beaf20968f2761022e53522c6080179e8f6`。
 - 工作分支：`codex/4.2.1/keypoint-display-tasks`，实施起点 `c03edc2c`，集成目标 `codex/4.2.1-baseline-organization`。
 - 实现提交：`ac3f9613`，本地保存，未推送、开 PR 或合入。
 - 前置关系：沿用原生画布的显隐入口、对象列表及矩形编辑手柄。完整关键点审核另行规划。
 - 工作区边界：源码、配置、翻译、专项测试、OpenSpec 和验证报告。原生窗口样本截图存于本机临时目录。
+
+## 2026-11-19 统一标签显示规则
+
+- 关键点样式沿用普通画布的点旁标签、引线、显示开关与悬停文案，显示标注的原始标签。
+- 左下角单选详情继续显示易读名称、原始标签、组号及适用的锁定和疑难状态。单选详情优先于 Qt 操作提示，保存和错误提示继续优先。关键点符号对照保留。
+- 用 `s1194` 离屏核对样式开关和三个标签设置的六种组合。直接点击左肩或等提示弹出后点击，左下角均保留「左肩 · `l_sho` · 组 0」。普通画布回归 767 项和 83 个子测试通过。修订后的真实屏幕对照待验收。
 
 ## 2026-11-18 普通画布实现
 

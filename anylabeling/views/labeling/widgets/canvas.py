@@ -15,7 +15,7 @@ from anylabeling.views.labeling.utils.colormap import label_colormap
 from anylabeling.views.labeling.utils.theme import get_theme
 
 from .. import utils
-from .keypoint_markers import KeypointMarkers, display_name, translate
+from .keypoint_markers import KeypointMarkers
 from .point_fit import PointFitMixin
 from .rectangle_crosshair import RectangleCrosshairMixin
 from .rectangle_edge import RectangleEdgeMixin
@@ -3195,11 +3195,7 @@ class Canvas(
                 self.h_cuboid_face = None
                 shape.highlight_vertex(index, shape.MOVE_VERTEX)
                 self.override_cursor(CURSOR_POINT)
-                self.setToolTip(
-                    self.tr("Click & drag to move point of shape '%s'")
-                    % shape.label
-                )
-                self.setStatusTip(self.toolTip())
+                self._set_shape_hover_tip(shape, vertex=True)
                 self.update()
                 break
             if (
@@ -3247,19 +3243,7 @@ class Canvas(
                 self.h_edge = None
                 self.prev_h_cuboid_face = self.h_cuboid_face
                 self.h_cuboid_face = None
-                if shape.locked:
-                    self.setToolTip(self.tr("Locked shape '%s'") % shape.label)
-                elif shape.group_id and shape.shape_type == "rectangle":
-                    tooltip_text = "Click & drag to move shape '{label} {group_id}'".format(
-                        label=shape.label, group_id=shape.group_id
-                    )
-                    self.setToolTip(self.tr(tooltip_text))
-                else:
-                    self.setToolTip(
-                        self.tr("Click & drag to move shape '%s'")
-                        % shape.label
-                    )
-                self.setStatusTip(self.toolTip())
+                self._set_shape_hover_tip(shape)
                 self.override_cursor(
                     CURSOR_DEFAULT if shape.locked else CURSOR_GRAB
                 )
@@ -3294,21 +3278,29 @@ class Canvas(
         if prev_hover_shape != self.h_shape:
             self.shape_hover_changed.emit()
 
+    def _set_shape_hover_tip(self, shape, *, vertex=False):
+        if shape.locked:
+            text = self.tr("Locked shape '%s'") % shape.label
+        elif vertex:
+            text = (
+                self.tr("Click & drag to move point of shape '%s'")
+                % shape.label
+            )
+        elif shape.group_id and shape.shape_type == "rectangle":
+            text = self.tr(
+                f"Click & drag to move shape '{shape.label} {shape.group_id}'"
+            )
+        else:
+            text = self.tr("Click & drag to move shape '%s'") % shape.label
+        self.setToolTip(text)
+        self.setStatusTip(text)
+
     def _set_keypoint_hover(self, shape):
         if self.h_shape is not shape or self.h_vertex is not None:
             self.un_highlight()
             self.h_shape = shape
-        name = display_name(
-            self.keypoint_markers.definition(shape), shape.label
-        )
-        if shape.locked:
-            text = self.tr("Locked shape '%s'") % name
-        else:
-            text = self.tr("Click & drag to move shape '%s'") % name
-        if shape.difficult:
-            text += " · " + translate("Difficult")
-        self.setToolTip(text)
-        self.setStatusTip(text)
+            self.update()
+        self._set_shape_hover_tip(shape, vertex=shape.selected)
         self.override_cursor(CURSOR_DEFAULT if shape.locked else CURSOR_GRAB)
 
     def _sync_keypoint_press_hover(self, point):
@@ -5354,7 +5346,12 @@ class Canvas(
             if label_bounds.isEmpty():
                 label_bounds = self.rect()
             for shape in self.shapes:
-                if markers.applies(shape) or not self._overlay_visible(shape):
+                visible = (
+                    self.keypoint_visible(shape)
+                    if markers.applies(shape)
+                    else self._overlay_visible(shape)
+                )
+                if not visible:
                     continue
                 if shape.label in [
                     "AUTOLABEL_OBJECT",

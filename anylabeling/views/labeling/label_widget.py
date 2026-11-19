@@ -724,6 +724,7 @@ class LabelingWidget(LabelDialog):
         self.keypoint_legend = KeypointLegend(self)
         self.canvas.image_changed.connect(self._reset_keypoint_image_status)
         self.statusBar().messageChanged.connect(self._restore_keypoint_status)
+        self.parent.parent.installEventFilter(self)
 
         features = QtWidgets.QDockWidget.DockWidgetFeature(0)
         for dock in [
@@ -7857,6 +7858,13 @@ class LabelingWidget(LabelDialog):
         self.canvas_adjustment.raise_()
 
     def eventFilter(self, obj, event):
+        if (
+            event.type() == QtCore.QEvent.Type.StatusTip
+            and obj is self.parent.parent
+            and self._keypoint_selection_detail()
+        ):
+            # Qt can send a status tip after a click updates the selection.
+            return True
         if (
             obj is getattr(self, "canvas", None)
             and event.type() == QtCore.QEvent.Type.KeyPress

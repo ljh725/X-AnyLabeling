@@ -134,9 +134,7 @@ def test_nearest_margin_ties_and_hidden_tooltip(canvas):
     assert canvas._shape_hit_candidates(QtCore.QPointF(52.5, 50))[0] is first
     mouse(canvas, MOVE, 55, 50)
     assert canvas.h_shape is second
-    assert (
-        "Right elbow" in canvas.toolTip() and "Difficult" in canvas.toolTip()
-    )
+    assert canvas.toolTip() == "Locked shape 'r_elb'"
     mouse(canvas, PRESS, 55, 50)
     mouse(canvas, MOVE, 60, 50, held=True)
     mouse(canvas, RELEASE, 60, 50)
@@ -150,6 +148,50 @@ def test_nearest_margin_ties_and_hidden_tooltip(canvas):
     assert second not in canvas._shape_hit_candidates(QtCore.QPointF(55, 50))
     second.visible = True
     assert second in canvas._shape_hit_candidates(QtCore.QPointF(55, 50))
+
+
+def test_preset_uses_native_label_painting_and_hover_text(canvas, monkeypatch):
+    left = point(50, 50, "l_sho", 0)
+    right = point(110, 90, "r_sho", 0)
+    canvas.load_shapes([left, right])
+    canvas.show_labels = True
+    canvas.show_labels_only_selected = True
+    drawn = set()
+    draw_text = QtGui.QPainter.drawText
+
+    def record_text(painter, *args):
+        if isinstance(args[-1], str):
+            drawn.add(args[-1])
+        return draw_text(painter, *args)
+
+    monkeypatch.setattr(QtGui.QPainter, "drawText", record_text)
+
+    def labels():
+        drawn.clear()
+        canvas.grab()
+        return drawn & {"l_sho (0)", "r_sho (0)"}
+
+    assert labels() == set()
+    mouse(canvas, MOVE, 50, 50)
+    assert labels() == {"l_sho (0)"}
+    assert canvas.toolTip() == "Click & drag to move shape 'l_sho'"
+
+    mouse(canvas, PRESS, 50, 50)
+    mouse(canvas, RELEASE, 50, 50)
+    mouse(canvas, MOVE, 50, 50)
+    assert canvas.toolTip() == "Click & drag to move point of shape 'l_sho'"
+    mouse(canvas, MOVE, 110, 90)
+    assert labels() == {"l_sho (0)", "r_sho (0)"}
+    mouse(canvas, MOVE, 150, 120)
+    assert labels() == {"l_sho (0)"}
+
+    canvas.select_shapes([])
+    canvas.show_labels_only_selected = False
+    assert labels() == {"l_sho (0)", "r_sho (0)"}
+    canvas.set_shape_visible(right, False)
+    assert labels() == {"l_sho (0)"}
+    canvas.show_labels = False
+    assert labels() == set()
 
 
 def test_disabled_preset_restores_legacy_point_hit_radius(canvas):
@@ -248,6 +290,7 @@ def test_focus_includes_group_zero_and_handles_ambiguous_and_mixed_groups(
 
 @pytest.mark.parametrize("scale,dpr", [(1, 1), (1.7, 1.25), (2, 2)])
 def test_markers_follow_projection_dpr_and_backdrop(canvas, scale, dpr):
+    canvas.show_labels = False  # Sample the marker without a native leader.
     image = QtGui.QImage(180, 160, QtGui.QImage.Format.Format_RGB32)
     image.fill(QtGui.QColor("black"))
     painter = QtGui.QPainter(image)
@@ -344,7 +387,11 @@ def test_window_preferences_status_legend_and_annotation_isolation(
         )
         assert "H: 50, W: 60" in message
         assert view.shape_text_edit.toPlainText() == "original description"
+        tip = QtGui.QStatusTipEvent("Click & drag to move shape 'l_sho'")
+        qt_application.sendEvent(window, tip)
+        assert view.statusBar().currentMessage() == message
         view.status("Saving annotation", delay=20)
+        qt_application.sendEvent(window, QtGui.QStatusTipEvent(""))
         view.canvas.select_shapes([right])
         assert view.statusBar().currentMessage() == "Saving annotation"
         timer = QtCore.QElapsedTimer()
@@ -357,6 +404,8 @@ def test_window_preferences_status_legend_and_annotation_isolation(
         assert "r_sho" in view.statusBar().currentMessage()
         view.canvas.select_shapes([left, right])
         assert "l_sho" not in view.statusBar().currentMessage()
+        qt_application.sendEvent(window, tip)
+        assert view.statusBar().currentMessage() == tip.tip()
         view.set_label_filter_value("r_hip")
         assert not view.canvas.keypoint_visible(left)
         assert left not in view.canvas._shape_hit_candidates(left.points[0])
