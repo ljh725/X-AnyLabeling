@@ -1,6 +1,6 @@
 # 关键点三层显示验收清单
 
-已完成原生窗口截图对照和程序点选复核，实际使用者的找点耗时、误判和首次点选记录待补。规格见 [KP 场景](specs/keypoint-display-presets/spec.md)，实施进度见 [任务清单](tasks.md)。[本轮验证报告](../../../reports/keypoint_display_presets_20261118/REPORT.md) · [CUSTOM-122](../../../docs/custom_changes/2026-11-13-keypoint-three-layer-expression.md)
+已完成原生窗口截图对照和程序点选复核，用户确认调整后的关键点显示通过真实使用验收。规格见 [KP 场景](specs/keypoint-display-presets/spec.md)，实施进度见 [任务清单](tasks.md)。[原实施验证报告](../../../reports/keypoint_display_presets_20261118/REPORT.md) · [CUSTOM-122](../../../docs/custom_changes/2026-11-13-keypoint-three-layer-expression.md)
 
 ## 配套样本
 
@@ -36,6 +36,8 @@
 | KP-19 | 4.2、5.3、6.3 | 显示不写入描述、标注或撤销历史，正常编辑和导出仍有效 |
 
 ## 真实屏幕验收
+
+2026-11-19，用户确认真实使用通过，并要求勾选全部任务。该确认记录的是验收结论，本次没有新增找点耗时、误判次数或首次点选的逐项数据。
 
 1. 在同一窗口尺寸、DPR 和倍率下分别打开两张样本，用旧圆点和新样式查看相同区域。记录倍率、符号设置和辨认困难的部位。
 2. 在 `s1194` 使用当前标注和 5 像素间距副本分别放大组 0，点右肘和右髋，核对左下角结果。点击其中一个符号的边缘外余量，验证可直接选中。用合成点压框角样本拖手柄，核对矩形和点的坐标变化。
