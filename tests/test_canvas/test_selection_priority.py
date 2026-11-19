@@ -68,16 +68,19 @@ def test_visible_shape_stays_hittable_after_unhiding(canvas):
     assert candidates(canvas, (10, 10)) == [big]
 
 
-def test_rectangle_edge_defers_to_topmost_shape(canvas):
+def test_selected_edge_has_priority_over_other_box_corner(canvas):
     target = make_rectangle("target", 40, 40, 160, 160)
-    cover = make_rectangle("cover", 30, 80, 60, 120)
+    cover = make_rectangle("cover", 40, 100, 60, 120)
     target.selected = True
     canvas.load_shapes([target, cover])
     canvas.selected_shapes = [target]
     canvas.set_rectangle_edge_enabled(True)
 
     assert candidates(canvas, (40, 100))[0] is cover
-    assert canvas._rectangle_edge_hit(QtCore.QPointF(40, 100)) is None
+    assert canvas._rectangle_edge_hit(QtCore.QPointF(40, 100)) == (
+        target,
+        "left",
+    )
 
 
 def test_rectangle_edge_works_without_competing_shape(canvas):

@@ -74,6 +74,70 @@ def bounds(shape: Shape) -> tuple[float, float, float, float]:
     return min(xs), min(ys), max(xs), max(ys)
 
 
+def _make_rectangle(label, left, top, right, bottom):
+    shape = Shape(label=label, shape_type="rectangle")
+    shape.points = [
+        QtCore.QPointF(left, top),
+        QtCore.QPointF(right, top),
+        QtCore.QPointF(right, bottom),
+        QtCore.QPointF(left, bottom),
+    ]
+    shape.close()
+    return shape
+
+
+@pytest.mark.parametrize(("width", "inset"), [(100, 0), (12, 2)])
+def test_selected_edge_drag_takes_priority_over_overlapping_box(
+    canvas: Canvas, width: int, inset: int
+) -> None:
+    """A valid edge or midpoint handle owns hover, drag and undo."""
+    right = 100 + width
+    selected = _make_rectangle("selected", 100, 100, right, 200)
+    other = _make_rectangle("other", right - 5, 140, right + 20, 160)
+    selected.selected = True
+    canvas.shapes = [selected, other]
+    canvas.selected_shapes = [selected]
+    canvas.store_shapes()
+    canvas.set_rectangle_edge_enabled(True)
+    start = (right - inset, 150)
+    end = (start[0] + 15, 150)
+    assert canvas._shape_hit_candidates(QtCore.QPointF(*start))[0] is other
+    original = bounds(selected), bounds(other)
+    undo_count = len(canvas.shapes_backups)
+
+    send(canvas, QtCore.QEvent.Type.MouseMove, start)
+    assert canvas._rectangle_edge_hover == (selected, "right")
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, start)
+    send(canvas, QtCore.QEvent.Type.MouseMove, end, held=True)
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, end)
+
+    assert bounds(selected) == (100, 100, right + 15, 200)
+    assert bounds(other) == original[1]
+    assert canvas.selected_shapes == [selected]
+    assert len(canvas.shapes_backups) == undo_count + 1
+    canvas.restore_shape()
+    assert tuple(map(bounds, canvas.shapes)) == original
+
+
+def test_overlapping_rectangles_keep_native_selection_outside_edge(
+    canvas: Canvas,
+) -> None:
+    """A press away from the selected edge still selects the smaller box."""
+    other = _make_rectangle("other", 165, 135, 240, 165)
+    canvas.shapes.append(other)
+    canvas.set_rectangle_edge_enabled(True)
+    changes = []
+    canvas.selection_changed.connect(changes.append)
+    inside = (180, 150)
+    assert canvas._shape_hit_candidates(QtCore.QPointF(*inside))[0] is other
+
+    send(canvas, QtCore.QEvent.Type.MouseMove, inside)
+    assert canvas._rectangle_edge_hover is None
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, inside)
+    assert canvas._rectangle_edge_drag is None
+    assert changes[-1] == [other]
+
+
 @pytest.mark.parametrize(
     ("start", "end", "expected"),
     [
