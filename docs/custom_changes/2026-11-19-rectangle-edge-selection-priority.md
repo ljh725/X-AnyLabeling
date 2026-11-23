@@ -4,8 +4,8 @@
 - 功能分类：原功能修改。
 - 创建日期为 2026-11-19，最后更新日期为 2026-11-23（Asia/Shanghai）。
 - 基线：X-AnyLabeling 4.2.1，本地集成节点 `f456380d`。
-- 工作分支：`codex/4.2.1/rectangle-edge-selection-priority`，合入目标 `codex/4.2.1-baseline-organization`。
-- 依赖：[矩形边调整主规格](../../openspec/specs/rectangle-edge-adjustment/spec.md) · [本次 OpenSpec 任务](../../openspec/changes/prioritize-selected-rectangle-edge/tasks.md)。
+- 工作分支为 `codex/4.2.1/rectangle-edge-selection-priority`。本地集成分支 `codex/4.2.1-baseline-organization` 已合入 `cd68d41f`，OpenSpec 任务已归档。
+- [矩形边调整主规格](../../openspec/specs/rectangle-edge-adjustment/spec.md) · [OpenSpec 归档任务](../../openspec/changes/archive/2026-11-23-prioritize-selected-rectangle-edge/tasks.md)
 
 ## 问题与目标
 

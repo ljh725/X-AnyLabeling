@@ -1,16 +1,19 @@
 # OpenSpec 当前状态与历史记录
 
-更新于 2026-11-23。当前 5 个活动目录，合计 45/50，5 项未勾。各源 `tasks.md` 保留实际状态。
+更新于 2026-11-23。当前 4 个活动目录，合计 42/47，5 项未勾。各源 `tasks.md` 保留实际状态。
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
-| [prioritize-selected-rectangle-edge](changes/prioritize-selected-rectangle-edge/tasks.md) | 3/3 | 画布回归通过，用户确认真实窗口实测通过，待归档 |
 | [remove-inspector-and-dense-review](changes/remove-inspector-and-dense-review/tasks.md) | 15/15 | 已实施并同步九份增量。Windows 完整范围的 14 个失败项均有基线记录。变更待归档 |
 | [fix-windows-training-stop](changes/fix-windows-training-stop/tasks.md) | 0/5 | 训练停止问题已复现，修复方案待实施 |
 | [stabilize-maintenance-baseline](changes/stabilize-maintenance-baseline/tasks.md) | 9/9 | 维护规格校正及 Windows 训练停止对照完成 |
 | [organize-maintenance-baseline](changes/organize-maintenance-baseline/tasks.md) | 18/18 | 维护整理完成。原完整回归 20 个失败保留在该批次证据中 |
 
 [原密集复核](changes/archive/2026-11-18-add-dense-annotation-review-workflow/retirement-20261118.md)和[界面打磨](changes/archive/2026-11-18-polish-inspector-dense-review-ui/retirement-20261118.md)随产品退役封存，分别保持 61/66 和 20/20。旧增量和验收缺口随各自归档保留。[CUSTOM-126](../docs/custom_changes/2026-11-18-remove-inspector-and-dense-review.md)
+
+## 重叠矩形拖边已归档
+
+2026-11-23 用户确认真实窗口实测通过，3/3 项已勾选。修复已合入本地 4.2.1 集成分支，拖边优先规则已同步到主规格。[归档任务](changes/archive/2026-11-23-prioritize-selected-rectangle-edge/tasks.md) · [主规格](specs/rectangle-edge-adjustment/spec.md)
 
 ## 关键点显示已归档
 
