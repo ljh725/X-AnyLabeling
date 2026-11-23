@@ -56,11 +56,7 @@ class RectangleEdgeMixin:
                 math.hypot(pos.x() - center.x(), pos.y() - center.y())
                 <= radius
             ):
-                return (
-                    (shape, edge)
-                    if self._rectangle_edge_native_priority(shape, pos)
-                    else None
-                )
+                return (shape, edge)
         if shape.nearest_vertex(pos, epsilon) is not None:
             return None
         small = min(right - left, bottom - top) * self.scale < 3 * self.epsilon
@@ -112,8 +108,6 @@ class RectangleEdgeMixin:
             distance, tolerance, rel_tol=1e-12, abs_tol=1e-12
         ):
             return None
-        if not self._rectangle_edge_native_priority(shape, pos):
-            return None
         return (shape, edge)
 
     def _rectangle_edge_handles(self, shape: Shape) -> list:
@@ -136,18 +130,6 @@ class RectangleEdgeMixin:
             (QtCore.QPointF(cx, top), radius, "top"),
             (QtCore.QPointF(cx, bottom), radius, "bottom"),
         ]
-
-    def _rectangle_edge_native_priority(
-        self, shape: Shape, pos: QtCore.QPointF
-    ) -> bool:
-        """Only claim the pointer while native ordering keeps this shape.
-
-        The rectangle being edited is already selected, but another object
-        may be on top at this point. In that case the click belongs to the
-        native selection path instead of an edge drag.
-        """
-        candidates = self._shape_hit_candidates(pos)
-        return not candidates or candidates[0] is shape
 
     def _rectangle_edge_cancel(self) -> None:
         """Restore live geometry and clear the current edge interaction."""
