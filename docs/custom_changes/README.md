@@ -20,7 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
-| CUSTOM-130 | 重叠矩形的拖边优先级 | 画布自动化验证通过 | [定制记录](2026-11-19-rectangle-edge-selection-priority.md) · [OpenSpec 任务](../../openspec/changes/prioritize-selected-rectangle-edge/tasks.md) |
+| CUSTOM-130 | 重叠矩形的拖边优先级 | 画布自动化通过，用户确认真实窗口实测通过 | [定制记录](2026-11-19-rectangle-edge-selection-priority.md) · [OpenSpec 任务](../../openspec/changes/prioritize-selected-rectangle-edge/tasks.md) |
 | CUSTOM-128 | 修正成本统计浮动窗口 | 定向回归和 Windows 原生启动验证通过。支持手动刷新和关窗继续记录 | [定制记录](2026-11-18-correction-metrics-floating-window.md) |
 | CUSTOM-127 | Windows 空窗口打开修正成本统计崩溃 | 已修复。Windows 原生启动复验与 336 项自动化回归通过 | [定制记录](2026-11-18-fix-correction-metrics-windows-startup.md) |
 | CUSTOM-126 | 退役 Inspector 和 Dense Review | 已验证退役和旧数据兼容。Windows 全量保留既有失败 | [定制记录](2026-11-18-remove-inspector-and-dense-review.md) · [任务](../../openspec/changes/remove-inspector-and-dense-review/tasks.md) |

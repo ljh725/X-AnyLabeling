@@ -6,3 +6,5 @@
 ## 2. 验证与记录
 
 - [x] 2.1 执行画布回归与 OpenSpec 严格校验，更新定制记录、任务总览和版本记录。
+
+2026-11-23，用户确认真实窗口手动验证通过。见 [CUSTOM-130 验证记录](../../../docs/custom_changes/2026-11-19-rectangle-edge-selection-priority.md#验证)。
