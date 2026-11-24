@@ -10,6 +10,7 @@ from time import monotonic
 from uuid import uuid4
 
 from .engine import Annotation, RuleEngine, RuleResult, RuleStatus
+from .rules import SHAPE_ID_FIELD
 
 
 @dataclass(frozen=True)
@@ -18,6 +19,8 @@ class FileResult:
 
     relative_path: str
     results: tuple[RuleResult, ...]
+    image_path: str | None = None
+    ambiguous_ids: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -121,6 +124,23 @@ def _load_annotation(path):
         return Annotation(source_error=f"无法读取标注 JSON：{exc.strerror}")
 
 
+def _image_path(annotation):
+    if isinstance(annotation.document, dict):
+        value = annotation.document.get("imagePath")
+        if isinstance(value, str) and value.strip():
+            return value
+    return None
+
+
+def _ambiguous_ids(annotation):
+    counts = Counter(
+        value
+        for _, shape in annotation.objects()
+        if isinstance(value := shape.get(SHAPE_ID_FIELD), str) and value
+    )
+    return frozenset(value for value, count in counts.items() if count > 1)
+
+
 class ScanSession:
     """Reuse completed per-file rule results for a single dataset root."""
 
@@ -222,12 +242,17 @@ class ScanSession:
             stamp = _file_stamp(path)
         except OSError:
             stamp = None
-        old_stamp, cached = self._cache.get(relative_path, (None, {}))
+        old_stamp, cached, image_path, ambiguous_ids = self._cache.get(
+            relative_path, (None, {}, None, frozenset())
+        )
         if stamp is None or stamp != old_stamp:
             cached = {}
         if all(key in cached for key in keys):
             return FileResult(
-                relative_path, tuple(cached[key] for key in keys)
+                relative_path,
+                tuple(cached[key] for key in keys),
+                image_path,
+                ambiguous_ids,
             )
 
         annotation = _load_annotation(path)
@@ -259,6 +284,12 @@ class ScanSession:
             unchanged = stamp is not None and stamp == _file_stamp(path)
         except OSError:
             unchanged = False
+        image_path = _image_path(annotation)
+        ambiguous_ids = (
+            _ambiguous_ids(annotation)
+            if any(result.issues for result in results.values())
+            else frozenset()
+        )
         if unchanged and annotation.source_error is None:
             self._cache[relative_path] = (
                 stamp,
@@ -267,7 +298,11 @@ class ScanSession:
                     for key, result in results.items()
                     if result.status is not RuleStatus.ERROR
                 },
+                image_path,
+                ambiguous_ids,
             )
         else:
             self._cache.pop(relative_path, None)
-        return FileResult(relative_path, tuple(results.values()))
+        return FileResult(
+            relative_path, tuple(results.values()), image_path, ambiguous_ids
+        )

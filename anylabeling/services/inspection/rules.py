@@ -87,6 +87,7 @@ class Issue:
     suggested_owners: tuple[ShapeReference, ...] = ()
     severity: str | None = None
     branches: tuple[BranchEvidence, ...] = ()
+    shape_label: str | None = None
 
 
 @dataclass(frozen=True)
@@ -102,12 +103,14 @@ class CheckOutcome:
 def shape_issue(reason, index, shape, *, group_id=None, suggested_owners=()):
     """Attach single-shape evidence without manufacturing an identity."""
     shape_id = shape.get(SHAPE_ID_FIELD)
+    label = shape.get("label")
     return Issue(
         reason,
         index,
         shape_id if isinstance(shape_id, str) else None,
         group_id=group_id,
         suggested_owners=suggested_owners,
+        shape_label=label if isinstance(label, str) else None,
     )
 
 

@@ -1,0 +1,529 @@
+"""Non-modal Inspector scan, issue review and navigation window."""
+
+from pathlib import Path
+
+from PyQt6 import QtCore, QtWidgets
+
+from anylabeling.services.inspection.engine import RuleEngine, RuleStatus
+from anylabeling.services.inspection.scan import ScanSession
+from anylabeling.services.inspection.scan_worker import ScanWorker
+
+from .i18n import text
+from .navigation import navigate
+from .results import (
+    IGNORE_REASONS,
+    SEVERITIES,
+    IgnoreStore,
+    ProblemFilter,
+    ProblemModel,
+    rows_for_file,
+)
+
+
+class IssueTable(QtWidgets.QTableView):
+    """Use native table navigation and activate the selected row on Enter."""
+
+    enter = QtCore.pyqtSignal(QtCore.QModelIndex)
+
+    def keyPressEvent(self, event):
+        """Handle activation while leaving arrow movement to the table."""
+        if event.key() in (QtCore.Qt.Key.Key_Return, QtCore.Qt.Key.Key_Enter):
+            self.enter.emit(self.currentIndex())
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
+class InspectorWindow(QtWidgets.QDialog):
+    """Display dataset scan problems next to the labeling window."""
+
+    def __init__(self, view, *, engine=None):
+        super().__init__(view.window(), QtCore.Qt.WindowType.Window)
+        self.view = view
+        self.engine = engine or RuleEngine()
+        self._settings = view.settings
+        self._language = view._config.get("language")
+        self._session = None
+        self._worker = None
+        self._titles = {}
+        self._pending = []
+        self._current = None
+        self._history = []
+        self._exact_object = None
+        self.dataset = None
+        self.setWindowModality(QtCore.Qt.WindowModality.NonModal)
+        self.setWindowTitle(self._text("Inspector"))
+        self.resize(1120, 650)
+        self._build()
+        self._restore()
+        self._refresh_controls()
+
+    @property
+    def is_scanning(self):
+        """Return whether the scan still owns a worker."""
+        return self._worker is not None
+
+    def _text(self, source):
+        return text(self._language, source)
+
+    def _button(self, label, slot):
+        button = QtWidgets.QPushButton(self._text(label), self)
+        button.clicked.connect(slot)
+        button.setAutoDefault(False)
+        return button
+
+    def _combo(self, entries, label):
+        widget = QtWidgets.QComboBox(self)
+        widget.setAccessibleName(self._text(label))
+        for title, value in entries:
+            widget.addItem(self._text(title), value)
+        return widget
+
+    def _input(self, label, *, read_only=False):
+        widget = QtWidgets.QLineEdit(self)
+        widget.setAccessibleName(self._text(label))
+        widget.setPlaceholderText(self._text(label))
+        widget.setReadOnly(read_only)
+        return widget
+
+    def _build(self):
+        layout = QtWidgets.QVBoxLayout(self)
+        toolbar = QtWidgets.QHBoxLayout()
+        self.dataset_input = self._input("Dataset", read_only=True)
+        self.choose_button = self._button("Choose…", self._choose_dataset)
+        self.stage = self._combo(
+            [("Before editing", "pre"), ("After editing", "post")],
+            "Stage",
+        )
+        self.start_button = self._button("Start scan", self.start_scan)
+        self.stop_button = self._button("Stop", self.stop_scan)
+        toolbar.addWidget(self.dataset_input, 1)
+        for control in (
+            self.choose_button,
+            self.stage,
+            self.start_button,
+            self.stop_button,
+        ):
+            toolbar.addWidget(control)
+        layout.addLayout(toolbar)
+
+        self.progress = QtWidgets.QProgressBar(self)
+        self.progress.hide()
+        self.scan_status = QtWidgets.QLabel(
+            self._text("Choose a dataset to scan."), self
+        )
+        self.scan_status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        layout.addWidget(self.progress)
+        layout.addWidget(self.scan_status)
+        layout.addLayout(self._build_filters())
+        layout.addWidget(self._build_table(), 1)
+
+        actions = QtWidgets.QHBoxLayout()
+        self.back_button = self._button("Back to previous", self.go_back)
+        self.ignore_button = self._button("Ignore…", self._toggle_ignore)
+        self.details_toggle = QtWidgets.QToolButton(self)
+        self.details_toggle.setText(self._text("Details"))
+        self.details_toggle.setCheckable(True)
+        self.details_toggle.setToolButtonStyle(
+            QtCore.Qt.ToolButtonStyle.ToolButtonTextBesideIcon
+        )
+        self.details_toggle.setArrowType(QtCore.Qt.ArrowType.RightArrow)
+        self.details_toggle.toggled.connect(self._toggle_details)
+        actions.addWidget(self.details_toggle)
+        actions.addStretch()
+        actions.addWidget(self.ignore_button)
+        actions.addWidget(self.back_button)
+        layout.addLayout(actions)
+        self.notice = QtWidgets.QLabel(self)
+        self.notice.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.notice.hide()
+        self.notice.setWordWrap(True)
+        layout.addWidget(self.notice)
+        self.details = QtWidgets.QPlainTextEdit(self)
+        self.details.setReadOnly(True)
+        self.details.setAccessibleName(self._text("Details"))
+        self.details.setMaximumHeight(155)
+        self.details.hide()
+        layout.addWidget(self.details)
+
+        self._flush_timer = QtCore.QTimer(self)
+        self._flush_timer.setInterval(100)
+        self._flush_timer.timeout.connect(self._flush)
+
+    def _build_filters(self):
+        line = QtWidgets.QHBoxLayout()
+        self.severity_filter = self._combo(
+            [
+                ("All severities", ""),
+                *((title, value) for value, title in SEVERITIES.items()),
+            ],
+            "Severity",
+        )
+        self.rule_filter = self._input("Rule name or ID")
+        self.image_filter = self._input("Relative image path")
+        self.object_filter = self._input("Object label or ID")
+        self.status_filter = self._combo(
+            [
+                ("Pending", "pending"),
+                ("Ignored", "ignored"),
+                ("All statuses", "all"),
+            ],
+            "Status",
+        )
+        for combo in (self.severity_filter, self.status_filter):
+            combo.currentIndexChanged.connect(self._filters_changed)
+        for field in (self.rule_filter, self.image_filter, self.object_filter):
+            field.textChanged.connect(self._filters_changed)
+        for control in (
+            self.severity_filter,
+            self.rule_filter,
+            self.image_filter,
+            self.object_filter,
+            self.status_filter,
+        ):
+            line.addWidget(control)
+        return line
+
+    def _build_table(self):
+        self.problem_model = ProblemModel(self._text, self)
+        self.proxy = ProblemFilter(self)
+        self.proxy.setSourceModel(self.problem_model)
+        self.table = IssueTable(self)
+        self.table.setModel(self.proxy)
+        self.table.setAlternatingRowColors(True)
+        self.table.setSelectionBehavior(
+            QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        self.table.setSelectionMode(
+            QtWidgets.QAbstractItemView.SelectionMode.SingleSelection
+        )
+        self.table.verticalHeader().hide()
+        self.table.setWordWrap(False)
+        self.table.setSortingEnabled(True)
+        self.table.sortByColumn(0, QtCore.Qt.SortOrder.DescendingOrder)
+        widths = (80, 195, 175, 165, 255, 95, 105)
+        for column, width in enumerate(widths):
+            self.table.setColumnWidth(column, width)
+        self.table.doubleClicked.connect(self._activate_index)
+        self.table.enter.connect(self._activate_index)
+        self.table.selectionModel().currentChanged.connect(
+            self._selection_changed
+        )
+        self.table.setContextMenuPolicy(
+            QtCore.Qt.ContextMenuPolicy.CustomContextMenu
+        )
+        self.table.customContextMenuRequested.connect(self._object_menu)
+        return self.table
+
+    def _restore(self):
+        geometry = self._settings.value("inspector/geometry")
+        if isinstance(geometry, QtCore.QByteArray):
+            self.restoreGeometry(geometry)
+        widths = self._settings.value("inspector/column_widths")
+        if (
+            isinstance(widths, list)
+            and len(widths) == self.problem_model.columnCount()
+        ):
+            for index, width in enumerate(widths):
+                if isinstance(width, int) and width > 0:
+                    self.table.setColumnWidth(index, width)
+        current = self.view.image_path or self.view.filename
+        candidates = (
+            self._settings.value("inspector/dataset", ""),
+            self.view.output_dir,
+            self.view.last_open_dir,
+            Path(current).parent if current else None,
+        )
+        for root in candidates:
+            if root and Path(root).is_dir():
+                self.set_dataset(root)
+                break
+
+    def _choose_dataset(self):
+        path = QtWidgets.QFileDialog.getExistingDirectory(
+            self,
+            self._text("Choose annotation directory"),
+            str(self.dataset or ""),
+        )
+        if path:
+            self.set_dataset(path)
+
+    def set_dataset(self, root):
+        """Choose the directory containing annotations to scan."""
+        root = Path(root).absolute()
+        if self.is_scanning or not root.is_dir() or self.dataset == root:
+            return
+        self.dataset = root
+        self.dataset_input.setText(str(root))
+        self.dataset_input.setToolTip(str(root))
+        self._session = ScanSession(root)
+        self._clear_results()
+        self._settings.setValue("inspector/dataset", str(root))
+        self._refresh_controls()
+
+    def _clear_results(self):
+        self._current = None
+        self._history.clear()
+        self._pending.clear()
+        self.notice.hide()
+        self.problem_model.reset(IgnoreStore(self._settings, self.dataset))
+        self._selection_changed()
+
+    def start_scan(self):
+        """Scan the selected dataset on the worker thread."""
+        if not self._session or self.is_scanning:
+            return
+        self._clear_results()
+        self.status_filter.setCurrentIndex(
+            self.status_filter.findData("pending")
+        )
+        self._titles = {rule.id: rule.title for rule in self.engine.rules}
+        self._worker = ScanWorker(
+            self._session,
+            self.engine,
+            stage=self.stage.currentData(),
+            parent=self,
+        )
+        self._worker.progress.connect(self._scan_progress)
+        self._worker.file_completed.connect(self._queue_file)
+        self._worker.completed.connect(self._scan_completed)
+        self._worker.failed.connect(self._scan_failed)
+        self._worker.finished.connect(self._scan_finished)
+        self.progress.setRange(0, 0)
+        self.progress.show()
+        self.scan_status.setText(self._text("Scanning…"))
+        self._flush_timer.start()
+        self._refresh_controls()
+        self._worker.start()
+
+    def stop_scan(self):
+        """Request cancellation without blocking either window."""
+        if self._worker is not None and self._worker.isRunning():
+            self._worker.stop()
+            self.scan_status.setText(self._text("Stopping…"))
+            self.stop_button.setEnabled(False)
+
+    def _queue_file(self, file):
+        self._pending.extend(rows_for_file(self.dataset, file, self._titles))
+
+    def _flush(self):
+        self.problem_model.append(self._pending)
+        self._pending.clear()
+
+    def _scan_progress(self, progress):
+        self.progress.setRange(0, max(1, progress.files_total))
+        self.progress.setValue(progress.files_completed)
+        parts = [f"{progress.files_completed}/{progress.files_total}"]
+        if progress.rule_title:
+            parts.append(
+                f"{self._text('rule')} {progress.rules_completed + 1}/{progress.rules_total} · {progress.rule_title}"
+            )
+        if progress.remaining_seconds is not None:
+            parts.append(
+                f"{self._text('remaining')} {progress.remaining_seconds:.0f} s"
+            )
+        self.scan_status.setText("  ·  ".join(parts))
+
+    def _scan_completed(self, batch):
+        self._flush()
+        status = self._text(
+            "Scan stopped" if batch.cancelled else "Scan complete"
+        )
+        counts = batch.status_counts
+        self.scan_status.setText(
+            "  ·  ".join(
+                [
+                    f"{status} {len(batch.files)}/{batch.files_total}",
+                    f"{self._text('checked')} {batch.checked_count}",
+                    f"{self._text('hits')} {len(self.problem_model.rows)}",
+                    f"{self._text('skipped')} {counts[RuleStatus.NOT_EXECUTED]}",
+                    f"{self._text('not applicable')} {counts[RuleStatus.NOT_APPLICABLE]}",
+                    f"{self._text('errors')} {counts[RuleStatus.ERROR]}",
+                ]
+            )
+        )
+
+    def _scan_failed(self, reason):
+        self.scan_status.setText(f"{self._text('Scan failed')} · {reason}")
+
+    def _scan_finished(self):
+        self._flush_timer.stop()
+        self._flush()
+        self._worker.deleteLater()
+        self._worker = None
+        self.progress.hide()
+        self._refresh_controls()
+
+    def _filters_changed(self):
+        self.proxy.severity = self.severity_filter.currentData()
+        self.proxy.status = self.status_filter.currentData()
+        self.proxy.rule = self.rule_filter.text().strip().casefold()
+        self.proxy.image = self.image_filter.text().strip().casefold()
+        self.proxy.objects = self.object_filter.text().strip().casefold()
+        self.proxy.object_id = (
+            self._exact_object
+            if self.object_filter.text() == self._exact_object
+            else None
+        )
+        self.proxy.invalidateFilter()
+        self._selection_changed()
+
+    def _object_menu(self, position):
+        row = self._row(self.table.indexAt(position))
+        ids = row.stable_ids if row else None
+        if not ids:
+            return
+        menu = QtWidgets.QMenu(self)
+        for ref in row.references:
+            action = menu.addAction(
+                f"{self._text('Filter by object')} · {ref.label or ref.shape_id}"
+            )
+            action.setData(ref.shape_id)
+        chosen = menu.exec(self.table.viewport().mapToGlobal(position))
+        if chosen:
+            self._exact_object = chosen.data()
+            self.object_filter.setText(self._exact_object)
+            self._filters_changed()
+
+    def _row(self, proxy_index):
+        source = self.proxy.mapToSource(proxy_index)
+        return (
+            self.problem_model.rows[source.row()] if source.isValid() else None
+        )
+
+    def _selection_changed(self):
+        row = self._row(self.table.currentIndex())
+        ignored = self.problem_model.ignored
+        restored = (
+            row is not None and ignored is not None and ignored.reason(row)
+        )
+        self.ignore_button.setText(
+            self._text("Restore" if restored else "Ignore…")
+        )
+        self.ignore_button.setEnabled(
+            row is not None and row.stable_ids is not None
+        )
+        if not row:
+            self.details.clear()
+            return
+        lines = [row.issue.reason]
+        if row.references:
+            lines.append(f"{self._text('Objects')} · {row.object_text}")
+        if row.coverage_reason:
+            lines.append(row.coverage_reason)
+        for branch in row.issue.branches:
+            lines.append(
+                f"\n{branch.name} · {self._text(SEVERITIES[branch.severity])}"
+            )
+            for heading, values in (
+                ("Actual", branch.metrics),
+                ("Thresholds", branch.thresholds),
+            ):
+                evidence = ", ".join(
+                    f"{name} = {value:g}" for name, value in values
+                )
+                lines.append(f"{self._text(heading)} · {evidence}")
+        if row.issue.suggested_owners:
+            owners = ", ".join(
+                f"{ref.label} [{ref.shape_id or '—'}]"
+                for ref in row.issue.suggested_owners
+            )
+            lines.append(f"\n{self._text('Suggested owners')} · {owners}")
+        self.details.setPlainText("\n".join(lines))
+
+    def _toggle_details(self, expanded):
+        self.details_toggle.setArrowType(
+            QtCore.Qt.ArrowType.DownArrow
+            if expanded
+            else QtCore.Qt.ArrowType.RightArrow
+        )
+        self.details.setVisible(expanded)
+
+    def _toggle_ignore(self):
+        index = self.proxy.mapToSource(self.table.currentIndex())
+        if not index.isValid():
+            return
+        row = self.problem_model.rows[index.row()]
+        if self.problem_model.ignored.reason(row):
+            self.problem_model.set_reason(index, None)
+        else:
+            labels = {
+                self._text(title): reason
+                for reason, title in IGNORE_REASONS.items()
+            }
+            label, accepted = QtWidgets.QInputDialog.getItem(
+                self,
+                self._text("Ignore…"),
+                self._text("Reason for ignoring"),
+                list(labels),
+                0,
+                False,
+            )
+            if accepted:
+                self.problem_model.set_reason(index, labels[label])
+        self.proxy.invalidateFilter()
+        self._selection_changed()
+        self.table.setFocus()
+
+    def _activate_index(self, index):
+        row = self._row(index)
+        if row is not None and self._navigate(row):
+            if self._current is not None and self._current != row:
+                self._history.append(self._current)
+            self._current = row
+            self._refresh_controls()
+
+    def _navigate(self, row):
+        success, reason = navigate(self.view, self.dataset, row)
+        self.notice.setText(self._text(reason) if reason else "")
+        self.notice.setVisible(bool(reason))
+        self.raise_()
+        self.activateWindow()
+        self.table.setFocus()
+        return success
+
+    def go_back(self):
+        """Return to the previous successful Inspector location."""
+        if not self._history:
+            return
+        row = self._history[-1]
+        if self._navigate(row):
+            self._current = self._history.pop()
+            source = self.problem_model.index(
+                self.problem_model.rows.index(row), 0
+            )
+            index = self.proxy.mapFromSource(source)
+            if index.isValid():
+                self.table.setCurrentIndex(index)
+            self._refresh_controls()
+
+    def _refresh_controls(self):
+        scanning = self.is_scanning
+        self.choose_button.setEnabled(not scanning)
+        self.stage.setEnabled(not scanning)
+        self.start_button.setEnabled(self.dataset is not None and not scanning)
+        self.stop_button.setEnabled(scanning)
+        self.back_button.setEnabled(bool(self._history))
+        self._selection_changed()
+
+    def keyPressEvent(self, event):
+        """Close with Escape using the ordinary persisted window-close path."""
+        if event.key() == QtCore.Qt.Key.Key_Escape:
+            self.close()
+            event.accept()
+        else:
+            super().keyPressEvent(event)
+
+    def closeEvent(self, event):
+        """Remember layout and request a non-blocking stop on close."""
+        self._settings.setValue("inspector/geometry", self.saveGeometry())
+        self._settings.setValue(
+            "inspector/column_widths",
+            [
+                self.table.columnWidth(index)
+                for index in range(self.problem_model.columnCount())
+            ],
+        )
+        self._settings.sync()
+        self.stop_scan()
+        super().closeEvent(event)

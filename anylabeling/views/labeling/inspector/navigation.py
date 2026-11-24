@@ -1,0 +1,118 @@
+"""Resolve Inspector findings through the native annotation navigation path."""
+
+import os
+from pathlib import Path
+
+from anylabeling.services.inspection.rules import Annotation, json_structure
+from anylabeling.views.labeling.shape_identity import SHAPE_ID_FIELD
+from anylabeling.views.labeling.utils import get_supported_image_extensions
+
+from .results import path_key
+
+
+def _same_path(current, target):
+    return bool(current) and path_key(current) == path_key(target)
+
+
+def _resolve_image(root, row):
+    label = root / row.annotation
+    if row.image:
+        target = Path(os.path.abspath(root / row.image))
+        if target.is_file():
+            return target
+        alternate = label.parent / target.name
+        return alternate if alternate.is_file() else None
+    extensions = get_supported_image_extensions()
+    candidates = [
+        path
+        for path in label.parent.iterdir()
+        if path.stem == label.stem
+        and path.suffix.lower() in extensions
+        and path.is_file()
+    ]
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def _open_file(view, path):
+    filename = str(path)
+    index = view.fn_to_index.get(filename)
+    if index is not None and view.file_list_widget.currentRow() != index:
+        # The ordinary file-selection signal owns the save prompt and its
+        # selection rollback on cancellation.
+        view.file_list_widget.setCurrentRow(index)
+    else:
+        if not view.may_continue():
+            return False
+        view.load_file(filename)
+    return _same_path(view.filename, path)
+
+
+def _load_target(root, row):
+    label = root / row.annotation
+    try:
+        image = _resolve_image(root, row)
+        if image is not None and row.rule_id != "json_structure":
+            return image, image, None
+        annotation = Annotation.from_json(label.read_bytes())
+    except OSError:
+        return None, None, "Could not resolve the image for this annotation."
+    if json_structure(annotation, {}).issues:
+        return (
+            None,
+            None,
+            "The annotation is malformed and could not be opened.",
+        )
+    if image is not None:
+        return image, image, None
+    if row.image and annotation.document.get("imageData"):
+        # LabelFile can load a document whose image exists only as imageData.
+        return Path(os.path.abspath(root / row.image)), label, None
+    return None, None, "Could not resolve the image for this annotation."
+
+
+def navigate(view, root, row):
+    """Open a finding's image and select only uniquely identified objects."""
+    image, target, error = _load_target(root, row)
+    if error:
+        return False, error
+    label = root / row.annotation
+    output = Path(view.output_dir) if view.output_dir else image.parent
+    expected = output / image.with_suffix(".json").name
+    if not _same_path(expected, label):
+        return (
+            False,
+            "The current labeling output path points to a different annotation.",
+        )
+
+    current_label = getattr(view.label_file, "filename", None)
+    if not (
+        _same_path(view.image_path, image) and _same_path(current_label, label)
+    ):
+        if not _open_file(view, target):
+            return False, "The image was not opened."
+    if view.canvas.is_brush_mode:
+        return (
+            False,
+            "Finish the current brush edit before locating a finding.",
+        )
+
+    ids = row.stable_ids
+    if ids is None:
+        view.canvas.select_shapes([])
+        return True, "The finding has no unique stable object ID."
+    if not ids:
+        view.canvas.select_shapes([])
+        return True, None
+    found = {}
+    for shape in view.canvas.shapes:
+        identity = getattr(shape, SHAPE_ID_FIELD, None)
+        if identity in ids:
+            found.setdefault(identity, []).append(shape)
+    if any(len(found.get(identity, ())) != 1 for identity in ids):
+        view.canvas.select_shapes([])
+        return (
+            True,
+            "The referenced objects changed or are no longer available.",
+        )
+    view.canvas.select_shapes([found[identity][0] for identity in ids])
+    return True, None

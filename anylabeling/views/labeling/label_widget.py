@@ -299,6 +299,7 @@ class LabelingWidget(LabelDialog):
         self._config = config
         self.label_flags = self._config["label_flags"]
         self.correction_metrics = None
+        self.inspector_window = None
         self.label_loop_count = -1
         self.label_loop_shapes = None
         self.label_loop_popup = None
@@ -1386,6 +1387,13 @@ class LabelingWidget(LabelDialog):
             open_correction_metrics.setToolTip(
                 metrics_pending_message(self._config.get("language"))
             )
+        from .inspector.i18n import text as inspector_text
+
+        open_inspector = action(
+            inspector_text(self._config.get("language"), "Inspector"),
+            self.open_inspector,
+            icon="list-checks",
+        )
         open_pointcloud = action(
             self.tr("Point Cloud"),
             self.open_pointcloud,
@@ -2282,6 +2290,7 @@ class LabelingWidget(LabelDialog):
             open_chatbot=open_chatbot,
             open_vqa=open_vqa,
             open_correction_metrics=open_correction_metrics,
+            open_inspector=open_inspector,
             open_pointcloud=open_pointcloud,
             open_image_classifier=open_image_classifier,
             open_classifier=open_image_classifier,
@@ -2464,6 +2473,7 @@ class LabelingWidget(LabelDialog):
                 open_chatbot,
                 open_vqa,
                 open_correction_metrics,
+                open_inspector,
                 open_pointcloud,
                 open_image_classifier,
                 open_video_classifier,
@@ -4538,6 +4548,16 @@ class LabelingWidget(LabelDialog):
             )
         elif not self.filename:
             self.status(metrics_text("need_image", language), 5000)
+
+    def open_inspector(self, _checked=False):
+        """Open the independent Inspector review window."""
+        if self.inspector_window is None:
+            from .inspector.dialog import InspectorWindow
+
+            self.inspector_window = InspectorWindow(self)
+        self.inspector_window.show()
+        self.inspector_window.raise_()
+        self.inspector_window.activateWindow()
 
     def open_pointcloud(self):
         if self.pointcloud_window is None:
@@ -8356,6 +8376,12 @@ class LabelingWidget(LabelDialog):
 
     # QT Overload
     def closeEvent(self, event):
+        inspector = getattr(self, "inspector_window", None)
+        if inspector is not None and inspector.is_scanning:
+            inspector.stop_scan()
+            event.ignore()
+            QtCore.QTimer.singleShot(100, self.window().close)
+            return
         if not self.may_continue():
             event.ignore()
             return
@@ -8415,6 +8441,24 @@ class LabelingWidget(LabelDialog):
                     return
         if self.pointcloud_window is not None:
             self.pointcloud_window.close_after_approval()
+        if inspector is not None:
+            inspector.close()
+        self._save_close_settings()
+
+        if self._settings_controller is not None:
+            self._settings_controller.close_session()
+        notify_metrics(self, "stop")
+
+        if hasattr(self, "async_exif_scanner") and self.async_exif_scanner:
+            try:
+                self.async_exif_scanner.stop_scan()
+            except (RuntimeError, AttributeError):
+                pass
+
+        # ask the use for where to save the labels
+        # self.settings.setValue('window/geometry', self.saveGeometry())
+
+    def _save_close_settings(self):
         self.settings.setValue(
             "filename", self.filename if self.filename else ""
         )
@@ -8435,19 +8479,6 @@ class LabelingWidget(LabelDialog):
                 self.settings.setValue(
                     "navigator/position", self.navigator_dialog.pos()
                 )
-
-        if self._settings_controller is not None:
-            self._settings_controller.close_session()
-        notify_metrics(self, "stop")
-
-        if hasattr(self, "async_exif_scanner") and self.async_exif_scanner:
-            try:
-                self.async_exif_scanner.stop_scan()
-            except (RuntimeError, AttributeError):
-                pass
-
-        # ask the use for where to save the labels
-        # self.settings.setValue('window/geometry', self.saveGeometry())
 
     # QT Overload
     def dragEnterEvent(self, event):

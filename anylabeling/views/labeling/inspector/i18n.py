@@ -1,0 +1,71 @@
+"""Localize Inspector controls without changing the resource bundles."""
+
+from PyQt6.QtCore import QCoreApplication
+
+_ZH = {
+    "Inspector": "标注检查",
+    "Dataset": "数据集",
+    "Choose annotation directory": "选择标注目录",
+    "Choose…": "选择…",
+    "Start scan": "开始扫描",
+    "Stop": "停止",
+    "Before editing": "修改前",
+    "After editing": "修改后",
+    "Stage": "检查阶段",
+    "Severity": "严重度",
+    "Rule": "规则",
+    "Image": "图片",
+    "Objects": "对象",
+    "Reason": "原因",
+    "Status": "状态",
+    "Source": "来源",
+    "All severities": "全部严重度",
+    "Rule name or ID": "规则名称或编号",
+    "Relative image path": "图片相对路径",
+    "Object label or ID": "对象类别或编号",
+    "Filter by object": "按对象筛选",
+    "Red": "红色",
+    "Yellow": "黄色",
+    "Hint": "提示",
+    "Pending": "待处理",
+    "Ignored": "已忽略",
+    "All statuses": "全部状态",
+    "Dataset scan": "数据集扫描",
+    "Details": "问题详情",
+    "Back to previous": "返回上一处",
+    "Ignore…": "忽略…",
+    "Restore": "恢复待处理",
+    "Reason for ignoring": "忽略原因",
+    "Data is valid": "数据正常",
+    "False positive": "规则误报",
+    "Choose a dataset to scan.": "请选择要扫描的数据集。",
+    "Scanning…": "正在扫描…",
+    "Stopping…": "正在停止…",
+    "Scan stopped": "扫描已停止",
+    "Scan complete": "扫描完成",
+    "Scan failed": "扫描失败",
+    "checked": "已检查",
+    "hits": "命中",
+    "errors": "异常",
+    "skipped": "未执行",
+    "not applicable": "不适用",
+    "rule": "规则",
+    "remaining": "剩余",
+    "Actual": "实际指标",
+    "Thresholds": "阈值",
+    "Suggested owners": "建议归属",
+    "Could not resolve the image for this annotation.": "无法确定该标注对应的图片。",
+    "The annotation is malformed and could not be opened.": "标注结构损坏，无法在画布打开。",
+    "The current labeling output path points to a different annotation.": "当前标注输出路径与检查结果中的标注路径不一致。",
+    "The image was not opened.": "图片未打开。",
+    "Finish the current brush edit before locating a finding.": "请先结束当前画笔编辑。",
+    "The finding has no unique stable object ID.": "问题对象缺少唯一稳定编号。",
+    "The referenced objects changed or are no longer available.": "问题对象已更改或不存在。",
+}
+
+
+def text(language, source):
+    """Resolve a control label for the active application language."""
+    if language == "zh_CN":
+        return _ZH.get(source, source)
+    return QCoreApplication.translate("InspectorWindow", source)
