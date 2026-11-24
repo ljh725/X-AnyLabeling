@@ -55,7 +55,8 @@ def group_id_required(annotation, params):
     )
 
 
-def _groups(annotation):
+def groups(annotation):
+    """Collect shapes by valid integer group ID in this annotation."""
     groups = defaultdict(list)
     for index, shape in annotation.objects():
         group_id = shape.get("group_id")
@@ -64,7 +65,8 @@ def _groups(annotation):
     return groups
 
 
-def _members_by_label(members):
+def members_by_label(members):
+    """Index shape records by their exact annotation labels."""
     by_label = defaultdict(list)
     for index, shape in members:
         label = shape.get("label")
@@ -73,7 +75,8 @@ def _members_by_label(members):
     return by_label
 
 
-def _group_issue(reason, group_id, members):
+def group_issue(reason, group_id, members, *, severity=None, branches=()):
+    """Attach the related shapes and any configured evidence to an issue."""
     return Issue(
         reason,
         group_id=group_id,
@@ -81,6 +84,8 @@ def _group_issue(reason, group_id, members):
             ShapeReference.from_shape(index, shape, group_id)
             for index, shape in members
         ),
+        severity=severity,
+        branches=branches,
     )
 
 
@@ -89,15 +94,15 @@ def group_member_unique(annotation, params):
     labels = tuple(dict.fromkeys(params["unique_labels"]))
     checked = False
     issues = []
-    for group_id, members in _groups(annotation).items():
-        by_label = _members_by_label(members)
+    for group_id, members in groups(annotation).items():
+        by_label = members_by_label(members)
         for label in labels:
             matching = by_label.get(label, ())
             if matching:
                 checked = True
             if len(matching) > 1:
                 reason = f"分组 {group_id} 的 {label} 出现 {len(matching)} 次，应至多出现一次"
-                issues.append(_group_issue(reason, group_id, matching))
+                issues.append(group_issue(reason, group_id, matching))
     return CheckOutcome(
         tuple(issues),
         None if checked else "合法分组中没有配置为组内唯一的类别",
@@ -108,16 +113,16 @@ def group_completeness(annotation, params):
     """Find missing or duplicated required labels in each valid group."""
     labels = tuple(dict.fromkeys(params["required_members"]))
     issues = []
-    for group_id, members in _groups(annotation).items():
-        by_label = _members_by_label(members)
+    for group_id, members in groups(annotation).items():
+        by_label = members_by_label(members)
         for label in labels:
             matching = by_label.get(label, ())
             if not matching:
                 reason = f"分组 {group_id} 缺少成员 {label}"
-                issues.append(_group_issue(reason, group_id, members))
+                issues.append(group_issue(reason, group_id, members))
             elif params["exactly_once"] and len(matching) > 1:
                 reason = f"分组 {group_id} 的成员 {label} 出现 {len(matching)} 次，应恰好出现一次"
-                issues.append(_group_issue(reason, group_id, matching))
+                issues.append(group_issue(reason, group_id, matching))
     return CheckOutcome(tuple(issues))
 
 

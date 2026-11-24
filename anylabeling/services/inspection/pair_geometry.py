@@ -30,7 +30,7 @@ class Rectangle:
         return self.width * self.height
 
 
-def rectangles(annotation):
+def rectangles(annotation, *, labels=None):
     """Extract usable rectangles while preserving their source positions."""
     for index, shape in annotation.objects():
         label = shape.get("label")
@@ -38,6 +38,7 @@ def rectangles(annotation):
             shape.get("shape_type") != "rectangle"
             or not isinstance(label, str)
             or not label.strip()
+            or (labels is not None and label not in labels)
         ):
             continue
         bounds = rectangle_bounds(shape)
@@ -81,6 +82,12 @@ def overlap(first, second):
         max(0.0, min(a[2], b[2]) - max(a[0], b[0])),
         max(0.0, min(a[3], b[3]) - max(a[1], b[1])),
     )
+
+
+def smaller_coverage(first, second):
+    """Return the fraction of the smaller rectangle covered by the pair."""
+    width, height = overlap(first, second)
+    return width * height / min(first.area, second.area)
 
 
 def pair_metrics(first, second):

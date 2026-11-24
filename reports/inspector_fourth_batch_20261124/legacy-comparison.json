@@ -1,0 +1,1735 @@
+{
+  "sample_type": "synthetic",
+  "current_base": "9d9e57c7",
+  "legacy_421_commit": "20cba258f6f7fb23cb794c8e9606d537e2d5e9b6",
+  "legacy_beta4_source": "xinjiegou-X-AnyLabeling-4.0.0-beta.4/scripts/clean_book_duplicates.py",
+  "legacy_beta4_sha256": "dc52b09f37af0875ab684ca0131ee056c81e8671093df7d10612b1185279bbf3",
+  "samples": [
+    {
+      "id": "count_empty_image",
+      "rule": "count_constraint",
+      "annotation": "count_empty_image.json",
+      "settings": {
+        "counts": [
+          {
+            "label": "Pen",
+            "min": 1
+          }
+        ]
+      },
+      "sha256": "b48f0ba123efde902655e09822ef5358e1c8fdd37349fe7289657dafdb870add",
+      "input": {
+        "shapes": []
+      },
+      "current": {
+        "rule_id": "count_constraint",
+        "severity": "yellow",
+        "status": "命中",
+        "reason": null,
+        "issues": [
+          {
+            "reason": "整图的 Pen 有 0 个，少于下限 1",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": null,
+            "related_shapes": [],
+            "suggested_owners": [],
+            "severity": "yellow",
+            "branches": [
+              {
+                "name": "count_constraint",
+                "severity": "yellow",
+                "metrics": [
+                  [
+                    "count",
+                    0
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "min",
+                    1
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "legacy_421": {
+        "state": "completed",
+        "reason": "",
+        "normalized_group_ids": [],
+        "diagnostic_count": 0,
+        "issues": [
+          {
+            "severity": "warning",
+            "title": "对象数量不符合约束",
+            "message": "Pen 数量为 0，约束为 min=1 max=None（scope=image）。",
+            "group_id": null,
+            "shape_indices": []
+          }
+        ]
+      },
+      "legacy_beta4": {
+        "state": "missing_rule"
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "count_group_zero",
+      "rule": "count_constraint",
+      "annotation": "count_group_zero.json",
+      "settings": {
+        "counts": [
+          {
+            "label": "Pen",
+            "scope": "group",
+            "min": 1
+          }
+        ]
+      },
+      "sha256": "2152ddab286fea90331722f96038b2e92db041dd56a4db99129fbbea1f6c93db",
+      "input": {
+        "shapes": [
+          {
+            "label": "screen",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "Pen",
+            "group_id": false,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "Pen",
+            "group_id": "0",
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "Pen",
+            "group_id": 1,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "count_constraint",
+        "severity": "yellow",
+        "status": "命中",
+        "reason": null,
+        "issues": [
+          {
+            "reason": "分组 0的 Pen 有 0 个，少于下限 1",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": 0,
+            "related_shapes": [
+              {
+                "shape_index": 0,
+                "shape_id": null,
+                "label": "screen",
+                "group_id": 0
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "yellow",
+            "branches": [
+              {
+                "name": "count_constraint",
+                "severity": "yellow",
+                "metrics": [
+                  [
+                    "count",
+                    0
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "min",
+                    1
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "legacy_421": {
+        "state": "completed",
+        "reason": "",
+        "normalized_group_ids": [
+          0,
+          null,
+          null,
+          1
+        ],
+        "diagnostic_count": 4,
+        "issues": [
+          {
+            "severity": "warning",
+            "title": "对象数量不符合约束",
+            "message": "Pen 数量为 0，约束为 min=1 max=None（scope=group）。",
+            "group_id": 0,
+            "shape_indices": []
+          }
+        ]
+      },
+      "legacy_beta4": {
+        "state": "missing_rule"
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "count_no_groups",
+      "rule": "count_constraint",
+      "annotation": "count_no_groups.json",
+      "settings": {
+        "counts": [
+          {
+            "label": "Pen",
+            "scope": "group",
+            "min": 1
+          }
+        ]
+      },
+      "sha256": "de8b7045701a940758afb4b2fecc431822a13abed16a9dae64de67f209b2e3a7",
+      "input": {
+        "shapes": [
+          {
+            "label": "Pen",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "count_constraint",
+        "severity": "policy",
+        "status": "不适用",
+        "reason": "图中没有合法分组，按组数量约束未核对",
+        "issues": []
+      },
+      "legacy_421": {
+        "state": "completed",
+        "reason": "",
+        "normalized_group_ids": [
+          null
+        ],
+        "diagnostic_count": 1,
+        "issues": []
+      },
+      "legacy_beta4": {
+        "state": "missing_rule"
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "count_red_policy",
+      "rule": "count_constraint",
+      "annotation": "count_red_policy.json",
+      "settings": {
+        "counts": [
+          {
+            "label": "Pen",
+            "max": 0
+          }
+        ],
+        "warn_only": false
+      },
+      "sha256": "de8b7045701a940758afb4b2fecc431822a13abed16a9dae64de67f209b2e3a7",
+      "input": {
+        "shapes": [
+          {
+            "label": "Pen",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "count_constraint",
+        "severity": "red",
+        "status": "命中",
+        "reason": null,
+        "issues": [
+          {
+            "reason": "整图的 Pen 有 1 个，超过上限 0",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": null,
+            "related_shapes": [
+              {
+                "shape_index": 0,
+                "shape_id": null,
+                "label": "Pen",
+                "group_id": null
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "red",
+            "branches": [
+              {
+                "name": "count_constraint",
+                "severity": "red",
+                "metrics": [
+                  [
+                    "count",
+                    1
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "max",
+                    0
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "legacy_421": {
+        "state": "completed",
+        "reason": "",
+        "normalized_group_ids": [
+          null
+        ],
+        "diagnostic_count": 1,
+        "issues": [
+          {
+            "severity": "warning",
+            "title": "对象数量不符合约束",
+            "message": "Pen 数量为 1，约束为 min=None max=0（scope=image）。",
+            "group_id": null,
+            "shape_indices": []
+          }
+        ]
+      },
+      "legacy_beta4": {
+        "state": "missing_rule"
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "count_invalid_scope",
+      "rule": "count_constraint",
+      "annotation": "count_invalid_scope.json",
+      "settings": {
+        "counts": [
+          {
+            "label": "Pen",
+            "scope": "dataset",
+            "min": 1
+          }
+        ]
+      },
+      "sha256": "1bca37d2290ae5a5e420628fd9dc8bcb53dda3d1e8e5e109e06108e99324bd20",
+      "input": {
+        "shapes": [
+          {
+            "label": "screen",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "count_constraint",
+        "severity": "policy",
+        "status": "异常",
+        "reason": "ValueError: counts 第 1 行须指定有效类别和检查范围",
+        "issues": []
+      },
+      "legacy_421": {
+        "state": "completed",
+        "reason": "",
+        "normalized_group_ids": [
+          0
+        ],
+        "diagnostic_count": 1,
+        "issues": [
+          {
+            "severity": "warning",
+            "title": "对象数量不符合约束",
+            "message": "Pen 数量为 0，约束为 min=1 max=None（scope=dataset）。",
+            "group_id": 0,
+            "shape_indices": []
+          }
+        ]
+      },
+      "legacy_beta4": {
+        "state": "missing_rule"
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "pen_nested",
+      "rule": "pen_containment",
+      "annotation": "pen_nested.json",
+      "settings": {},
+      "sha256": "e0ea0e7f9ff1fd60517fcd5592eec9f0f42f488bc33e3d7e323fd5887fb180c5",
+      "input": {
+        "shapes": [
+          {
+            "label": "Pen",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "Pen",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                2,
+                4
+              ],
+              [
+                13,
+                20
+              ]
+            ]
+          },
+          {
+            "label": "pen",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "pen_containment",
+        "severity": "yellow",
+        "status": "命中",
+        "reason": null,
+        "issues": [
+          {
+            "reason": "Pen / Pen 小框被同类矩形覆盖达到阈值",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": null,
+            "related_shapes": [
+              {
+                "shape_index": 0,
+                "shape_id": null,
+                "label": "Pen",
+                "group_id": null
+              },
+              {
+                "shape_index": 1,
+                "shape_id": null,
+                "label": "Pen",
+                "group_id": null
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "yellow",
+            "branches": [
+              {
+                "name": "pen_containment",
+                "severity": "yellow",
+                "metrics": [
+                  [
+                    "smaller_coverage",
+                    1.0
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "containment",
+                    0.98
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "legacy_421": {
+        "state": "missing_rule"
+      },
+      "legacy_beta4": {
+        "state": "completed",
+        "target_label": "Pen",
+        "would_change_output": true,
+        "removals": [
+          {
+            "removed_index": 0,
+            "reference_index": 1,
+            "coverage": 1.0
+          }
+        ],
+        "warning": ""
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "pen_chain",
+      "rule": "pen_containment",
+      "annotation": "pen_chain.json",
+      "settings": {},
+      "sha256": "3bd5f29c52e517b8bb822c570a7ad94622d9eb450679f837611634d1982967e7",
+      "input": {
+        "shapes": [
+          {
+            "label": "Pen",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "Pen",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                2,
+                4
+              ],
+              [
+                30,
+                40
+              ]
+            ]
+          },
+          {
+            "label": "Pen",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                4,
+                8
+              ],
+              [
+                13,
+                20
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "pen_containment",
+        "severity": "yellow",
+        "status": "命中",
+        "reason": null,
+        "issues": [
+          {
+            "reason": "Pen / Pen 小框被同类矩形覆盖达到阈值",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": null,
+            "related_shapes": [
+              {
+                "shape_index": 0,
+                "shape_id": null,
+                "label": "Pen",
+                "group_id": null
+              },
+              {
+                "shape_index": 1,
+                "shape_id": null,
+                "label": "Pen",
+                "group_id": null
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "yellow",
+            "branches": [
+              {
+                "name": "pen_containment",
+                "severity": "yellow",
+                "metrics": [
+                  [
+                    "smaller_coverage",
+                    1.0
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "containment",
+                    0.98
+                  ]
+                ]
+              }
+            ]
+          },
+          {
+            "reason": "Pen / Pen 小框被同类矩形覆盖达到阈值",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": null,
+            "related_shapes": [
+              {
+                "shape_index": 0,
+                "shape_id": null,
+                "label": "Pen",
+                "group_id": null
+              },
+              {
+                "shape_index": 2,
+                "shape_id": null,
+                "label": "Pen",
+                "group_id": null
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "yellow",
+            "branches": [
+              {
+                "name": "pen_containment",
+                "severity": "yellow",
+                "metrics": [
+                  [
+                    "smaller_coverage",
+                    1.0
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "containment",
+                    0.98
+                  ]
+                ]
+              }
+            ]
+          },
+          {
+            "reason": "Pen / Pen 小框被同类矩形覆盖达到阈值",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": null,
+            "related_shapes": [
+              {
+                "shape_index": 1,
+                "shape_id": null,
+                "label": "Pen",
+                "group_id": null
+              },
+              {
+                "shape_index": 2,
+                "shape_id": null,
+                "label": "Pen",
+                "group_id": null
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "yellow",
+            "branches": [
+              {
+                "name": "pen_containment",
+                "severity": "yellow",
+                "metrics": [
+                  [
+                    "smaller_coverage",
+                    1.0
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "containment",
+                    0.98
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "legacy_421": {
+        "state": "missing_rule"
+      },
+      "legacy_beta4": {
+        "state": "completed",
+        "target_label": "Pen",
+        "would_change_output": true,
+        "removals": [
+          {
+            "removed_index": 0,
+            "reference_index": 2,
+            "coverage": 1.0
+          },
+          {
+            "removed_index": 1,
+            "reference_index": 2,
+            "coverage": 1.0
+          }
+        ],
+        "warning": ""
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "pen_project_category",
+      "rule": "pen_containment",
+      "annotation": "pen_project_category.json",
+      "settings": {
+        "label": "Tablet"
+      },
+      "sha256": "9c85136db173ddbb2d0e4b292977c58ca9cf96e58cdabd24aca6624c2caac2b0",
+      "input": {
+        "shapes": [
+          {
+            "label": "Tablet",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "Tablet",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                2,
+                4
+              ],
+              [
+                13,
+                20
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "pen_containment",
+        "severity": "yellow",
+        "status": "命中",
+        "reason": null,
+        "issues": [
+          {
+            "reason": "Tablet / Tablet 小框被同类矩形覆盖达到阈值",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": null,
+            "related_shapes": [
+              {
+                "shape_index": 0,
+                "shape_id": null,
+                "label": "Tablet",
+                "group_id": null
+              },
+              {
+                "shape_index": 1,
+                "shape_id": null,
+                "label": "Tablet",
+                "group_id": null
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "yellow",
+            "branches": [
+              {
+                "name": "pen_containment",
+                "severity": "yellow",
+                "metrics": [
+                  [
+                    "smaller_coverage",
+                    1.0
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "containment",
+                    0.98
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "legacy_421": {
+        "state": "missing_rule"
+      },
+      "legacy_beta4": {
+        "state": "completed",
+        "target_label": "Pen",
+        "would_change_output": false,
+        "removals": [],
+        "warning": ""
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "pen_insufficient_boxes",
+      "rule": "pen_containment",
+      "annotation": "pen_insufficient_boxes.json",
+      "settings": {},
+      "sha256": "9211022e1a26a252594733a5662dd4ee615fcfcfe6ce55a49737f2eda7f1d4ca",
+      "input": {
+        "shapes": [
+          {
+            "label": "Pen",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "Pen",
+            "group_id": null,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                0,
+                2
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "pen_containment",
+        "severity": "yellow",
+        "status": "不适用",
+        "reason": "图中不足两个有效的 Pen 矩形",
+        "issues": []
+      },
+      "legacy_421": {
+        "state": "missing_rule"
+      },
+      "legacy_beta4": {
+        "state": "completed",
+        "target_label": "Pen",
+        "would_change_output": false,
+        "removals": [],
+        "warning": ""
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "corner_duplicate_and_missing",
+      "rule": "corner_completeness",
+      "annotation": "corner_duplicate_and_missing.json",
+      "settings": {
+        "owner_labels": [
+          "screen"
+        ],
+        "corner_labels": [
+          "tl",
+          "tr",
+          "bl",
+          "br"
+        ]
+      },
+      "sha256": "98104910f3615fae66ea3752b2023a54d5a0ccc903e000c4752054b3131b16af",
+      "input": {
+        "shapes": [
+          {
+            "label": "screen",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "tl",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "tr",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "bl",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "tl",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "screen",
+            "group_id": 1,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "tl",
+            "group_id": 1,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "tr",
+            "group_id": 1,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "bl",
+            "group_id": 1,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "br",
+            "group_id": 1,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "corner_completeness",
+        "severity": "red",
+        "status": "命中",
+        "reason": null,
+        "issues": [
+          {
+            "reason": "分组 0 重复标注 tl（2 个）",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": 0,
+            "related_shapes": [
+              {
+                "shape_index": 1,
+                "shape_id": null,
+                "label": "tl",
+                "group_id": 0
+              },
+              {
+                "shape_index": 4,
+                "shape_id": null,
+                "label": "tl",
+                "group_id": 0
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "red",
+            "branches": [
+              {
+                "name": "corner_duplicate",
+                "severity": "red",
+                "metrics": [
+                  [
+                    "count",
+                    2
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "expected",
+                    1
+                  ]
+                ]
+              }
+            ]
+          },
+          {
+            "reason": "分组 0 缺少角点 br",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": 0,
+            "related_shapes": [
+              {
+                "shape_index": 0,
+                "shape_id": null,
+                "label": "screen",
+                "group_id": 0
+              },
+              {
+                "shape_index": 1,
+                "shape_id": null,
+                "label": "tl",
+                "group_id": 0
+              },
+              {
+                "shape_index": 2,
+                "shape_id": null,
+                "label": "tr",
+                "group_id": 0
+              },
+              {
+                "shape_index": 3,
+                "shape_id": null,
+                "label": "bl",
+                "group_id": 0
+              },
+              {
+                "shape_index": 4,
+                "shape_id": null,
+                "label": "tl",
+                "group_id": 0
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "red",
+            "branches": [
+              {
+                "name": "corner_missing",
+                "severity": "red",
+                "metrics": [
+                  [
+                    "count",
+                    0
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "expected",
+                    1
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "legacy_421": {
+        "state": "completed",
+        "reason": "",
+        "normalized_group_ids": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          1,
+          1,
+          1
+        ],
+        "diagnostic_count": 10,
+        "issues": [
+          {
+            "severity": "error",
+            "title": "屏幕缺少角点",
+            "message": "分组 0 的 br 数量为 0，应为 1。",
+            "group_id": 0,
+            "shape_indices": []
+          },
+          {
+            "severity": "error",
+            "title": "屏幕存在重复角点",
+            "message": "分组 0 的 tl 数量为 2，应为 1。",
+            "group_id": 0,
+            "shape_indices": [
+              1,
+              4
+            ]
+          }
+        ]
+      },
+      "legacy_beta4": {
+        "state": "missing_rule"
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "corner_explicit_occlusion",
+      "rule": "corner_completeness",
+      "annotation": "corner_explicit_occlusion.json",
+      "settings": {
+        "owner_labels": [
+          "screen"
+        ],
+        "corner_labels": [
+          "tl",
+          "tr",
+          "bl",
+          "br"
+        ],
+        "exceptions": {
+          "br": "hidden_br"
+        }
+      },
+      "sha256": "303c3dd96e9e3373e4c8741048b957972a5c9b3dcef73087a59a4a531673d39d",
+      "input": {
+        "shapes": [
+          {
+            "label": "screen",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ],
+            "attributes": {
+              "hidden_br": true
+            }
+          },
+          {
+            "label": "tl",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "tr",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "bl",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "corner_completeness",
+        "severity": "red",
+        "status": "通过",
+        "reason": "分组 0 缺少 br，已按 hidden_br 遮挡例外计入覆盖",
+        "issues": []
+      },
+      "legacy_421": {
+        "state": "completed",
+        "reason": "",
+        "normalized_group_ids": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "diagnostic_count": 4,
+        "issues": [
+          {
+            "severity": "info",
+            "title": "角点缺失按配置例外处理",
+            "message": "分组 0 的 br 缺失，但该组命中项目明确配置的遮挡/不可见例外；仍需人工核对。",
+            "group_id": 0,
+            "shape_indices": []
+          }
+        ]
+      },
+      "legacy_beta4": {
+        "state": "missing_rule"
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "corner_string_false",
+      "rule": "corner_completeness",
+      "annotation": "corner_string_false.json",
+      "settings": {
+        "owner_labels": [
+          "screen"
+        ],
+        "corner_labels": [
+          "tl",
+          "tr",
+          "bl",
+          "br"
+        ],
+        "exceptions": {
+          "br": "hidden_br"
+        }
+      },
+      "sha256": "ba18c528cacacb81ac5663e51bd5c5c921398d86bba1f781fe05b79f6f91f9f9",
+      "input": {
+        "shapes": [
+          {
+            "label": "screen",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ],
+            "attributes": {
+              "hidden_br": "false"
+            }
+          },
+          {
+            "label": "tl",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "tr",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "bl",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "corner_completeness",
+        "severity": "red",
+        "status": "命中",
+        "reason": null,
+        "issues": [
+          {
+            "reason": "分组 0 缺少角点 br",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": 0,
+            "related_shapes": [
+              {
+                "shape_index": 0,
+                "shape_id": null,
+                "label": "screen",
+                "group_id": 0
+              },
+              {
+                "shape_index": 1,
+                "shape_id": null,
+                "label": "tl",
+                "group_id": 0
+              },
+              {
+                "shape_index": 2,
+                "shape_id": null,
+                "label": "tr",
+                "group_id": 0
+              },
+              {
+                "shape_index": 3,
+                "shape_id": null,
+                "label": "bl",
+                "group_id": 0
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "red",
+            "branches": [
+              {
+                "name": "corner_missing",
+                "severity": "red",
+                "metrics": [
+                  [
+                    "count",
+                    0
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "expected",
+                    1
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "legacy_421": {
+        "state": "completed",
+        "reason": "",
+        "normalized_group_ids": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "diagnostic_count": 4,
+        "issues": [
+          {
+            "severity": "info",
+            "title": "角点缺失按配置例外处理",
+            "message": "分组 0 的 br 缺失，但该组命中项目明确配置的遮挡/不可见例外；仍需人工核对。",
+            "group_id": 0,
+            "shape_indices": []
+          }
+        ]
+      },
+      "legacy_beta4": {
+        "state": "missing_rule"
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "corner_missing_owner",
+      "rule": "corner_completeness",
+      "annotation": "corner_missing_owner.json",
+      "settings": {
+        "owner_labels": [
+          "screen"
+        ],
+        "corner_labels": [
+          "tl",
+          "tr",
+          "bl",
+          "br"
+        ]
+      },
+      "sha256": "7436a7379ad63d7ffa578d2c429b8401357da00d8fcf16a192bda502276847fd",
+      "input": {
+        "shapes": [
+          {
+            "label": "tl",
+            "group_id": 1,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "tr",
+            "group_id": 1,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "bl",
+            "group_id": 1,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          },
+          {
+            "label": "br",
+            "group_id": 1,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "corner_completeness",
+        "severity": "red",
+        "status": "命中",
+        "reason": null,
+        "issues": [
+          {
+            "reason": "分组 1 缺少主体（screen）",
+            "shape_index": null,
+            "shape_id": null,
+            "group_id": 1,
+            "related_shapes": [
+              {
+                "shape_index": 0,
+                "shape_id": null,
+                "label": "tl",
+                "group_id": 1
+              },
+              {
+                "shape_index": 1,
+                "shape_id": null,
+                "label": "tr",
+                "group_id": 1
+              },
+              {
+                "shape_index": 2,
+                "shape_id": null,
+                "label": "bl",
+                "group_id": 1
+              },
+              {
+                "shape_index": 3,
+                "shape_id": null,
+                "label": "br",
+                "group_id": 1
+              }
+            ],
+            "suggested_owners": [],
+            "severity": "red",
+            "branches": [
+              {
+                "name": "owner_missing",
+                "severity": "red",
+                "metrics": [
+                  [
+                    "count",
+                    0
+                  ]
+                ],
+                "thresholds": [
+                  [
+                    "min",
+                    1
+                  ]
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "legacy_421": {
+        "state": "completed",
+        "reason": "",
+        "normalized_group_ids": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "diagnostic_count": 4,
+        "issues": []
+      },
+      "legacy_beta4": {
+        "state": "missing_rule"
+      },
+      "source_unchanged": true
+    },
+    {
+      "id": "corner_missing_configuration",
+      "rule": "corner_completeness",
+      "annotation": "corner_missing_configuration.json",
+      "settings": {},
+      "sha256": "1bca37d2290ae5a5e420628fd9dc8bcb53dda3d1e8e5e109e06108e99324bd20",
+      "input": {
+        "shapes": [
+          {
+            "label": "screen",
+            "group_id": 0,
+            "shape_type": "rectangle",
+            "points": [
+              [
+                0,
+                0
+              ],
+              [
+                40,
+                50
+              ]
+            ]
+          }
+        ]
+      },
+      "current": {
+        "rule_id": "corner_completeness",
+        "severity": "red",
+        "status": "未执行",
+        "reason": "缺少配置：角点类别（corner_labels）",
+        "issues": []
+      },
+      "legacy_421": {
+        "state": "not_applicable",
+        "reason": "屏幕四角点标签映射未完成",
+        "normalized_group_ids": [
+          0
+        ],
+        "diagnostic_count": 1,
+        "issues": []
+      },
+      "legacy_beta4": {
+        "state": "missing_rule"
+      },
+      "source_unchanged": true
+    }
+  ]
+}

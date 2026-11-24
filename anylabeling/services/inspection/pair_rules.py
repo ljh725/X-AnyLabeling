@@ -8,9 +8,9 @@ from operator import ge, le
 from .pair_geometry import (
     candidate_pairs,
     edge_delta,
-    overlap,
     pair_metrics,
     rectangles,
+    smaller_coverage,
 )
 from .rules import BranchEvidence, CheckOutcome, Issue
 
@@ -270,7 +270,8 @@ def relation_evidence(coverage, params):
     return ()
 
 
-def _pair_issue(first, second, evidence):
+def pair_issue(first, second, evidence):
+    """Build one review issue with evidence and both rectangle references."""
     refs = tuple(
         sorted((first.ref, second.ref), key=lambda ref: ref.shape_index)
     )
@@ -280,6 +281,7 @@ def _pair_issue(first, second, evidence):
         "near_overlap": "矩形近重合",
         "nested": "小框几乎被大框包含",
         "mutex_overlap": "互斥类别的矩形重叠达到阈值",
+        "pen_containment": "小框被同类矩形覆盖达到阈值",
     }
     reason = f"{refs[0].label} / {refs[1].label} " + "，".join(
         descriptions[item.name] for item in evidence
@@ -316,7 +318,7 @@ def duplicate_boxes(annotation, params):
                 return CheckOutcome(
                     tuple(issues), note="命中数量超过上限，已截断该图的结果"
                 )
-            issues.append(_pair_issue(first, second, evidence))
+            issues.append(pair_issue(first, second, evidence))
     return CheckOutcome(tuple(issues))
 
 
@@ -332,11 +334,10 @@ def category_relation(annotation, params):
     for first, second in candidate_pairs(boxes):
         if pair_kind(first, second, "mutex_pairs", relations) is None:
             continue
-        width, height = overlap(first, second)
-        coverage = width * height / min(first.area, second.area)
+        coverage = smaller_coverage(first, second)
         evidence = relation_evidence(coverage, params)
         if evidence:
-            issues.append(_pair_issue(first, second, evidence))
+            issues.append(pair_issue(first, second, evidence))
     return CheckOutcome(tuple(issues))
 
 

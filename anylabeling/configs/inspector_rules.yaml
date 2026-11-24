@@ -538,20 +538,21 @@ rules:
   - id: count_constraint
     title: 对象数量约束
     scope: image
-    severity: yellow
+    severity: policy
     default_enabled: true
     requires_config: [counts]
-    requires_source: []
+    requires_source: [shape_list]
     requires_data: []
     params:
       counts:
+        title: 数量约束表
         type: table
         default: []
         description: 每行一条约束，字段为 label、scope（image 或 group）、min、max
       warn_only:
         type: bool
         default: true
-        description: 命中只提示，不阻断
+        description: 开启时标黄提示，关闭时标红
     checks:
       - 按图或按组统计配置类别数量
       - 超出下限或上限即命中
@@ -563,10 +564,11 @@ rules:
     severity: yellow
     default_enabled: true
     requires_config: [label]
-    requires_source: []
+    requires_source: [shape_list]
     requires_data: []
     params:
       label:
+        title: 包含检查类别
         type: string
         default: Pen
         description: 参与检查的类别，精确匹配
@@ -586,14 +588,15 @@ rules:
     severity: red
     default_enabled: true
     requires_config: [corner_labels]
-    requires_source: []
+    requires_source: [shape_list]
     requires_data: [group_id]
     params:
       owner_labels:
         type: string_list
         default: []
-        description: 角点的宿主类别，例如屏幕
+        description: 配置后相关组至少有一个匹配主体，例如屏幕；留空时只检查角点
       corner_labels:
+        title: 角点类别
         type: string_list
         default: []
         description: 应当各出现一次的角点类别；为空时记「未执行」
@@ -601,8 +604,13 @@ rules:
         type: bool
         default: true
         description: 允许配置遮挡例外并作为通过依据记录
+      exceptions:
+        type: label_map
+        default: {}
+        description: 缺失角点类别到同组布尔属性或标志名的映射，值为 true 时应用例外
     checks:
       - 每个可信分组内每类角点各一个
+      - 配置主体类别时核对组内是否存在对应主体
       - 缺失与重复分别报告
       - 配置的遮挡例外记入覆盖说明
     supersedes: [corner_completeness]

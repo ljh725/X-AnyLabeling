@@ -34,8 +34,9 @@
 
 ## 5. 第四批：其余规则
 
-- [ ] 5.1 实现 `count_constraint`、`pen_containment`、`corner_completeness`。
-- [ ] 5.2 记录旧实现的对照结果：在样本集上运行 beta.4 源码与 `20cba258` 检出，逐条归类差异为实现缺陷、口径冲突或有意变更。
+- [x] 5.1 实现 `count_constraint`、`pen_containment`、`corner_completeness`。
+- [x] 5.2 记录旧实现的对照结果：在样本集上运行 beta.4 源码与 `20cba258` 检出，逐条归类差异为实现缺陷、口径冲突或有意变更。
+  - 使用 14 个合成标注对照当前实现、beta.4 本机副本的 Pen 脚本和 `20cba258` 的数量与角点规则。[验证记录](../../../reports/inspector_fourth_batch_20261124/README.md)
 
 ## 6. 界面：问题列表与定位
 

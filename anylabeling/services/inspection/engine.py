@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 import yaml
 
-from . import category_rules, group_rules, pair_rules, rules
+from . import category_rules, group_rules, pair_rules, project_rules, rules
 from .rules import Annotation, Issue, is_empty_value
 
 _DECLARATION = (
@@ -32,6 +32,9 @@ CHECKS = {
     "group_orphan": group_rules.group_orphan,
     "duplicate_boxes": pair_rules.duplicate_boxes,
     "category_relation": pair_rules.category_relation,
+    "count_constraint": project_rules.count_constraint,
+    "pen_containment": project_rules.pen_containment,
+    "corner_completeness": project_rules.corner_completeness,
 }
 _DATA_REQUIREMENTS = {
     "shapes": "没有标注对象",
@@ -237,7 +240,7 @@ class _ConfiguredRule:
             )
         if outcome.issues:
             return result(RuleStatus.HIT, outcome.note, outcome.issues)
-        return result(RuleStatus.PASS)
+        return result(RuleStatus.PASS, outcome.note)
 
 
 def _shared_parameters(catalog, settings):
