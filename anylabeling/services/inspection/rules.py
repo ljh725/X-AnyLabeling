@@ -66,6 +66,16 @@ class ShapeReference:
 
 
 @dataclass(frozen=True)
+class BranchEvidence:
+    """Store a matched condition together with its values and cut points."""
+
+    name: str
+    severity: str
+    metrics: tuple[tuple[str, float], ...]
+    thresholds: tuple[tuple[str, float], ...]
+
+
+@dataclass(frozen=True)
 class Issue:
     """Describe an issue and any related shapes or suggested owners."""
 
@@ -75,6 +85,8 @@ class Issue:
     group_id: int | None = None
     related_shapes: tuple[ShapeReference, ...] = ()
     suggested_owners: tuple[ShapeReference, ...] = ()
+    severity: str | None = None
+    branches: tuple[BranchEvidence, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -83,6 +95,8 @@ class CheckOutcome:
 
     issues: tuple[Issue, ...] = ()
     inapplicable_reason: str | None = None
+    not_executed_reason: str | None = None
+    note: str | None = None
 
 
 def shape_issue(reason, index, shape, *, group_id=None, suggested_owners=()):

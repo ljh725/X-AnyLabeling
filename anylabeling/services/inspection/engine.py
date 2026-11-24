@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 import yaml
 
-from . import category_rules, group_rules, rules
+from . import category_rules, group_rules, pair_rules, rules
 from .rules import Annotation, Issue, is_empty_value
 
 _DECLARATION = (
@@ -30,6 +30,8 @@ CHECKS = {
     "group_member_unique": group_rules.group_member_unique,
     "group_completeness": group_rules.group_completeness,
     "group_orphan": group_rules.group_orphan,
+    "duplicate_boxes": pair_rules.duplicate_boxes,
+    "category_relation": pair_rules.category_relation,
 }
 _DATA_REQUIREMENTS = {
     "shapes": "没有标注对象",
@@ -193,7 +195,13 @@ class _ConfiguredRule:
         rule = self.declaration
 
         def result(status, reason=None, issues=()):
-            return RuleResult(rule.id, rule.severity, status, reason, issues)
+            severity = rule.severity
+            if severity == "policy" and issues:
+                severity = max(
+                    (issue.severity for issue in issues),
+                    key=pair_rules.SEVERITY_ORDER.__getitem__,
+                )
+            return RuleResult(rule.id, severity, status, reason, issues)
 
         if not self.enabled:
             return result(RuleStatus.NOT_EXECUTED, "规则未启用")
@@ -221,21 +229,46 @@ class _ConfiguredRule:
             outcome = check(annotation, self.params)
         except Exception as exc:
             return result(RuleStatus.ERROR, f"{type(exc).__name__}: {exc}")
+        if outcome.not_executed_reason:
+            return result(RuleStatus.NOT_EXECUTED, outcome.not_executed_reason)
         if outcome.inapplicable_reason:
             return result(
                 RuleStatus.NOT_APPLICABLE, outcome.inapplicable_reason
             )
         if outcome.issues:
-            return result(RuleStatus.HIT, issues=outcome.issues)
+            return result(RuleStatus.HIT, outcome.note, outcome.issues)
         return result(RuleStatus.PASS)
+
+
+def _shared_parameters(catalog, settings):
+    declarations = {
+        name: spec
+        for rule in catalog.rules
+        for name, spec in rule.params.items()
+        if spec.get("shared")
+    }
+    settings = settings or {}
+    unknown = settings.keys() - declarations.keys()
+    if unknown:
+        raise ValueError(f"未知共享配置：{', '.join(sorted(unknown))}")
+    params = {
+        name: settings.get(name, spec.get("default"))
+        for name, spec in declarations.items()
+    }
+    if "mutex_pairs" in params:
+        params["mutex_pairs"] = pair_rules.normalize_mutex_pairs(
+            params["mutex_pairs"]
+        )
+    return params
 
 
 class RuleEngine:
     """Evaluate declared rules with defaults or a run's selected settings."""
 
-    def __init__(self, catalog=None, settings=None):
+    def __init__(self, catalog=None, settings=None, *, shared_settings=None):
         catalog = catalog or RuleCatalog.load()
         self.version = catalog.version
+        shared = _shared_parameters(catalog, shared_settings)
         configured = []
         if settings is not None:
             unknown = settings.keys() - {rule.id for rule in catalog.rules}
@@ -255,10 +288,23 @@ class RuleEngine:
                 raise ValueError(
                     f"{rule.id} 有未知参数：{', '.join(sorted(unknown))}"
                 )
+            duplicate_settings = {
+                name for name in overrides if rule.params[name].get("shared")
+            }
+            if duplicate_settings:
+                names = ", ".join(sorted(duplicate_settings))
+                raise ValueError(
+                    f"请通过 shared_settings 设置共享参数 {names}"
+                )
             params = {
-                name: spec.get("default") for name, spec in rule.params.items()
+                name: (
+                    shared[name] if spec.get("shared") else spec.get("default")
+                )
+                for name, spec in rule.params.items()
             }
             params.update(overrides)
+            if rule.id == "duplicate_boxes":
+                pair_rules.prepare_duplicate_params(params, rule.params)
             key = json.dumps(
                 [
                     catalog.version,

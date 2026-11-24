@@ -175,7 +175,12 @@ def test_worker_emits_progress_and_honors_stop(tmp_path, monkeypatch):
 def test_9395_files_scan_cache_and_qt_heartbeat(isolated_user_configuration, monkeypatch):
     root = Path(isolated_user_configuration) / "dataset"
     root.mkdir()
-    data = payload(12)
+    # Keep the same annotation density with distinct boxes.
+    annotation = json.loads(payload(12))
+    for index, shape in enumerate(annotation["shapes"]):
+        x, y = (index % 4) * 25, (index // 4) * 15
+        shape["points"] = [[x, y], [x + 20, y + 12]]
+    data = json.dumps(annotation)
     for index in range(9395):
         (root / f"{index:05}.json").write_text(data, encoding="utf-8")
     session = ScanSession(root)

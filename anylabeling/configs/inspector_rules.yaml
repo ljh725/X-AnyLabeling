@@ -402,7 +402,7 @@ rules:
     severity: policy
     default_enabled: true
     requires_config: []
-    requires_source: []
+    requires_source: [shape_list]
     requires_data: []
     params:
       edge_tolerance_px:
@@ -417,10 +417,23 @@ rules:
         description: >-
           same_label 只比较同类；mutex_pairs 只比较配置为互斥的类别对；
           same_and_mutex 两者都比较。未配置关系的跨类别对不比较。
-      mutex_pairs:
+      mutex_pairs: &shared_mutex_pairs
+        title: 互斥类别对
+        shared: true
         type: table
         default: []
-        description: 互斥类别对，与 category_relation 共用同一份配置
+        description: >-
+          每行包含两个不同类别，顺序不限。与 category_relation 共用同一份配置。
+      geometry_mode:
+        type: enum
+        values: [formal, provisional]
+        default: formal
+        description: 正式检查使用同坐标分支，校准试跑可同时比较近重合与包含
+      max_pairs:
+        type: int
+        default: 5000
+        min: 1
+        description: 每图最多报告的重框对数量，超出时标记截断
       thresholds:
         type: threshold_set
         default: medium
@@ -476,7 +489,7 @@ rules:
           - name: near_overlap
             enabled: true
             severity: yellow
-            description: 按 thresholds 判定重叠
+            description: 按 thresholds 判定重叠，达到红色预置条件时升级为红色
           - name: nested
             enabled: true
             severity: yellow
@@ -490,8 +503,6 @@ rules:
       - 同一张图内的矩形对，按分支判定
       - 同一对框命中多个分支时合并为一条，展开看全部原因
     severity_policy: 由 branch.severity 决定，单条结果取最高档
-    limits:
-      max_pairs: 5000
     supersedes:
       - L2-13
       - HIGH_RISK
@@ -509,13 +520,10 @@ rules:
     severity: yellow
     default_enabled: true
     requires_config: [mutex_pairs]
-    requires_source: []
+    requires_source: [shape_list]
     requires_data: []
     params:
-      mutex_pairs:
-        type: table
-        default: []
-        description: 互斥类别对，例如 listening 与 turning the head
+      mutex_pairs: *shared_mutex_pairs
       min_overlap:
         type: float
         default: 0.2
