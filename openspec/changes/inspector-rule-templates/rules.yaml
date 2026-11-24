@@ -1,0 +1,736 @@
+# Inspector 规则声明
+#
+# 本文件是规则清单的唯一来源。界面按声明生成参数控件，引擎按声明判断
+# 执行条件，因此不要在其他地方维护第二份规则表。
+#
+# 来源：docs/custom_changes/2026-11-23-inspector-rule-grouping.md
+# 明细：同目录 rule-migration.csv（52 条历史明细的归并去向）
+# 版本：inspector-rules/v1（2026-11-24）
+
+schema_version: 1
+status: 方案
+updated: "2026-11-24"
+
+# ---------------------------------------------------------------------------
+# 运行状态
+#
+# 每次运行，每条规则产出且只产出一个状态。界面必须把「通过」和「未执行」
+# 「不适用」区分显示，否则用户无法判断某个对象是真的没问题，还是根本没查。
+# ---------------------------------------------------------------------------
+statuses:
+  通过:
+    trigger: 执行为真，无命中
+    meaning: 已经检查过，没有发现问题
+  命中:
+    trigger: 执行为真，有命中
+    meaning: 进入问题列表
+  未执行:
+    trigger: requires_config 或 requires_source 不满足
+    meaning: 无法执行，需要补配置或补数据源；不计入通过
+  不适用:
+    trigger: requires_data 不满足
+    meaning: 数据中没有该规则的对象；属于正常情况，不计入通过
+  异常:
+    trigger: 规则自身抛出异常
+    meaning: 单独提示，不计入通过；必须显眼
+
+# ---------------------------------------------------------------------------
+# 参数类型
+#
+# string        单行文本
+# bool          开关
+# int / float   数值，配 min / max
+# string_list   字符串列表，每行一项
+# int_list      整数集合，如允许的点数
+# enum          枚举，配 values
+# shape_map     形状名 → 值，用于按形状给不同约束
+# label_map     类别名 → 值，用于类别绑定
+# table         行式表格，每行一组字段
+# threshold_set 阈值组，可引用预置名称或逐项覆盖
+# ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# 规则
+#
+# scope
+#   file    整份标注文件
+#   shape   单个对象
+#   group   同一张图内的一个分组号
+#   pair    同一张图内的一对对象
+#   image   一张图
+#
+# severity
+#   red     证据较强，优先核对
+#   yellow  需要结合图片判断
+#   hint    仅提示，不要求处理
+#
+# requires_config   缺失时记「未执行」，提示缺哪一项
+# requires_source   数据源缺失时记「未执行」，例如缺图片宽高
+# requires_data     数据中没有该特征时记「不适用」
+#
+# 阶段（前期预标注 / 后期人工修改后）不写在规则上，见文件末尾 runs。
+# ---------------------------------------------------------------------------
+
+rules:
+
+  - id: json_structure
+    title: 标注 JSON 结构
+    scope: file
+    severity: red
+    default_enabled: true
+    requires_config: []
+    requires_source: []
+    requires_data: []
+    params: {}
+    checks:
+      - 文件可解析为 JSON
+      - 顶层存在 shapes 且为列表
+      - shapes 每一项是对象
+    outputs: 文件级问题；该项只能定位到图片
+    supersedes: [pose_json_structure]
+
+  - id: required_fields
+    title: 必填字段
+    scope: shape
+    severity: red
+    default_enabled: true
+    requires_config: []
+    requires_source: []
+    requires_data: []
+    params:
+      fields:
+        type: string_list
+        default: [label, points]
+        description: 必须存在且非空的字段
+      allow_empty_image:
+        type: bool
+        default: true
+        description: 允许整张图没有任何对象，记录为不适用而不是命中
+    checks:
+      - 配置中的字段存在且非空
+      - points 长度大于 0
+    supersedes: [required_field_not_empty, label_required, L1-01]
+
+  - id: points_count
+    title: 坐标点数
+    scope: shape
+    severity: red
+    default_enabled: true
+    requires_config: []
+    requires_source: []
+    requires_data: []
+    params:
+      exact_counts:
+        type: shape_map
+        default:
+          rectangle: [2, 4]
+          rotation: [4]
+        description: >-
+          形状对应的允许点数集合，数量不在集合内即命中。矩形用允许集合
+          而不是最小点数：旧标注保存两个对角点，读取时由
+          label_file.load 转成四个角点，因此磁盘上 2 点和 4 点都正常。
+      min_counts:
+        type: shape_map
+        default:
+          polygon: 3
+          point: 1
+          line: 2
+          linestrip: 2
+          circle: 1
+          cuboid: 8
+        description: 形状对应的最少点数，仅用于没有 exact_counts 的形状
+    checks:
+      - rectangle 点位不在 {2, 4} 内即命中
+      - 其他形状数量低于下限即命中
+    supersedes: [L1-03, points_required]
+
+  - id: coordinate_format
+    title: 坐标格式
+    scope: shape
+    severity: red
+    default_enabled: true
+    requires_config: []
+    requires_source: []
+    requires_data: []
+    params:
+      numeric_types:
+        type: string_list
+        default: [int, float]
+        description: 允许的坐标数值类型
+      reject_non_finite:
+        type: bool
+        default: true
+        description: NaN 与 Infinity 视为无效
+      require_pairs:
+        type: bool
+        default: true
+        description: 每个坐标是长度 2 的数值列表
+    checks:
+      - points 是列表
+      - 每个点是长度为 2 的数值对
+      - 数值类型与取值合法
+    supersedes: []
+
+  - id: bbox_geometry_valid
+    title: 矩形几何有效
+    scope: shape
+    severity: red
+    default_enabled: true
+    requires_config: []
+    requires_source: []
+    requires_data: []
+    params:
+      min_area:
+        type: float
+        default: 1.0
+        min: 0.0
+        description: 允许的最小面积，按像素平方计
+      min_side:
+        type: float
+        default: 0.0
+        min: 0.0
+        description: 允许的最小边长
+    checks:
+      - 由坐标构造的边界框宽高为正
+      - 面积与边长不低于下限
+    supersedes: [L1-05, bbox_geometry_valid]
+
+  - id: image_bounds
+    title: 坐标越界
+    scope: shape
+    severity: red
+    default_enabled: true
+    requires_config: []
+    requires_source: [image_size]
+    requires_data: []
+    params:
+      tolerance_px:
+        type: float
+        default: 0.0
+        min: 0.0
+        description: 允许超出图片边界的像素数
+    checks:
+      - 每个坐标落在 0 到图片宽高范围内，允许容差
+    notes: 缺少 imageWidth / imageHeight 时记「未执行」，不记通过
+    supersedes: [pose_image_bounds]
+
+  - id: label_allowlist
+    title: 类别名单
+    scope: shape
+    severity: red
+    default_enabled: true
+    requires_config: [allowlist]
+    requires_source: []
+    requires_data: []
+    params:
+      allowlist:
+        type: string_list
+        default: []
+        description: 本项目允许的类别名；为空时记「未执行」
+      allow_empty_label:
+        type: bool
+        default: false
+        description: 是否允许空标签
+    checks:
+      - label 非空且进入名单
+    supersedes: [label_in_allowlist]
+
+  - id: shape_type_binding
+    title: 类别与形状绑定
+    scope: shape
+    severity: red
+    default_enabled: true
+    requires_config: [bindings]
+    requires_source: []
+    requires_data: []
+    params:
+      bindings:
+        type: label_map
+        default: {}
+        description: 类别名 → 形状名，例如 person 对应 rectangle、nose 对 point
+    checks:
+      - 已绑定类别的实际形状与声明一致
+      - 未绑定的类别跳过该项，不报命中
+    supersedes: [label_shape_type_binding, L1-02, shape_type_binding]
+
+  - id: attribute_consistency
+    title: 属性一致
+    scope: shape
+    severity: yellow
+    default_enabled: false
+    requires_config: []
+    requires_source: []
+    requires_data: []
+    params:
+      keypoint_attributes:
+        type: string_list
+        default: [difficult]
+        description: 关键点上不应出现的属性
+      orphan_flag:
+        type: string
+        default: orphan_head
+        description: 表示无主头框的标志位
+      head_labels:
+        type: string_list
+        default: [head]
+        description: 允许携带 orphan_flag 的类别
+    checks:
+      - 关键点携带 difficult 时提示
+      - 非 head 类别携带 orphan_head 标志时提示
+    supersedes: [attribute_consistency]
+
+  - id: group_id_valid
+    title: 分组号合法性
+    scope: shape
+    severity: red
+    default_enabled: true
+    requires_config: []
+    requires_source: []
+    requires_data: []
+    params:
+      allow_zero:
+        type: bool
+        default: true
+        description: 0 是否视为合法分组号
+    checks:
+      - 非空分组号必须是非负整数
+      - 布尔值不视为整数
+    supersedes: [group_id_valid]
+
+  - id: group_id_required
+    title: 分组号必填
+    scope: shape
+    severity: red
+    default_enabled: true
+    requires_config: [labels]
+    requires_source: []
+    requires_data: []
+    params:
+      labels:
+        type: string_list
+        default: []
+        description: 必须携带合法分组号的类别；为空时记「未执行」
+    checks:
+      - 配置类别缺少合法分组号即命中
+    supersedes:
+      - person_rect_requires_group_id
+      - head_face_group_id_required
+      - group_id_required
+
+  - id: group_member_unique
+    title: 组内成员唯一
+    scope: group
+    severity: red
+    default_enabled: true
+    requires_config: [unique_labels]
+    requires_source: []
+    requires_data: [group_id]
+    params:
+      unique_labels:
+        type: string_list
+        default: []
+        description: 同组内最多出现一次的类别；为空时记「未执行」
+    checks:
+      - 同一张图、同一分组号内，配置类别出现两次及以上即命中
+    notes: 聚合范围限定在单张图片内，不跨图
+    supersedes:
+      - group_label_uniqueness
+      - group_id_uniqueness
+      - head_face_group_id_uniqueness
+
+  - id: group_completeness
+    title: 组内成员完整
+    scope: group
+    severity: red
+    default_enabled: true
+    requires_config: [required_members]
+    requires_source: []
+    requires_data: [group_id]
+    params:
+      required_members:
+        type: string_list
+        default: []
+        description: 每个分组都应当有的成员类别；为空时记「未执行」
+      exactly_once:
+        type: bool
+        default: true
+        description: 成员恰好出现一次，重复也命中
+    checks:
+      - 缺少成员即命中
+      - exactly_once 为真时重复也命中
+    supersedes: [group_completeness]
+
+  - id: group_orphan
+    title: 无主关键点
+    scope: group
+    severity: yellow
+    default_enabled: true
+    requires_config: []
+    requires_source: []
+    requires_data: [group_id]
+    params:
+      keypoint_labels:
+        type: string_list
+        default: []
+        description: 作为关键点检查的类别；为空时按所有 point 形状处理
+      owner_labels:
+        type: string_list
+        default: [person]
+        description: 分组的宿主类别
+      suggest_owner:
+        type: bool
+        default: true
+        description: 按包含关系给出建议归属对象
+    checks:
+      - 有分组号但同图找不到宿主对象的关键点
+      - 无分组号的关键点
+    notes: 只列出问题并给出建议，不自动改归属
+    supersedes: [group_id_keypoint_integrity]
+
+  - id: duplicate_boxes
+    title: 疑似重框
+    scope: pair
+    severity: policy
+    default_enabled: true
+    requires_config: []
+    requires_source: []
+    requires_data: []
+    params:
+      edge_tolerance_px:
+        type: float
+        default: 2.0
+        min: 0.0
+        description: 归一后四边坐标视为相同的容差
+      compare_scope:
+        type: enum
+        values: [same_label, mutex_pairs, same_and_mutex]
+        default: same_and_mutex
+        description: >-
+          same_label 只比较同类；mutex_pairs 只比较配置为互斥的类别对；
+          same_and_mutex 两者都比较。未配置关系的跨类别对不比较。
+      mutex_pairs:
+        type: table
+        default: []
+        description: 互斥类别对，与 category_relation 共用同一份配置
+      thresholds:
+        type: threshold_set
+        default: medium
+        presets:
+          low:
+            red_iou: 0.93
+            red_containment: 0.95
+            red_center: 0.06
+            red_area_ratio: 0.82
+            yellow_iou: 0.72
+            yellow_containment: 0.88
+            yellow_center: 0.18
+            yellow_area_ratio: 0.55
+            yellow_aspect_ratio: 0.58
+            yellow_edge_delta: 0.20
+          medium:
+            red_iou: 0.95
+            red_containment: 0.97
+            red_center: 0.04
+            red_area_ratio: 0.88
+            yellow_iou: 0.80
+            yellow_containment: 0.92
+            yellow_center: 0.13
+            yellow_area_ratio: 0.65
+            yellow_aspect_ratio: 0.68
+            yellow_edge_delta: 0.14
+          high:
+            red_iou: 0.97
+            red_containment: 0.985
+            red_center: 0.025
+            red_area_ratio: 0.93
+            yellow_iou: 0.87
+            yellow_containment: 0.96
+            yellow_center: 0.09
+            yellow_area_ratio: 0.76
+            yellow_aspect_ratio: 0.78
+            yellow_edge_delta: 0.09
+        description: >-
+          medium 取自 beta.4 双屏预置，作为第一组对照值。坐标完全相同分支
+          不依赖这组阈值，第一版即可上线；近重合分支在样本校准前只用于
+          指标分布和回归对照，不作为对外正式阈值。
+      branches:
+        type: table
+        default:
+          - name: exact_coordinates
+            enabled: true
+            severity: red
+            description: 四边坐标归一后完全相同
+          - name: mutex_conflict
+            enabled: true
+            severity: red
+            description: 互斥类别的框坐标完全相同或接近到同坐标
+          - name: near_overlap
+            enabled: true
+            severity: yellow
+            description: 按 thresholds 判定重叠
+          - name: nested
+            enabled: true
+            severity: yellow
+            containment: 0.98
+            description: 小框几乎所有面积落在大框内
+          - name: top_aligned_downward
+            enabled: false
+            severity: yellow
+            description: 顶边接近且大框明显向下延伸，阈值待三类样本校准
+    checks:
+      - 同一张图内的矩形对，按分支判定
+      - 同一对框命中多个分支时合并为一条，展开看全部原因
+    severity_policy: 由 branch.severity 决定，单条结果取最高档
+    limits:
+      max_pairs: 5000
+    supersedes:
+      - L2-13
+      - HIGH_RISK
+      - SUSPICIOUS
+      - exact_coordinates
+      - nested
+      - high_iou
+      - top_aligned_downward
+      - duplicate_boxes
+      - legacy_same_group_duplicate
+
+  - id: category_relation
+    title: 互斥类别重叠
+    scope: pair
+    severity: yellow
+    default_enabled: true
+    requires_config: [mutex_pairs]
+    requires_source: []
+    requires_data: []
+    params:
+      mutex_pairs:
+        type: table
+        default: []
+        description: 互斥类别对，例如 listening 与 turning the head
+      min_overlap:
+        type: float
+        default: 0.2
+        min: 0.0
+        max: 1.0
+        description: 交集占较小框面积的比例下限
+    checks:
+      - 只比较配置为互斥的类别对
+      - 交集比例达到下限即命中
+    supersedes: [classroom_relation]
+
+  - id: count_constraint
+    title: 对象数量约束
+    scope: image
+    severity: yellow
+    default_enabled: true
+    requires_config: [counts]
+    requires_source: []
+    requires_data: []
+    params:
+      counts:
+        type: table
+        default: []
+        description: 每行一条约束，字段为 label、scope（image 或 group）、min、max
+      warn_only:
+        type: bool
+        default: true
+        description: 命中只提示，不阻断
+    checks:
+      - 按图或按组统计配置类别数量
+      - 超出下限或上限即命中
+    supersedes: [count_constraint]
+
+  - id: pen_containment
+    title: Pen 框包含
+    scope: pair
+    severity: yellow
+    default_enabled: true
+    requires_config: [label]
+    requires_source: []
+    requires_data: []
+    params:
+      label:
+        type: string
+        default: Pen
+        description: 参与检查的类别，精确匹配
+      containment:
+        type: float
+        default: 0.98
+        min: 0.0
+        max: 1.0
+        description: 覆盖小框面积的比例下限
+    checks:
+      - 同类矩形对中，一个框覆盖另一个的比例达到下限
+    supersedes: [pen_containment]
+
+  - id: corner_completeness
+    title: 角点与主体完整
+    scope: group
+    severity: red
+    default_enabled: true
+    requires_config: [corner_labels]
+    requires_source: []
+    requires_data: [group_id]
+    params:
+      owner_labels:
+        type: string_list
+        default: []
+        description: 角点的宿主类别，例如屏幕
+      corner_labels:
+        type: string_list
+        default: []
+        description: 应当各出现一次的角点类别；为空时记「未执行」
+      allow_occlusion_exception:
+        type: bool
+        default: true
+        description: 允许配置遮挡例外并作为通过依据记录
+    checks:
+      - 每个可信分组内每类角点各一个
+      - 缺失与重复分别报告
+      - 配置的遮挡例外记入覆盖说明
+    supersedes: [corner_completeness]
+
+# ---------------------------------------------------------------------------
+# 拆分来源
+#
+# 四条历史明细同时包含多项检查，归并后分别落到多个规则。登记在这里，
+# 保证每条历史明细的每一部分都有唯一去处，历史报告可以回溯。
+# ---------------------------------------------------------------------------
+split_sources:
+  L1-04:
+    - target: group_id_required
+      part: 人体类别矩形必须有分组号
+    - target: group_id_valid
+      part: 分组号必须是非负整数，布尔值除外
+  pose_coordinates:
+    - target: coordinate_format
+      part: 坐标列表、点对结构与数值类型
+    - target: points_count
+      part: 矩形允许 2 或 4 个坐标点
+  pose_labels_shapes:
+    - target: label_allowlist
+      part: 类别是否在项目名单内
+    - target: shape_type_binding
+      part: 类别对应的期望形状
+  pose_groups:
+    - target: group_id_required
+      part: 组号必填
+    - target: group_id_valid
+      part: 组号合法性
+    - target: group_member_unique
+      part: 组内标签重复
+    - target: group_orphan
+      part: 已标点所属组没有对应人体框
+
+# ---------------------------------------------------------------------------
+# 移出范围
+#
+# 这些历史明细本次不实现，登记原因避免以后重新翻查。判定条件仍保存在
+# 历史总表中，需要时可重新取出。
+# ---------------------------------------------------------------------------
+excluded:
+  - ids: [L2-01, L2-02, L2-03, L2-04, L2-05, L2-06, L2-07, L2-08]
+    reason: 人体框、头框与脸框的配对及几何关系，属于人体专项
+  - ids: [L2-09, L2-10, L2-11]
+    reason: 关键点相对人体框、头框与脸框的位置，属于人体专项
+  - ids: [L2-12]
+    reason: 单图类别数量异常依赖历史统计基线，属于数量分布
+
+# ---------------------------------------------------------------------------
+# 预设
+#
+# 预设只提供初始勾选结果和参数，不参与运行时分派。规则是否执行由各自的
+# requires_* 声明决定。预设可复制、编辑、导出。
+#
+# 原「场景」的三份划分按历史总表中标为适用的条目转换而来。
+# ---------------------------------------------------------------------------
+presets:
+  - id: rect_single
+    name: 纯矩形·单类别
+    rules:
+      json_structure: {}
+      required_fields: {}
+      points_count: {}
+      coordinate_format: {}
+      bbox_geometry_valid: {}
+      image_bounds: {}
+      label_allowlist: {}
+      shape_type_binding: {}
+      group_id_valid: {}
+      group_member_unique: {}
+      group_completeness: {}
+      duplicate_boxes:
+        compare_scope: same_label
+
+  - id: rect_multi
+    name: 纯矩形·多类别
+    rules:
+      json_structure: {}
+      required_fields: {}
+      points_count: {}
+      coordinate_format: {}
+      bbox_geometry_valid: {}
+      image_bounds: {}
+      label_allowlist: {}
+      shape_type_binding: {}
+      attribute_consistency:
+        enabled: false
+      group_id_valid: {}
+      group_member_unique: {}
+      group_completeness: {}
+      duplicate_boxes:
+        compare_scope: same_and_mutex
+      category_relation: {}
+      count_constraint: {}
+
+  - id: pose_group
+    name: 人体框与关键点
+    rules:
+      json_structure: {}
+      required_fields: {}
+      points_count: {}
+      coordinate_format: {}
+      bbox_geometry_valid: {}
+      image_bounds: {}
+      label_allowlist: {}
+      shape_type_binding: {}
+      group_id_valid: {}
+      group_id_required: {}
+      group_member_unique: {}
+      group_orphan: {}
+      duplicate_boxes:
+        compare_scope: same_label
+
+  - id: screen_corners
+    name: 屏幕四角点
+    rules:
+      json_structure: {}
+      required_fields: {}
+      points_count: {}
+      label_allowlist: {}
+      shape_type_binding: {}
+      group_id_required: {}
+      corner_completeness: {}
+
+# ---------------------------------------------------------------------------
+# 运行批次
+#
+# 前期与后期共用同一套规则，规则不带阶段标记。阶段记在运行批次上，
+# 结果挂在批次下，便于对比同一数据集前后两次的剩余量和修复量。
+# ---------------------------------------------------------------------------
+runs:
+  batch_fields: [batch_id, stage, dataset_root, started_at, rule_set_version]
+  stages: [pre, post]
+  stage_labels:
+    pre: 前期，预标注 JSON
+    post: 后期，人工修改并保存后的 JSON
+  default_view: latest_batch
+
+# ---------------------------------------------------------------------------
+# 严重度口径
+# ---------------------------------------------------------------------------
+severity_policy:
+  未执行: 不计入通过，不进入问题列表
+  不适用: 不计入通过，不进入问题列表
+  异常: 单独提示，必须可见
+  合并: 同一对框命中多个分支时合并为一条，取最高严重度
