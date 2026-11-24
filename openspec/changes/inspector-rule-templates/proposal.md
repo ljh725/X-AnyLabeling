@@ -18,12 +18,16 @@ Inspector 在 2026-11-18 整体退役，原因之一是规则按"场景"分派�
 
 ### New Capabilities
 
-- `inspector-rule-declaration`：规则声明的结构与字段，包括范围、严重度、执行条件、参数类型和拆分类别。
-- `inspector-rule-migration`：历史明细到新规则的映射，以及移出范围的登记方式。
+- `inspector-rule-declaration`：规则声明的结构与字段，包括范围、严重度、执行条件、参数类型、五种运行状态，以及预设与运行批次的定位。
+- `inspector-rule-migration`：历史明细到新规则的映射，含并入、拆分与移出三种登记方式及引用校验。
+- `inspector-scan-execution`：后台线程扫描、两级进度、取消与续跑、按文件缓存，以及随批次保存的检查范围记录。
+- `inspector-issue-list`：七列问题列表、筛选排序、按对象查看、同一对框多命中合并，以及忽略状态持久化。
+- `inspector-result-navigation`：按稳定编号定位对象、双击跳转、相对路径确定图片、键盘浏览与保存行为。
+- `inspector-live-recheck`：编辑后的触发边界、防抖合并、只重算受影响部分，以及未保存标记与保存后清除。
 
 ### Modified Capabilities
 
-无。规则来源于退役前的 Inspector 与 beta.4 质检规则，本变更只重建声明，不修改主规格中的既有能力。
+无。规则来源于退役前的 Inspector 与 beta.4 质检规则，本变更只重建声明与执行方式，不修改主规格中的既有能力。
 
 ## Impact
 
