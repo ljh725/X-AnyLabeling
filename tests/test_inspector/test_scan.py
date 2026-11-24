@@ -1,0 +1,200 @@
+import json
+import os
+import threading
+import time
+from pathlib import Path
+
+from PyQt6.QtCore import QEventLoop, QTimer, Qt
+
+from anylabeling.services.inspection.engine import Annotation, RuleEngine, RuleStatus
+from anylabeling.services.inspection.scan import ScanSession
+from anylabeling.services.inspection.scan_worker import ScanWorker
+
+
+def payload(size=1):
+    return json.dumps({
+        "imageWidth": 100,
+        "imageHeight": 50,
+        "shapes": [{"label": "student", "shape_type": "rectangle",
+                    "points": [[0, 0], [100, 50]]}] * size,
+    })
+
+
+def write(root, relative_path, content):
+    path = root / relative_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+    return path
+
+
+def count_parses(monkeypatch):
+    actual = Annotation.from_json
+    calls = []
+
+    def parse(text):
+        calls.append(threading.get_ident())
+        return actual(text)
+
+    monkeypatch.setattr(Annotation, "from_json", staticmethod(parse))
+    return calls
+
+
+def test_stopping_mid_file_resumes_only_unfinished_files(tmp_path, monkeypatch):
+    write(tmp_path, "a/same.json", payload())
+    write(tmp_path, "b/same.json", payload())
+    write(tmp_path, "c.json", payload())
+    parsed = count_parses(monkeypatch)
+    engine = RuleEngine()
+    session = ScanSession(tmp_path)
+    stop = threading.Event()
+    progress = []
+
+    def update(event):
+        progress.append(event)
+        if event.relative_path == "b/same.json" and event.rules_completed == 1:
+            stop.set()
+
+    first = session.scan(engine, on_progress=update, cancelled=stop.is_set)
+    assert first.cancelled
+    assert [item.relative_path for item in first.files] == ["a/same.json"]
+    assert progress[-1].files_completed == 1
+    assert progress[-1].files_total == first.files_total == 3
+    assert any(event.rule_title for event in progress)
+    assert len(parsed) == 2
+
+    second = session.scan(engine, stage="post")
+    assert not second.cancelled
+    assert [item.relative_path for item in second.files] == [
+        "a/same.json", "b/same.json", "c.json",
+    ]
+    assert len(parsed) == 4
+    assert second.batch_id != first.batch_id
+    assert second.stage == "post"
+    assert second.status_counts[RuleStatus.PASS] == 18
+    assert second.checked_count == 18
+
+
+def test_cache_keys_include_file_size_mtime_and_effective_rule_parameters(tmp_path, monkeypatch):
+    from anylabeling.services.inspection import engine as rules
+
+    source = write(tmp_path, "data.json", payload())
+    parsed = count_parses(monkeypatch)
+    checked = []
+    actual = rules.CHECKS["json_structure"]
+
+    def structure(*args):
+        checked.append(True)
+        return actual(*args)
+
+    monkeypatch.setitem(rules.CHECKS, "json_structure", structure)
+    session = ScanSession(tmp_path)
+    engine = RuleEngine(settings={"json_structure": {}, "bbox_geometry_valid": {}})
+    assert session.scan(engine).status_counts[RuleStatus.PASS] == 2
+    assert session.scan(engine).status_counts[RuleStatus.PASS] == 2
+    assert len(parsed) == len(checked) == 1
+
+    changed = RuleEngine(settings={"json_structure": {},
+                                   "bbox_geometry_valid": {"min_area": 6000}})
+    assert session.scan(changed).status_counts[RuleStatus.HIT] == 1
+    assert len(parsed) == 2
+    assert len(checked) == 1
+
+    stat = source.stat()
+    source.write_text(payload() + "\n", encoding="utf-8")
+    os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    session.scan(changed)
+    assert len(parsed) == 3
+    stat = source.stat()
+    os.utime(source, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+    session.scan(changed)
+    assert len(parsed) == 4
+
+
+def test_bad_json_preserves_other_files_and_coverage_statuses(tmp_path):
+    write(tmp_path, "good.json", payload())
+    write(tmp_path, "bad.JSON", "{bad")
+    write(tmp_path, "skip.txt", payload())
+    batch = ScanSession(tmp_path).scan(RuleEngine())
+    assert [file.relative_path for file in batch.files] == ["bad.JSON", "good.json"]
+    assert batch.status_counts[RuleStatus.PASS] == 6
+    assert batch.status_counts[RuleStatus.HIT] == 1
+    assert batch.status_counts[RuleStatus.NOT_EXECUTED] == 5
+    assert batch.checked_count == 7
+    assert batch.rule_statuses["json_structure"] is RuleStatus.HIT
+    assert batch.rule_statuses["points_count"] is RuleStatus.PASS
+
+
+def run_worker(worker, timeout_ms=300_000, heartbeat=None):
+    loop = QEventLoop()
+    deadline = QTimer()
+    deadline.setSingleShot(True)
+    deadline.timeout.connect(loop.quit)
+    batches = []
+    errors = []
+    worker.completed.connect(batches.append)
+    worker.failed.connect(errors.append)
+    worker.finished.connect(loop.quit)
+    if heartbeat is not None:
+        heartbeat.start(15)
+    deadline.start(timeout_ms)
+    worker.start()
+    loop.exec()
+    completed_in_time = deadline.isActive()
+    deadline.stop()
+    if heartbeat is not None:
+        heartbeat.stop()
+    worker.stop()
+    assert worker.wait(10_000)
+    assert completed_in_time
+    assert not errors
+    assert len(batches) == 1
+    return batches[0]
+
+
+def test_worker_emits_progress_and_honors_stop(tmp_path, monkeypatch):
+    write(tmp_path, "a.json", payload())
+    write(tmp_path, "b.json", payload())
+    parsed = count_parses(monkeypatch)
+    worker = ScanWorker(ScanSession(tmp_path), RuleEngine())
+    events = []
+    worker.progress.connect(events.append)
+    # Direct connection makes the stop request deterministic at the file boundary.
+    worker.file_completed.connect(lambda *_: worker.stop(), Qt.ConnectionType.DirectConnection)
+    batch = run_worker(worker, timeout_ms=10_000)
+    assert batch.cancelled
+    assert len(batch.files) == len(parsed) == 1
+    assert parsed[0] != threading.get_ident()
+    assert any(event.rule_title for event in events)
+    assert events[-1].files_completed == 1
+
+
+def test_9395_files_scan_cache_and_qt_heartbeat(isolated_user_configuration, monkeypatch):
+    root = Path(isolated_user_configuration) / "dataset"
+    root.mkdir()
+    data = payload(12)
+    for index in range(9395):
+        (root / f"{index:05}.json").write_text(data, encoding="utf-8")
+    session = ScanSession(root)
+    engine = RuleEngine()
+    parsed = count_parses(monkeypatch)
+    beats = []
+    heartbeat = QTimer()
+    heartbeat.timeout.connect(lambda: beats.append(time.perf_counter()))
+
+    start = time.perf_counter()
+    first = run_worker(ScanWorker(session, engine), heartbeat=heartbeat)
+    first_time = time.perf_counter() - start
+    assert len(first.files) == len(parsed) == 9395
+    assert len(beats) >= 2
+    max_gap = max(b - a for a, b in zip([start] + beats, beats + [start + first_time]))
+    assert first_time <= 300
+    assert max_gap <= 0.2
+
+    start = time.perf_counter()
+    second = run_worker(ScanWorker(session, engine), timeout_ms=30_000)
+    cached_time = time.perf_counter() - start
+    assert cached_time <= 30
+    assert first.files == second.files
+    assert len(parsed) == 9395
+    print(f"9395 files: cold={first_time:.3f}s cached={cached_time:.3f}s "
+          f"max heartbeat={max_gap * 1000:.1f}ms")

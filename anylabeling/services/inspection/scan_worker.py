@@ -1,0 +1,59 @@
+"""Expose Inspector dataset scans to Qt through a background thread."""
+
+from threading import Event
+from time import monotonic
+
+from PyQt6.QtCore import QThread, pyqtSignal
+
+
+class ScanWorker(QThread):
+    """Run one scan and relay results, progress or failure to the caller."""
+
+    progress = pyqtSignal(object)
+    file_completed = pyqtSignal(object)
+    completed = pyqtSignal(object)
+    failed = pyqtSignal(str)
+
+    def __init__(self, session, engine, *, stage="pre", parent=None):
+        super().__init__(parent)
+        self._session = session
+        self._engine = engine
+        self._stage = stage
+        self._stop = Event()
+
+    def stop(self):
+        """Request a stop without blocking the Qt event loop."""
+        self._stop.set()
+
+    def run(self):
+        """Scan the dataset and always emit the last committed progress."""
+        latest_progress = None
+        emitted_progress = None
+        last_emitted = 0.0
+        emitted_rule = False
+
+        def report(progress):
+            nonlocal latest_progress, emitted_progress, last_emitted, emitted_rule
+            latest_progress = progress
+            now = monotonic()
+            first_rule = not emitted_rule and progress.rule_id is not None
+            if first_rule or now - last_emitted >= 0.05:
+                self.progress.emit(progress)
+                emitted_progress = progress
+                last_emitted = now
+                emitted_rule |= progress.rule_id is not None
+
+        try:
+            batch = self._session.scan(
+                self._engine,
+                stage=self._stage,
+                on_progress=report,
+                on_file=self.file_completed.emit,
+                cancelled=self._stop.is_set,
+            )
+        except Exception as exc:
+            self.failed.emit(f"{type(exc).__name__}: {exc}")
+            return
+        if latest_progress is not emitted_progress:
+            self.progress.emit(latest_progress)
+        self.completed.emit(batch)

@@ -6,7 +6,7 @@
 
 ### Requirement: 规则声明是唯一来源
 
-系统 SHALL 从 `rules.yaml` 同结构的规则声明读取规则清单、执行条件、参数与严重度。配置界面的控件 SHALL 由参数声明生成，参数读取 SHALL NOT 依赖控件创建顺序。
+系统 SHALL 从应用内置的 [Inspector 规则声明](../../../../../anylabeling/configs/inspector_rules.yaml) 或同结构的规则声明读取规则清单、执行条件、参数与严重度。配置界面的控件 SHALL 由参数声明生成，参数读取 SHALL NOT 依赖控件创建顺序。
 
 每条规则 SHALL 声明 `id`、`title`、`scope`、`severity`、`requires_config`、`requires_source`、`requires_data` 与 `params`。`id` SHALL 全局唯一且语义稳定；历史条目通过 `supersedes` 或 `split_sources` 指向它。
 

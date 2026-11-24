@@ -4,11 +4,11 @@
 # 执行条件，因此不要在其他地方维护第二份规则表。
 #
 # 来源：docs/custom_changes/2026-11-23-inspector-rule-grouping.md
-# 明细：同目录 rule-migration.csv（52 条历史明细的归并去向）
+# 明细：openspec/changes/inspector-rule-templates/rule-migration.csv
 # 版本：inspector-rules/v1（2026-11-24）
 
 schema_version: 1
-status: 方案
+status: 实施中
 updated: "2026-11-24"
 
 # ---------------------------------------------------------------------------
@@ -79,7 +79,7 @@ rules:
     severity: red
     default_enabled: true
     requires_config: []
-    requires_source: []
+    requires_source: [annotation_input]
     requires_data: []
     params: {}
     checks:
@@ -95,7 +95,7 @@ rules:
     severity: red
     default_enabled: true
     requires_config: []
-    requires_source: []
+    requires_source: [shape_list]
     requires_data: []
     params:
       fields:
@@ -117,8 +117,8 @@ rules:
     severity: red
     default_enabled: true
     requires_config: []
-    requires_source: []
-    requires_data: []
+    requires_source: [shape_list]
+    requires_data: [shapes]
     params:
       exact_counts:
         type: shape_map
@@ -150,8 +150,8 @@ rules:
     severity: red
     default_enabled: true
     requires_config: []
-    requires_source: []
-    requires_data: []
+    requires_source: [shape_list]
+    requires_data: [shapes]
     params:
       numeric_types:
         type: string_list
@@ -177,8 +177,8 @@ rules:
     severity: red
     default_enabled: true
     requires_config: []
-    requires_source: []
-    requires_data: []
+    requires_source: [shape_list]
+    requires_data: [shapes]
     params:
       min_area:
         type: float
@@ -201,8 +201,8 @@ rules:
     severity: red
     default_enabled: true
     requires_config: []
-    requires_source: [image_size]
-    requires_data: []
+    requires_source: [shape_list, image_size]
+    requires_data: [shapes]
     params:
       tolerance_px:
         type: float
