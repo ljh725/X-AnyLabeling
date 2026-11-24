@@ -15,10 +15,10 @@
 
 ## 3. 第二批：类别与分组规则
 
-- [ ] 3.1 实现 `label_allowlist`、`shape_type_binding`、`attribute_consistency`。未配置时记未执行，不报命中。
-- [ ] 3.2 实现 `group_id_valid`、`group_id_required`、`group_member_unique`、`group_completeness`、`group_orphan`。分组聚合限定单图，无主点给出建议归属。
-- [ ] 3.3 补齐未执行与不适用的界面文案，写清缺少的是哪一项配置或哪一类数据。
-- [ ] 3.4 单元测试：5 条分组规则覆盖跨图同名分组号互不影响、组号为 0、缺少宿主、成员重复与缺失。
+- [x] 3.1 实现 `label_allowlist`、`shape_type_binding`、`attribute_consistency`。未配置时记未执行，不报命中。
+- [x] 3.2 实现 `group_id_valid`、`group_id_required`、`group_member_unique`、`group_completeness`、`group_orphan`。分组聚合限定单图，无主点给出建议归属。
+- [x] 3.3 补齐未执行与不适用的界面文案，写清缺少的是哪一项配置或哪一类数据。
+- [x] 3.4 单元测试：5 条分组规则覆盖跨图同名分组号互不影响、组号为 0、缺少宿主、成员重复与缺失。
 
 ## 4. 第三批：重框与类别关系
 

@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 import yaml
 
-from . import rules
+from . import category_rules, group_rules, rules
 from .rules import Annotation, Issue, is_empty_value
 
 _DECLARATION = (
@@ -22,6 +22,20 @@ CHECKS = {
     "coordinate_format": rules.coordinate_format,
     "bbox_geometry_valid": rules.bbox_geometry_valid,
     "image_bounds": rules.image_bounds,
+    "label_allowlist": category_rules.label_allowlist,
+    "shape_type_binding": category_rules.shape_type_binding,
+    "attribute_consistency": category_rules.attribute_consistency,
+    "group_id_valid": group_rules.group_id_valid,
+    "group_id_required": group_rules.group_id_required,
+    "group_member_unique": group_rules.group_member_unique,
+    "group_completeness": group_rules.group_completeness,
+    "group_orphan": group_rules.group_orphan,
+}
+_DATA_REQUIREMENTS = {
+    "shapes": "没有标注对象",
+    "assigned_group_id": "图中没有已填写分组号的对象",
+    "group_id": "图中没有带合法分组号的对象",
+    "point_shapes": "图中没有 point 形状的关键点",
 }
 
 
@@ -127,12 +141,27 @@ def _source_reason(name, annotation):
 def _has_data(name, annotation):
     if name == "shapes":
         return next(annotation.objects(), None) is not None
-    if name == "group_id":
+    if name == "assigned_group_id":
         return any(
             shape.get("group_id") is not None
             for _, shape in annotation.objects()
         )
+    if name == "group_id":
+        return any(
+            group_rules.is_valid_group_id(shape.get("group_id"))
+            for _, shape in annotation.objects()
+        )
+    if name == "point_shapes":
+        return any(
+            shape.get("shape_type") == "point"
+            for _, shape in annotation.objects()
+        )
     return False
+
+
+def _parameter_title(rule, name):
+    title = rule.params.get(name, {}).get("title")
+    return f"{title}（{name}）" if title else name
 
 
 def _freeze(value):
@@ -170,7 +199,7 @@ class _ConfiguredRule:
             return result(RuleStatus.NOT_EXECUTED, "规则未启用")
         try:
             missing = [
-                name
+                _parameter_title(rule, name)
                 for name in rule.requires_config
                 if is_empty_value(self.params.get(name))
             ]
@@ -184,11 +213,7 @@ class _ConfiguredRule:
                     return result(RuleStatus.NOT_EXECUTED, reason)
             for name in rule.requires_data:
                 if not _has_data(name, annotation):
-                    reason = (
-                        "没有标注对象"
-                        if name == "shapes"
-                        else f"数据没有 {name}"
-                    )
+                    reason = _DATA_REQUIREMENTS.get(name, f"数据没有 {name}")
                     return result(RuleStatus.NOT_APPLICABLE, reason)
             check = CHECKS.get(rule.id)
             if check is None:

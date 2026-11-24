@@ -203,7 +203,7 @@ def test_engine_uses_declared_data_requirement_for_file_rule(catalog):
     assert result.reason
 
 
-def test_engine_checks_required_config_before_running_unimplemented_rule(catalog):
+def test_engine_checks_required_config_before_evaluating_rule(catalog):
     result = evaluate(catalog, "label_allowlist", annotation([shape()]))
     assert result.status is RuleStatus.NOT_EXECUTED
     assert "allowlist" in result.reason

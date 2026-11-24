@@ -118,10 +118,14 @@ def test_bad_json_preserves_other_files_and_coverage_statuses(tmp_path):
     assert [file.relative_path for file in batch.files] == ["bad.JSON", "good.json"]
     assert batch.status_counts[RuleStatus.PASS] == 6
     assert batch.status_counts[RuleStatus.HIT] == 1
-    assert batch.status_counts[RuleStatus.NOT_EXECUTED] == 5
     assert batch.checked_count == 7
     assert batch.rule_statuses["json_structure"] is RuleStatus.HIT
     assert batch.rule_statuses["points_count"] is RuleStatus.PASS
+    assert all(
+        result.status is RuleStatus.NOT_EXECUTED
+        for result in batch.files[0].results
+        if result.rule_id != "json_structure"
+    )
 
 
 def run_worker(worker, timeout_ms=300_000, heartbeat=None):

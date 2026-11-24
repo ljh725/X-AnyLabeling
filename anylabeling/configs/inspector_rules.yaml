@@ -220,10 +220,11 @@ rules:
     severity: red
     default_enabled: true
     requires_config: [allowlist]
-    requires_source: []
-    requires_data: []
+    requires_source: [shape_list]
+    requires_data: [shapes]
     params:
       allowlist:
+        title: 类别名单
         type: string_list
         default: []
         description: 本项目允许的类别名；为空时记「未执行」
@@ -241,10 +242,11 @@ rules:
     severity: red
     default_enabled: true
     requires_config: [bindings]
-    requires_source: []
-    requires_data: []
+    requires_source: [shape_list]
+    requires_data: [shapes]
     params:
       bindings:
+        title: 类别与形状绑定
         type: label_map
         default: {}
         description: 类别名 → 形状名，例如 person 对应 rectangle、nose 对 point
@@ -258,19 +260,22 @@ rules:
     scope: shape
     severity: yellow
     default_enabled: false
-    requires_config: []
-    requires_source: []
-    requires_data: []
+    requires_config: [keypoint_attributes, orphan_flag, head_labels]
+    requires_source: [shape_list]
+    requires_data: [shapes]
     params:
       keypoint_attributes:
+        title: 关键点属性名单
         type: string_list
         default: [difficult]
         description: 关键点上不应出现的属性
       orphan_flag:
+        title: 无主头框标志位
         type: string
         default: orphan_head
         description: 表示无主头框的标志位
       head_labels:
+        title: 允许该标志的头框类别
         type: string_list
         default: [head]
         description: 允许携带 orphan_flag 的类别
@@ -285,8 +290,8 @@ rules:
     severity: red
     default_enabled: true
     requires_config: []
-    requires_source: []
-    requires_data: []
+    requires_source: [shape_list]
+    requires_data: [assigned_group_id]
     params:
       allow_zero:
         type: bool
@@ -303,10 +308,11 @@ rules:
     severity: red
     default_enabled: true
     requires_config: [labels]
-    requires_source: []
-    requires_data: []
+    requires_source: [shape_list]
+    requires_data: [shapes]
     params:
       labels:
+        title: 必须分组的类别
         type: string_list
         default: []
         description: 必须携带合法分组号的类别；为空时记「未执行」
@@ -323,10 +329,11 @@ rules:
     severity: red
     default_enabled: true
     requires_config: [unique_labels]
-    requires_source: []
+    requires_source: [shape_list]
     requires_data: [group_id]
     params:
       unique_labels:
+        title: 组内唯一类别
         type: string_list
         default: []
         description: 同组内最多出现一次的类别；为空时记「未执行」
@@ -344,10 +351,11 @@ rules:
     severity: red
     default_enabled: true
     requires_config: [required_members]
-    requires_source: []
+    requires_source: [shape_list]
     requires_data: [group_id]
     params:
       required_members:
+        title: 组内必备成员
         type: string_list
         default: []
         description: 每个分组都应当有的成员类别；为空时记「未执行」
@@ -365,25 +373,26 @@ rules:
     scope: group
     severity: yellow
     default_enabled: true
-    requires_config: []
-    requires_source: []
-    requires_data: [group_id]
+    requires_config: [owner_labels]
+    requires_source: [shape_list]
+    requires_data: [point_shapes]
     params:
       keypoint_labels:
         type: string_list
         default: []
         description: 作为关键点检查的类别；为空时按所有 point 形状处理
       owner_labels:
+        title: 宿主类别
         type: string_list
         default: [person]
         description: 分组的宿主类别
       suggest_owner:
         type: bool
         default: true
-        description: 按包含关系给出建议归属对象
+        description: 建议同图中包含该点且已有合法分组号的宿主矩形
     checks:
       - 有分组号但同图找不到宿主对象的关键点
-      - 无分组号的关键点
+      - 无分组号或分组号不合法的关键点
     notes: 只列出问题并给出建议，不自动改归属
     supersedes: [group_id_keypoint_integrity]
 

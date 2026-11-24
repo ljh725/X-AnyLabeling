@@ -44,12 +44,37 @@ class Annotation:
 
 
 @dataclass(frozen=True)
+class ShapeReference:
+    """Refer to a raw shape and its identity when present in the file."""
+
+    shape_index: int
+    shape_id: str | None
+    label: str | None
+    group_id: int | None = None
+
+    @classmethod
+    def from_shape(cls, index, shape, group_id=None):
+        """Keep the original position and any stored stable identifier."""
+        shape_id = shape.get(SHAPE_ID_FIELD)
+        label = shape.get("label")
+        return cls(
+            index,
+            shape_id if isinstance(shape_id, str) else None,
+            label if isinstance(label, str) else None,
+            group_id,
+        )
+
+
+@dataclass(frozen=True)
 class Issue:
-    """Describe an issue and the stored identity of any affected shape."""
+    """Describe an issue and any related shapes or suggested owners."""
 
     reason: str
     shape_index: int | None = None
     shape_id: str | None = None
+    group_id: int | None = None
+    related_shapes: tuple[ShapeReference, ...] = ()
+    suggested_owners: tuple[ShapeReference, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -60,10 +85,15 @@ class CheckOutcome:
     inapplicable_reason: str | None = None
 
 
-def _issue(reason, index, shape):
+def shape_issue(reason, index, shape, *, group_id=None, suggested_owners=()):
+    """Attach single-shape evidence without manufacturing an identity."""
     shape_id = shape.get(SHAPE_ID_FIELD)
     return Issue(
-        reason, index, shape_id if isinstance(shape_id, str) else None
+        reason,
+        index,
+        shape_id if isinstance(shape_id, str) else None,
+        group_id=group_id,
+        suggested_owners=suggested_owners,
     )
 
 
@@ -113,7 +143,9 @@ def required_fields(annotation, params):
         ]
         if empty:
             issues.append(
-                _issue(f"字段缺失或为空：{', '.join(empty)}", index, shape)
+                shape_issue(
+                    f"字段缺失或为空：{', '.join(empty)}", index, shape
+                )
             )
     return CheckOutcome(tuple(issues), None if checked else "没有标注对象")
 
@@ -139,7 +171,7 @@ def points_count(annotation, params):
         checked = True
         if not matches:
             issues.append(
-                _issue(
+                shape_issue(
                     f"{kind} 有 {len(points)} 个点，{expected}", index, shape
                 )
             )
@@ -189,11 +221,12 @@ def coordinate_format(annotation, params):
             params["reject_non_finite"],
         )
         if reason:
-            issues.append(_issue(reason, index, shape))
+            issues.append(shape_issue(reason, index, shape))
     return CheckOutcome(tuple(issues), None if checked else "没有 points 字段")
 
 
-def _xy_pair(point):
+def is_xy_pair(point):
+    """Recognize a two-coordinate JSON point with finite numeric values."""
     return (
         isinstance(point, list)
         and len(point) == 2
@@ -201,25 +234,32 @@ def _xy_pair(point):
     )
 
 
+def rectangle_bounds(shape):
+    """Return the axis-aligned bounds of valid rectangle coordinates."""
+    points = shape.get("points")
+    kind = shape.get("shape_type")
+    if kind not in ("rectangle", "rotation") or not isinstance(points, list):
+        return None
+    valid_count = len(points) == 4 or (
+        kind == "rectangle" and len(points) == 2
+    )
+    if not valid_count or not all(is_xy_pair(point) for point in points):
+        return None
+    xs, ys = zip(*points)
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def bbox_geometry_valid(annotation, params):
     """Check positive width, height and configured dimensions of rectangles."""
     issues = []
     checked = False
     for index, shape in annotation.objects():
-        points = shape.get("points")
-        kind = shape.get("shape_type")
-        if kind not in ("rectangle", "rotation") or not isinstance(
-            points, list
-        ):
-            continue
-        valid_count = len(points) == 4 or (
-            kind == "rectangle" and len(points) == 2
-        )
-        if not valid_count or not all(_xy_pair(point) for point in points):
+        bounds = rectangle_bounds(shape)
+        if bounds is None:
             continue
         checked = True
-        xs, ys = zip(*points)
-        width, height = max(xs) - min(xs), max(ys) - min(ys)
+        left, top, right, bottom = bounds
+        width, height = right - left, bottom - top
         if (
             min(width, height) <= 0
             or min(width, height) < params["min_side"]
@@ -229,7 +269,7 @@ def bbox_geometry_valid(annotation, params):
                 f"边界框宽高为 {width} × {height}，"
                 f"最小面积 {params['min_area']}，最小边长 {params['min_side']}"
             )
-            issues.append(_issue(reason, index, shape))
+            issues.append(shape_issue(reason, index, shape))
     return CheckOutcome(
         tuple(issues), None if checked else "没有坐标有效的矩形"
     )
@@ -249,7 +289,7 @@ def image_bounds(annotation, params):
             continue
         outside = []
         for number, point in enumerate(points, start=1):
-            if not _xy_pair(point):
+            if not is_xy_pair(point):
                 continue
             checked = True
             x, y = point
@@ -260,5 +300,5 @@ def image_bounds(annotation, params):
                 f"坐标超出 {width} × {height} 图片范围（容差 {tolerance}）："
                 f"{', '.join(outside)}"
             )
-            issues.append(_issue(reason, index, shape))
+            issues.append(shape_issue(reason, index, shape))
     return CheckOutcome(tuple(issues), None if checked else "没有有效坐标对")
