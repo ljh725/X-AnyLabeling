@@ -1,6 +1,6 @@
 # CUSTOM-131 Inspector 检查规则分组与问题处理
 
-- 状态为 **方案**。规则分组、问题列表和自动复查于 2026-11-23 确认，双击定位和参照 beta.4 的功能结构于 2026-11-24 记录（Asia/Shanghai）。
+- 状态为 **方案**。规则分组、问题列表和自动复查于 2026-11-23 确认，双击定位和参照 beta.4 的功能结构于 2026-11-24 记录，规则口径与范围于同日确认（Asia/Shanghai）。
 - 方案保存在 `codex/4.2.1/inspector-rule-inventory`，基线为历史规则总表提交 `7062486f`。
 
 Inspector 对照场景规则检查标注 JSON，返回涉及的图片、对象及判定依据。用户双击问题列表里的对象，跳到对应图片，在原画布修改标注。
@@ -106,3 +106,68 @@ Inspector 对照场景规则检查标注 JSON，返回涉及的图片、对象�
 ## 几何阈值的后续验证
 
 先确认三类样本的预期结果，包括一个顶边对齐且大框向下延伸的同类重框、一对近乎同坐标的异类框，以及两个真实学生互相遮挡的正常标注。用这些例子确定哪些几何差异能报红、哪些只能报黄、哪些情况可以通过，再量化顶边差、横向重叠和下伸比例。
+
+## 2026-11-24 确认的规则口径与范围
+
+### 矩形点数按允许集合判断
+
+`rectangle` 接受 2 或 4 个坐标点，其他数量命中。旧标注使用两个对角点，`label_file.load` 读入时转成四角点（[label_file.py:87](../../anylabeling/views/labeling/label_file.py#L87)，`rectangle_from_diagonal` 输出 `tl → tr → br → bl`），因此数据集扫描读到 2 点或 4 点，画布复查始终是 4 点。规则保存允许集合，不用最小点数。
+
+| 形状 | 判定 |
+| --- | --- |
+| `rectangle` | 允许集合 `{2, 4}`，3 点、5 点及以上命中 |
+| `polygon` | 至少 3 点 |
+| `point` 及其他 | 至少 1 点 |
+
+### 重框以 beta.4 双屏 medium 作对照基线
+
+第一版的检出下限是同坐标重框：同类同坐标，以及配置为互斥的类别同坐标冲突。坐标按四边归一后比较，容差取 `edge_tolerance_px` 默认 2 像素，命中报红色。跨类别未配置互斥关系时不比较，避免把合法共存和真实遮挡报成冲突。
+
+双屏 medium 预置同时使用重叠、包含、面积比例和中心距离，作为近重合分支的第一组对照值。校准前只用于跑指标分布和回归对照，不作为对外正式阈值。
+
+| 参数 | medium |
+| --- | --- |
+| `red_iou` | 0.95 |
+| `red_containment` | 0.97 |
+| `red_center` | 0.04 |
+| `red_area_ratio` | 0.88 |
+| `yellow_iou` | 0.80 |
+| `yellow_containment` | 0.92 |
+| `yellow_center` | 0.13 |
+| `yellow_area_ratio` | 0.65 |
+| `yellow_aspect_ratio` | 0.68 |
+| `yellow_edge_delta` | 0.14 |
+
+参数定义见 beta.4 的 `category_dual_screen/settings.py:46`。课堂动作的正式阈值仍按三类样本校准：同类顶边对齐且大框向下延伸、异类近乎同坐标、两个真实学生互相遮挡。`low`、`high` 预置，L2-13 的 0.95 与 0.97，`nested` 的 0.98，以及 `top_aligned_downward` 的原始比例一并作为历史基线保存，只用于对照回归。
+
+### 人体专项与数量分布移出本次范围
+
+人体专项 L2-01 至 L2-11 与单图类别数量异常 L2-12 不进入本次需求和规则设计。总表保留这 12 条并标记为移出范围，避免以后重新翻查历史。
+
+### 52 条明细的归并结果
+
+按语义归并后为 19 条规则。范围内 40 条明细，其中 6 条被拆到多条规则：`pose_groups` 拆到 4 处，`pose_coordinates`、`pose_labels_shapes` 各 2 处，L1-04 2 处。映射表按 46 行登记，保证每条明细的每一部分都有唯一去处。
+
+| 规则 | 归并的明细 | 明细数 |
+| --- | --- | --- |
+| `json_structure` | pose_json_structure | 1 |
+| `required_fields` | required_field_not_empty、label_required、L1-01 | 3 |
+| `points_count` | L1-03、points_required、pose_coordinates 的点数部分 | 3 |
+| `coordinate_format` | pose_coordinates 的结构与类型部分 | 1 |
+| `bbox_geometry_valid` | L1-05、bbox_geometry_valid | 2 |
+| `image_bounds` | pose_image_bounds | 1 |
+| `label_allowlist` | label_in_allowlist、pose_labels_shapes 的类别部分 | 2 |
+| `shape_type_binding` | label_shape_type_binding、L1-02、shape_type_binding、pose_labels_shapes 的形状部分 | 4 |
+| `attribute_consistency` | attribute_consistency | 1 |
+| `group_id_valid` | group_id_valid、L1-04 的合法性部分 | 2 |
+| `group_id_required` | person_rect_requires_group_id、head_face_group_id_required、group_id_required、L1-04、pose_groups 的组号部分 | 5 |
+| `group_member_unique` | group_label_uniqueness、group_id_uniqueness、head_face_group_id_uniqueness、pose_groups 的组内重复部分 | 4 |
+| `group_completeness` | group_completeness、pose_groups 的缺成员部分 | 2 |
+| `group_orphan` | group_id_keypoint_integrity、pose_groups 的无主点部分 | 2 |
+| `duplicate_boxes` | L2-13、HIGH_RISK、SUSPICIOUS、exact_coordinates、nested、high_iou、top_aligned_downward、duplicate_boxes、legacy_same_group_duplicate | 9 |
+| `category_relation` | classroom_relation | 1 |
+| `count_constraint` | count_constraint | 1 |
+| `pen_containment` | pen_containment | 1 |
+| `corner_completeness` | corner_completeness | 1 |
+
+归并后的规则不再按场景分派适用性。原来的三个场景转为三份预设清单，保留既有勾选结果，可编辑、复制和导出。规则改用条件声明启用：缺配置显示为跳过并说明原因，数据没有该特征显示为不适用。「通过」「跳过」「不适用」三种结果分开显示，用户才能分清没查出问题和没做检查。
