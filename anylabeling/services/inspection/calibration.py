@@ -18,25 +18,33 @@ from .rules import Annotation
 
 
 def _sample_path(root, filename, *, restricted):
+    if not isinstance(filename, str) or not filename:
+        raise ValueError("样本路径须为非空文本")
     path = Path(filename.replace("\\", "/"))
+    if restricted and (path.anchor or PureWindowsPath(filename).drive):
+        raise ValueError(f"{filename} 须为项目根目录内的相对路径")
     resolved = (root / path).resolve()
-    if restricted and (
-        path.anchor
-        or PureWindowsPath(filename).drive
-        or not resolved.is_relative_to(root)
-    ):
+    if restricted and not resolved.is_relative_to(root):
         raise ValueError(f"{filename} 须为项目根目录内的相对路径")
     return resolved
 
 
 def _verify_sample_image(root, entry, label_path, declared, *, restricted):
     filename = entry.get("image")
+    directory = entry.get("image_dir")
+    if directory is not None and (filename is None or not restricted):
+        raise ValueError("指定 image_dir 时必须提供 image 和 --dataset-root")
     if filename is None:
         return
     image = _sample_path(root, filename, restricted=restricted)
     if not isinstance(declared, str) or not declared:
         raise ValueError(f"{filename} 对应的标注缺少 imagePath")
-    if image != (label_path.parent / declared.replace("\\", "/")).resolve():
+    if directory is None:
+        expected = (label_path.parent / declared.replace("\\", "/")).resolve()
+    else:
+        image_dir = _sample_path(root, directory, restricted=True)
+        expected = _sample_path(image_dir, declared, restricted=True)
+    if image != expected:
         raise ValueError(f"{filename} 与标注 imagePath 不一致")
     if not image.is_file():
         raise ValueError(f"{filename} 对应的原图不存在")

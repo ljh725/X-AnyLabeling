@@ -131,6 +131,32 @@ def test_external_manifest_rejects_unmatched_or_outside_images(tmp_path, image):
     assert not output.exists()
 
 
+@pytest.mark.parametrize(("image_dir", "image", "error"), [
+    ("images", "images/1.png", None),
+    ("images", "images/2.png", "imagePath 不一致"),
+    ("..", "images/1.png", "项目根目录"),
+])
+def test_sample_can_resolve_an_original_image_in_a_separate_directory(
+    tmp_path, image_dir, image, error,
+):
+    root, manifest = create_external_sample(tmp_path, image=image)
+    label = root / "annotations/1.json"
+    annotation = json.loads(label.read_text(encoding="utf-8"))
+    annotation["imagePath"] = "1.png"
+    label.write_text(json.dumps(annotation), encoding="utf-8")
+    content = json.loads(manifest.read_text(encoding="utf-8"))
+    content["samples"][0]["image_dir"] = image_dir
+    manifest.write_text(json.dumps(content), encoding="utf-8")
+    output = tmp_path / "report.json"
+    if error:
+        with pytest.raises(ValueError, match=error):
+            write_calibration_report(manifest, output, dataset_root=root)
+        assert not output.exists()
+    else:
+        write_calibration_report(manifest, output, dataset_root=root)
+        assert json.loads(output.read_text(encoding="utf-8"))["samples"][0]["image"] == image
+
+
 def load_project(name):
     catalog = RuleCatalog.load()
     text = (PROJECTS / name).read_text(encoding="utf-8")

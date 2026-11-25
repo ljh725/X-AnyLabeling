@@ -1,0 +1,45 @@
+{
+  "dataset": "0924课堂动作检测",
+  "samples": [
+    {
+      "case": "top_aligned_downward",
+      "annotation": "group1/20250923_145501__000066.json",
+      "image_dir": "images-000001-010000",
+      "image": "images-000001-010000/20250923_145501__000066.jpg",
+      "shape_indices": [6, 13],
+      "review": "两个 listening 标注落在画面居中的同一名学生。小框覆盖头和上身，大框从接近的顶边向下延伸至手臂。"
+    },
+    {
+      "case": "cross_label_near_exact",
+      "annotation": "2.4w-jsons-84-score/20250923_145327/20250923_145327__000000.json",
+      "image_dir": "images-000001-010000",
+      "image": "images-000001-010000/20250923_145327__000000.jpg",
+      "shape_indices": [18, 17],
+      "review": "早期标注的 bowing the head 和 ohters 框落在同一名低头学生，四边坐标有轻微差异。"
+    },
+    {
+      "case": "cross_label_near_exact",
+      "annotation": "2.4w-jsons-84-score/20250923_145327/20250923_145327__000028.json",
+      "image_dir": "images-000001-010000",
+      "image": "images-000001-010000/20250923_145327__000028.jpg",
+      "shape_indices": [12, 13],
+      "review": "早期标注的 ohters 和 bowing the head 两框完全同坐标，覆盖同一名低头学生。"
+    },
+    {
+      "case": "separate_students_occluded",
+      "annotation": "group1/20250923_145501__000028.json",
+      "image_dir": "images-000001-010000",
+      "image": "images-000001-010000/20250923_145501__000028.jpg",
+      "shape_indices": [14, 10],
+      "review": "两个 listening 框分别对应前后两名学生。前排学生挡住后排学生的部分身体。"
+    },
+    {
+      "case": "separate_students_occluded",
+      "annotation": "group1/20250923_152647__000147.json",
+      "image_dir": "images-000001-010000",
+      "image": "images-000001-010000/20250923_152647__000147.jpg",
+      "shape_indices": [9, 10],
+      "review": "两个 listening 框分别对应可见的前后两个头部，前方学生遮住后方学生的躯干。"
+    }
+  ]
+}

@@ -19,4 +19,4 @@ $dataset = 'D:/项目根目录'
 python -m anylabeling.services.inspection.calibration --samples $manifest --dataset-root $dataset --output 'reports/inspector-threshold-calibration.json'
 ```
 
-有 `image` 字段的样本会验证原图存在，并核对其是否为标注 JSON 中 `imagePath` 所指的图片。清单可和原始数据分开放置。
+有 `image` 字段的样本会验证原图存在，并核对其是否为标注 JSON 中 `imagePath` 所指的图片。标注与原图分目录保存、`imagePath` 以原图目录为基准时，添加相对于项目根目录的 `image_dir`，并传入 `--dataset-root`。课堂动作的项目根目录取 `0924课堂动作检测`。[真实样本清单](../samples/classroom-action-calibration.json)
