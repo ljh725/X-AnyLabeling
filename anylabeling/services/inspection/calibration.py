@@ -2,7 +2,7 @@
 
 import argparse
 import json
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from statistics import median
 from tempfile import NamedTemporaryFile
 
@@ -17,9 +17,34 @@ from .pair_rules import (
 from .rules import Annotation
 
 
-def _sample_boxes(manifest, entry, cached_files):
+def _sample_path(root, filename, *, restricted):
+    path = Path(filename.replace("\\", "/"))
+    resolved = (root / path).resolve()
+    if restricted and (
+        path.anchor
+        or PureWindowsPath(filename).drive
+        or not resolved.is_relative_to(root)
+    ):
+        raise ValueError(f"{filename} 须为项目根目录内的相对路径")
+    return resolved
+
+
+def _verify_sample_image(root, entry, label_path, declared, *, restricted):
+    filename = entry.get("image")
+    if filename is None:
+        return
+    image = _sample_path(root, filename, restricted=restricted)
+    if not isinstance(declared, str) or not declared:
+        raise ValueError(f"{filename} 对应的标注缺少 imagePath")
+    if image != (label_path.parent / declared.replace("\\", "/")).resolve():
+        raise ValueError(f"{filename} 与标注 imagePath 不一致")
+    if not image.is_file():
+        raise ValueError(f"{filename} 对应的原图不存在")
+
+
+def _sample_boxes(root, entry, cached_files, *, restricted):
     filename = entry["annotation"]
-    path = (manifest.parent / filename).resolve()
+    path = _sample_path(root, filename, restricted=restricted)
     indices = entry["shape_indices"]
     if not (
         isinstance(indices, list)
@@ -29,23 +54,35 @@ def _sample_boxes(manifest, entry, cached_files):
     ):
         raise ValueError(f"{filename} 须指定两个不同的非负对象索引")
     if path not in cached_files:
-        annotation = Annotation.from_json(path.read_bytes())
+        try:
+            annotation = Annotation.from_json(path.read_bytes())
+        except OSError as exc:
+            raise ValueError(f"{filename} 无法读取：{exc.strerror}") from exc
         if annotation.parse_error:
             raise ValueError(f"{filename} 无法解析：{annotation.parse_error}")
-        cached_files[path] = {
-            box.ref.shape_index: box for box in rectangles(annotation)
-        }
-    boxes = cached_files[path]
+        document = (
+            annotation.document
+            if isinstance(annotation.document, dict)
+            else {}
+        )
+        cached_files[path] = (
+            document.get("imagePath"),
+            {box.ref.shape_index: box for box in rectangles(annotation)},
+        )
+    image_path, boxes = cached_files[path]
+    _verify_sample_image(root, entry, path, image_path, restricted=restricted)
     if any(index not in boxes for index in indices):
         raise ValueError(f"{filename} 的对象索引 {indices} 必须指向有效矩形")
     return boxes[indices[0]], boxes[indices[1]]
 
 
-def _sample_rows(manifest, entries, duplicate, relation):
+def _sample_rows(root, entries, duplicate, relation, *, restricted):
     cached_files = {}
     relations = set(duplicate["mutex_pairs"])
     for entry in entries:
-        first, second = _sample_boxes(manifest, entry, cached_files)
+        first, second = _sample_boxes(
+            root, entry, cached_files, restricted=restricted
+        )
         metrics = pair_metrics(first, second)
         kind = pair_kind(first, second, duplicate["compare_scope"], relations)
         formal = duplicate_evidence(
@@ -55,7 +92,7 @@ def _sample_rows(manifest, entries, duplicate, relation):
             first, second, duplicate, kind, mode="provisional", metrics=metrics
         )
         mutex = pair_kind(first, second, "mutex_pairs", relations) == "mutex"
-        yield {
+        row = {
             "case": entry["case"],
             "annotation": entry["annotation"],
             "shape_indices": entry["shape_indices"],
@@ -67,6 +104,9 @@ def _sample_rows(manifest, entries, duplicate, relation):
             "category_relation": mutex
             and bool(relation_evidence(metrics["smaller_coverage"], relation)),
         }
+        if "image" in entry:
+            row["image"] = entry["image"]
+        yield row
 
 
 def _distributions(samples):
@@ -89,7 +129,7 @@ def _distributions(samples):
     }
 
 
-def _calibration_data(manifest):
+def _calibration_data(manifest, dataset_root):
     payload = json.loads(manifest.read_text(encoding="utf-8-sig"))
     entries = payload.get("samples")
     if not isinstance(entries, list) or not entries:
@@ -104,7 +144,16 @@ def _calibration_data(manifest):
         params["duplicate_boxes"],
         params["category_relation"],
     )
-    samples = list(_sample_rows(manifest, entries, duplicate, relation))
+    root = Path(dataset_root or manifest.parent).resolve()
+    samples = list(
+        _sample_rows(
+            root,
+            entries,
+            duplicate,
+            relation,
+            restricted=dataset_root is not None,
+        )
+    )
     return {
         "sample_count": len(samples),
         "mutex_pairs": duplicate["mutex_pairs"],
@@ -114,9 +163,9 @@ def _calibration_data(manifest):
     }
 
 
-def write_calibration_report(manifest, output):
-    """Write measurements and current cut points for the requested samples."""
-    report = _calibration_data(Path(manifest))
+def write_calibration_report(manifest, output, *, dataset_root=None):
+    """Write measurements for samples beside the manifest or under a project."""
+    report = _calibration_data(Path(manifest), dataset_root)
     content = (
         json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)
         + "\n"
@@ -143,13 +192,22 @@ def main(argv=None):
         "--samples", type=Path, required=True, help="校准样本 JSON 清单"
     )
     parser.add_argument(
+        "--dataset-root",
+        type=Path,
+        help="清单内标注和图片相对路径的项目根目录",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=Path("reports/inspector-threshold-calibration.json"),
         help="校准报告输出路径",
     )
     args = parser.parse_args(argv)
-    print(write_calibration_report(args.samples, args.output))
+    print(
+        write_calibration_report(
+            args.samples, args.output, dataset_root=args.dataset_root
+        )
+    )
 
 
 if __name__ == "__main__":

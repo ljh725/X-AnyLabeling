@@ -1,0 +1,48 @@
+# 用于 A0 part1 的已分组 JSON（sort_jsons_35100）。
+schema_version: 1
+rules:
+  label_allowlist:
+    allowlist: &labels
+      [person, head, face, nose, l_eye, r_eye, l_ear, r_ear, l_sho, r_sho,
+       l_elb, r_elb, l_wri, r_wri, l_hip, r_hip, l_knee, r_knee, l_ank, r_ank]
+  shape_type_binding:
+    bindings:
+      person: rectangle
+      head: rectangle
+      face: rectangle
+      nose: point
+      l_eye: point
+      r_eye: point
+      l_ear: point
+      r_ear: point
+      l_sho: point
+      r_sho: point
+      l_elb: point
+      r_elb: point
+      l_wri: point
+      r_wri: point
+      l_hip: point
+      r_hip: point
+      l_knee: point
+      r_knee: point
+      l_ank: point
+      r_ank: point
+  group_id_required:
+    labels: *labels
+  group_member_unique:
+    unique_labels: &keypoints
+      [nose, l_eye, r_eye, l_ear, r_ear, l_sho, r_sho, l_elb, r_elb, l_wri, r_wri,
+       l_hip, r_hip, l_knee, r_knee, l_ank, r_ank]
+  group_orphan:
+    owner_labels: [person]
+    keypoint_labels: *keypoints
+  count_constraint:
+    counts:
+      - {label: person, scope: group, max: 1}
+      - {label: head, scope: group, max: 1}
+      - {label: face, scope: group, max: 1}
+  group_completeness: {enabled: false}
+  duplicate_boxes: {compare_scope: same_label}
+  category_relation: {enabled: false}
+  corner_completeness: {enabled: false}
+  pen_containment: {enabled: false}
