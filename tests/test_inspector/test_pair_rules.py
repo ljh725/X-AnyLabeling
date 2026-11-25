@@ -187,11 +187,30 @@ def test_provisional_run_applies_preset_overrides(catalog):
     assert result.status is RuleStatus.PASS
 
 
-def test_uncalibrated_top_alignment_cannot_be_enabled_in_formal_mode(catalog):
-    with pytest.raises(ValueError, match="top_aligned_downward"):
-        RuleEngine(catalog, {"duplicate_boxes": {
-            "branches": [{"name": "top_aligned_downward", "enabled": True}],
-        }})
+def test_formal_top_alignment_requires_explicit_opt_in(catalog):
+    # Classroom calibration pair 20250923_145501__000066, translated and rounded.
+    shapes = [
+        rectangle("listening", (0, 0, 220.872, 279.531)),
+        rectangle("listening", (25.231, 0.225, 201.060, 142.854)),
+    ]
+    assert results(catalog, shapes)["duplicate_boxes"].status is RuleStatus.PASS
+
+    settings = top_alignment_settings(
+        geometry_mode="formal", max_horizontal_center_offset_ratio=0.05
+    )
+    for order in (shapes, shapes[::-1]):
+        result = results(catalog, order, settings=settings)["duplicate_boxes"]
+        match, = result.issues
+        assert match.severity == "red"
+        assert [item.name for item in match.branches] == ["top_aligned_downward"]
+
+    # The other legacy candidate had ambiguous ownership and wider horizontal offset.
+    ambiguous = [
+        rectangle("listening", (0, 0, 169.943, 208.627)),
+        rectangle("listening", (35.786, 0.031, 167.391, 114.247)),
+    ]
+    result = results(catalog, ambiguous, settings=settings)["duplicate_boxes"]
+    assert result.status is RuleStatus.PASS
 
 
 def top_alignment_settings(*, only=False, **overrides):
@@ -314,6 +333,29 @@ def test_ordinary_occlusion_geometry_is_not_a_duplicate(catalog):
     assert not result.issues
 
 
+@pytest.mark.parametrize(("first", "second"), [
+    ((0, 0, 132.494, 149.935), (3.561, 44.130, 131.056, 229.712)),
+    ((0, 0, 91.107, 99.498), (0.308, 34.449, 96.719, 140.051)),
+], ids=["145501__000028", "152647__000147"])
+@pytest.mark.parametrize("mode", ["formal", "provisional"])
+def test_verified_classroom_occlusion_is_not_a_duplicate(
+    catalog, first, second, mode,
+):
+    # Relative rectangle bounds from the two reviewed real student pairs.
+    shapes = [rectangle("listening", first), rectangle("listening", second)]
+    settings = top_alignment_settings(
+        geometry_mode=mode, max_horizontal_center_offset_ratio=0.05
+    ) | {"category_relation": {}}
+    for order in (shapes, shapes[::-1]):
+        outcome = results(
+            catalog, order, settings=settings,
+            shared={"mutex_pairs": [["listening", "turning the head"]]},
+        )
+        assert outcome["duplicate_boxes"].status is RuleStatus.PASS
+        assert outcome["category_relation"].status is RuleStatus.NOT_APPLICABLE
+        assert not any(result.issues for result in outcome.values())
+
+
 def test_pair_rule_distinguishes_invalid_input_from_nonmatching_pair(catalog):
     shape = rectangle("a", (0, 0, 100, 100))
     result = results(
@@ -394,7 +436,7 @@ def test_calibration_reports_samples_distributions_and_current_cutpoints(tmp_pat
     assert distribution["count"] == 1 and distribution["median"] < 0.8
 
 
-def test_calibration_reports_top_alignment_cut_points_and_respects_formal_mode(tmp_path):
+def test_calibration_reports_top_alignment_when_explicitly_enabled(tmp_path):
     from anylabeling.services.inspection.calibration import write_calibration_report
 
     shapes = [
@@ -415,8 +457,8 @@ def test_calibration_reports_top_alignment_cut_points_and_respects_formal_mode(t
         manifest, tmp_path / "report.json"
     ).read_text(encoding="utf-8"))
     sample, = report["samples"]
-    assert sample["formal_branches"] == []
-    assert sample["provisional_branches"] == ["top_aligned_downward"]
+    assert sample["formal_branches"] == ["top_aligned_downward"]
+    assert sample["provisional_branches"] == sample["formal_branches"]
     assert report["cut_points"]["top_delta_ratio"]["max_top_delta_ratio"] == 0.10
     assert report["distributions"]["top_aligned_downward"]["bottom_extension_ratio"]["median"] == pytest.approx(0.9)
 

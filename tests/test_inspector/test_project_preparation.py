@@ -1,5 +1,6 @@
 import csv
 import json
+from itertools import combinations
 from pathlib import Path
 
 import pytest
@@ -204,3 +205,62 @@ def test_pen_profile_uses_the_exact_legacy_label():
     assert result.status is RuleStatus.HIT
     assert len(result.issues) == 1
     assert [ref.shape_index for ref in result.issues[0].related_shapes] == [0, 1]
+
+
+def test_classroom_profile_imports_one_shared_mutex_policy():
+    catalog = RuleCatalog.load()
+    path = PROJECTS / "classroom-action-group1.yaml"
+    config = RuleConfiguration.from_yaml(catalog, path.read_text(encoding="utf-8"))
+    assert RuleConfiguration.from_yaml(catalog, config.to_yaml()) == config
+
+    engine = config.engine(catalog)
+    rules = {rule.id: rule for rule in engine.rules}
+    labels = set(rules["label_allowlist"].params["allowlist"])
+    assert labels == {
+        "bowing the head", "leaning on the desk", "listening",
+        "reading", "turning the head", "writing",
+    }
+    assert rules["shape_type_binding"].params["bindings"] == dict.fromkeys(
+        labels, "rectangle"
+    )
+    expected_pairs = set(combinations(sorted(labels), 2))
+    for rule_id in ("duplicate_boxes", "category_relation"):
+        assert set(rules[rule_id].params["mutex_pairs"]) == expected_pairs
+
+    shapes = [
+        pose_object("listening", group=None),
+        pose_object("turning the head", group=None),
+    ]
+    detected = {
+        row.rule_id: row.status
+        for row in engine.evaluate(Annotation({"shapes": shapes}))
+    }
+    assert detected["label_allowlist"] is RuleStatus.PASS
+    assert detected["shape_type_binding"] is RuleStatus.PASS
+    assert detected["group_id_required"] is RuleStatus.NOT_EXECUTED
+    assert detected["count_constraint"] is RuleStatus.NOT_EXECUTED
+    assert detected["duplicate_boxes"] is RuleStatus.HIT
+    assert detected["category_relation"] is RuleStatus.HIT
+
+    deletion_marker = pose_object("dele", group=None)
+    bad_shape = pose_object("listening", group=None, kind="point")
+    shapes = [deletion_marker, bad_shape]
+    detected = {
+        row.rule_id: row.status
+        for row in engine.evaluate(Annotation({"shapes": shapes}))
+    }
+    assert detected["label_allowlist"] is RuleStatus.HIT
+    assert detected["shape_type_binding"] is RuleStatus.HIT
+
+    lower_box = pose_object("listening", group=None)
+    lower_box["points"] = [[1, 1], [10, 19]]
+    top_box = pose_object("listening", group=None)
+    annotation = Annotation({"shapes": [lower_box, top_box]})
+    duplicate = next(
+        row for row in engine.evaluate(annotation)
+        if row.rule_id == "duplicate_boxes"
+    )
+    issue, = duplicate.issues
+    branch, = issue.branches
+    assert branch.name == "top_aligned_downward"
+    assert dict(branch.thresholds)["max_horizontal_center_offset_ratio"] == 0.05

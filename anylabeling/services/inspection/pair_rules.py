@@ -49,9 +49,9 @@ NEAR_CONDITIONS = (
         ),
     ),
 )
-_FORMAL_BRANCHES = ("exact_coordinates", "mutex_conflict")
-_RELATION_FIELDS = (("smaller_coverage", "min_overlap"),)
 _TOP_ALIGNMENT = "top_aligned_downward"
+_FORMAL_BRANCHES = ("exact_coordinates", "mutex_conflict", _TOP_ALIGNMENT)
+_RELATION_FIELDS = (("smaller_coverage", "min_overlap"),)
 _TOP_ALIGNMENT_CONDITIONS = (
     ("top_delta_ratio", "max_top_delta_ratio", le),
     (
@@ -145,13 +145,6 @@ def prepare_duplicate_params(params, declarations):
     for name in ("compare_scope", "geometry_mode"):
         if params[name] not in declarations[name]["values"]:
             raise ValueError(f"{name} 的取值无效")
-    if (
-        params["branches"][_TOP_ALIGNMENT]["enabled"]
-        and params["geometry_mode"] != "provisional"
-    ):
-        raise ValueError(
-            "top_aligned_downward 仅可在 provisional 校准模式下启用"
-        )
     for _, name, _ in _TOP_ALIGNMENT_CONDITIONS:
         _number(name, params[name], declarations[name].get("max", math.inf))
     if (

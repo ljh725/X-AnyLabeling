@@ -450,7 +450,7 @@ rules:
         type: enum
         values: [formal, provisional]
         default: formal
-        description: 正式检查使用同坐标分支，校准试跑可比较近重合、包含与启用的顶边向下延伸
+        description: 正式检查使用同坐标及显式启用的顶边向下延伸分支，校准试跑可追加近重合与包含
       max_pairs:
         type: int
         default: 5000
@@ -529,7 +529,7 @@ rules:
           - name: top_aligned_downward
             enabled: false
             severity: red
-            description: 仅在校准模式显式启用，使用 beta.4 旧脚本切点作为试验值
+            description: 默认关闭，项目可在校准并填写切点后显式启用
       max_top_delta_ratio:
         title: 顶边差比例上限
         type: float

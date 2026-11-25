@@ -1,0 +1,48 @@
+# 0924 课堂动作检测的 group1。每名学生只标一种动作。
+schema_version: 1
+shared_settings:
+  mutex_pairs:
+    - [bowing the head, leaning on the desk]
+    - [bowing the head, listening]
+    - [bowing the head, reading]
+    - [bowing the head, turning the head]
+    - [bowing the head, writing]
+    - [leaning on the desk, listening]
+    - [leaning on the desk, reading]
+    - [leaning on the desk, turning the head]
+    - [leaning on the desk, writing]
+    - [listening, reading]
+    - [listening, turning the head]
+    - [listening, writing]
+    - [reading, turning the head]
+    - [reading, writing]
+    - [turning the head, writing]
+rules:
+  label_allowlist:
+    allowlist:
+      [bowing the head, leaning on the desk, listening, reading, turning the head, writing]
+  shape_type_binding:
+    bindings:
+      bowing the head: rectangle
+      leaning on the desk: rectangle
+      listening: rectangle
+      reading: rectangle
+      turning the head: rectangle
+      writing: rectangle
+  group_id_required: {enabled: false}
+  group_member_unique: {enabled: false}
+  group_completeness: {enabled: false}
+  group_orphan: {enabled: false}
+  count_constraint: {enabled: false}
+  corner_completeness: {enabled: false}
+  pen_containment: {enabled: false}
+  duplicate_boxes:
+    geometry_mode: formal
+    max_top_delta_ratio: 0.10
+    max_horizontal_center_offset_ratio: 0.05
+    min_smaller_box_width_coverage: 0.80
+    min_larger_box_width_ratio: 0.75
+    max_larger_box_width_ratio: 1.60
+    min_larger_box_height_ratio: 1.80
+    min_bottom_extension_ratio: 0.70
+    branches: [{name: top_aligned_downward, enabled: true}]
