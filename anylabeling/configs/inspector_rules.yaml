@@ -67,6 +67,7 @@ statuses:
 # requires_config   缺失时记「未执行」，提示缺哪一项
 # requires_source   数据源缺失时记「未执行」，例如缺图片宽高
 # requires_data     数据中没有该特征时记「不适用」
+# recheck_fields    编辑后可能改变检查结果的对象字段
 #
 # 阶段（前期预标注 / 后期人工修改后）不写在规则上，见文件末尾 runs。
 # ---------------------------------------------------------------------------
@@ -74,6 +75,7 @@ statuses:
 rules:
 
   - id: json_structure
+    recheck_fields: []
     title: 标注 JSON 结构
     scope: file
     severity: red
@@ -90,6 +92,7 @@ rules:
     supersedes: [pose_json_structure]
 
   - id: required_fields
+    recheck_fields: [label]
     title: 必填字段
     scope: shape
     severity: red
@@ -112,6 +115,7 @@ rules:
     supersedes: [required_field_not_empty, label_required, L1-01]
 
   - id: points_count
+    recheck_fields: [label, shape_type, points]
     title: 坐标点数
     scope: shape
     severity: red
@@ -147,6 +151,7 @@ rules:
     supersedes: [L1-03, points_required]
 
   - id: coordinate_format
+    recheck_fields: [label, points]
     title: 坐标格式
     scope: shape
     severity: red
@@ -174,6 +179,7 @@ rules:
     supersedes: []
 
   - id: bbox_geometry_valid
+    recheck_fields: [label, shape_type, points]
     title: 矩形几何有效
     scope: shape
     severity: red
@@ -198,6 +204,7 @@ rules:
     supersedes: [L1-05, bbox_geometry_valid]
 
   - id: image_bounds
+    recheck_fields: [label, points]
     title: 坐标越界
     scope: shape
     severity: red
@@ -217,6 +224,7 @@ rules:
     supersedes: [pose_image_bounds]
 
   - id: label_allowlist
+    recheck_fields: [label]
     title: 类别名单
     scope: shape
     severity: red
@@ -239,6 +247,7 @@ rules:
     supersedes: [label_in_allowlist]
 
   - id: shape_type_binding
+    recheck_fields: [label, shape_type]
     title: 类别与形状绑定
     scope: shape
     severity: red
@@ -258,6 +267,7 @@ rules:
     supersedes: [label_shape_type_binding, L1-02, shape_type_binding]
 
   - id: attribute_consistency
+    recheck_fields: [label, shape_type, attributes, flags]
     title: 属性一致
     scope: shape
     severity: yellow
@@ -287,6 +297,7 @@ rules:
     supersedes: [attribute_consistency]
 
   - id: group_id_valid
+    recheck_fields: [label, group_id]
     title: 分组号合法性
     scope: shape
     severity: red
@@ -305,6 +316,7 @@ rules:
     supersedes: [group_id_valid]
 
   - id: group_id_required
+    recheck_fields: [label, group_id]
     title: 分组号必填
     scope: shape
     severity: red
@@ -326,6 +338,7 @@ rules:
       - group_id_required
 
   - id: group_member_unique
+    recheck_fields: [label, group_id]
     title: 组内成员唯一
     scope: group
     severity: red
@@ -348,6 +361,7 @@ rules:
       - head_face_group_id_uniqueness
 
   - id: group_completeness
+    recheck_fields: [label, group_id]
     title: 组内成员完整
     scope: group
     severity: red
@@ -371,6 +385,7 @@ rules:
     supersedes: [group_completeness]
 
   - id: group_orphan
+    recheck_fields: [label, shape_type, group_id, points]
     title: 无主关键点
     scope: group
     severity: yellow
@@ -399,6 +414,7 @@ rules:
     supersedes: [group_id_keypoint_integrity]
 
   - id: duplicate_boxes
+    recheck_fields: [label, shape_type, points]
     title: 疑似重框
     scope: pair
     severity: policy
@@ -530,6 +546,7 @@ rules:
       - legacy_same_group_duplicate
 
   - id: category_relation
+    recheck_fields: [label, shape_type, points]
     title: 互斥类别重叠
     scope: pair
     severity: yellow
@@ -551,6 +568,7 @@ rules:
     supersedes: [classroom_relation]
 
   - id: count_constraint
+    recheck_fields: [label, group_id]
     title: 对象数量约束
     scope: image
     severity: policy
@@ -579,6 +597,7 @@ rules:
     supersedes: [count_constraint]
 
   - id: pen_containment
+    recheck_fields: [label, shape_type, points]
     title: Pen 框包含
     scope: pair
     severity: yellow
@@ -603,6 +622,7 @@ rules:
     supersedes: [pen_containment]
 
   - id: corner_completeness
+    recheck_fields: [label, group_id, flags, attributes]
     title: 角点与主体完整
     scope: group
     severity: red

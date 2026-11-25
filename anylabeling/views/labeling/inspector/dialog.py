@@ -9,8 +9,14 @@ from PyQt6 import QtCore, QtWidgets
 from anylabeling.services.auto_labeling.types import AutoLabelingMode
 from anylabeling.services.inspection.configuration import RuleConfiguration
 from anylabeling.services.inspection.engine import RuleCatalog, RuleStatus
+from anylabeling.services.inspection.live_recheck import LiveRecheck
 from anylabeling.services.inspection.rules import Annotation
-from anylabeling.services.inspection.scan import ScanSample, ScanSession
+from anylabeling.services.inspection.scan import (
+    FileResult,
+    ScanSample,
+    ScanSession,
+    ambiguous_shape_ids,
+)
 from anylabeling.services.inspection.scan_worker import ScanWorker
 
 from .i18n import text
@@ -65,6 +71,14 @@ class InspectorWindow(QtWidgets.QDialog):
         self._history = []
         self._exact_object = None
         self.dataset = None
+        self._live_review = LiveRecheck()
+        self._reviewed_images = set()
+        self._pending_review = None
+        self._review_timer = QtCore.QTimer(self)
+        self._review_timer.setSingleShot(True)
+        self._review_timer.setInterval(300)
+        self._review_timer.setTimerType(QtCore.Qt.TimerType.PreciseTimer)
+        self._review_timer.timeout.connect(self._review_image)
         self.setWindowModality(QtCore.Qt.WindowModality.NonModal)
         self.setWindowTitle(self._text("Inspector"))
         self.resize(1120, 650)
@@ -138,6 +152,10 @@ class InspectorWindow(QtWidgets.QDialog):
         status_line.addWidget(self.config_button)
         layout.addWidget(self.progress)
         layout.addLayout(status_line)
+        self.live_status = QtWidgets.QLabel(self)
+        self.live_status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.live_status.hide()
+        layout.addWidget(self.live_status)
         layout.addLayout(self._build_filters())
         layout.addWidget(self._build_table(), 1)
 
@@ -278,6 +296,8 @@ class InspectorWindow(QtWidgets.QDialog):
             return
         if self.rule_dialog is not None:
             self.rule_dialog.reject()
+        self.annotation_unloaded()
+        self._reviewed_images.clear()
         self.dataset = root
         self.dataset_input.setText(str(root))
         self.dataset_input.setToolTip(str(root))
@@ -299,6 +319,7 @@ class InspectorWindow(QtWidgets.QDialog):
             self.notice.show()
         self._settings.setValue("inspector/dataset", str(root))
         self._refresh_controls()
+        self.annotation_loaded()
 
     def open_rule_configuration(self):
         """Open the rule configuration for the selected annotation directory."""
@@ -340,7 +361,9 @@ class InspectorWindow(QtWidgets.QDialog):
             "imageWidth": view.image.width(),
             "imageHeight": view.image.height(),
             "shapes": [
-                shape.copy().to_dict()
+                (
+                    shape.copy() if shape.shape_type == "cuboid" else shape
+                ).to_dict()
                 for shape in view.canvas.shapes
                 if shape.label
                 not in (
@@ -356,11 +379,84 @@ class InspectorWindow(QtWidgets.QDialog):
             bool(view.dirty),
         )
 
+    def annotation_changed(self, *, saved=False):
+        """Debounce a committed edit or a successful native save."""
+        if self._can_review():
+            self._reviewed_images.add(self.view.image_path)
+            self._schedule_review(publish=True, saved=saved)
+
+    def annotation_loaded(self):
+        """Initialize the new image or refresh it after returning to it."""
+        if self._can_review() and self._pending_review is None:
+            publish = (
+                self.view.dirty
+                or self.view.image_path in self._reviewed_images
+            )
+            self._schedule_review(publish=publish, saved=not self.view.dirty)
+
+    def annotation_unloaded(self):
+        """Drop pending work and any overlay for an abandoned draft."""
+        self._review_timer.stop()
+        self._pending_review = None
+        self._live_review.reset()
+        self.live_status.hide()
+        self.problem_model.discard_draft()
+
+    def _can_review(self):
+        return (
+            self.dataset is not None
+            and self.isVisible()
+            and bool(self.view.image_path)
+        )
+
+    def _schedule_review(self, *, publish, saved):
+        self._pending_review = (publish, saved)
+        self._review_timer.start()
+
+    def _review_image(self):
+        if self._pending_review is None:
+            return
+        publish, saved = self._pending_review
+        self._pending_review = None
+        if not self._can_review():
+            return
+        sample = self.current_trial_sample()
+        if sample is None:
+            return
+        path = Path(sample.relative_path)
+        if path.is_absolute() or path.drive or path.parts[:1] == ("..",):
+            return
+        unsaved = not saved
+        results = self._live_review.evaluate(
+            sample.annotation, self.engine, saved=not unsaved
+        )
+        if publish:
+            self._show_review(sample, results, unsaved)
+
+    def _show_review(self, sample, results, unsaved):
+        file = FileResult(
+            sample.relative_path,
+            results,
+            sample.annotation.document["imagePath"],
+            ambiguous_shape_ids(sample.annotation),
+        )
+        source = "Unsaved annotation" if unsaved else "Current image recheck"
+        titles = {rule.id: rule.title for rule in self.engine.rules}
+        rows = list(rows_for_file(self.dataset, file, titles, source=source))
+        self.problem_model.apply_recheck(
+            file.relative_path, rows, unsaved=unsaved
+        )
+        self.live_status.setText(
+            f"{self._text(source)} · {sample.relative_path}"
+        )
+        self.live_status.setVisible(unsaved)
+
     def _clear_results(self):
         self._current = None
         self._history.clear()
         self._pending.clear()
         self.notice.hide()
+        self.live_status.hide()
         self.problem_model.reset(IgnoreStore(self._settings, self.dataset))
         self._selection_changed()
 
@@ -369,6 +465,8 @@ class InspectorWindow(QtWidgets.QDialog):
         if not self._session or self.is_scanning:
             return
         self._clear_results()
+        if self.view.dirty:
+            self.annotation_changed()
         self.status_filter.setCurrentIndex(
             self.status_filter.findData("pending")
         )
@@ -433,7 +531,7 @@ class InspectorWindow(QtWidgets.QDialog):
                 [
                     f"{status} {len(batch.files)}/{batch.files_total}",
                     f"{self._text('checked')} {batch.checked_count}",
-                    f"{self._text('hits')} {len(self.problem_model.rows)}",
+                    f"{self._text('hits')} {sum(len(result.issues) for file in batch.files for result in file.results)}",
                     f"{self._text('skipped')} {counts[RuleStatus.NOT_EXECUTED]}",
                     f"{self._text('not applicable')} {counts[RuleStatus.NOT_APPLICABLE]}",
                     f"{self._text('errors')} {counts[RuleStatus.ERROR]}",
@@ -587,9 +685,20 @@ class InspectorWindow(QtWidgets.QDialog):
         row = self._history[-1]
         if self._navigate(row):
             self._current = self._history.pop()
-            source = self.problem_model.index(
-                self.problem_model.rows.index(row), 0
+            position = next(
+                (
+                    index
+                    for index, current in enumerate(self.problem_model.rows)
+                    if current == row
+                    or (
+                        current.annotation == row.annotation
+                        and row.ignore_key is not None
+                        and current.ignore_key == row.ignore_key
+                    )
+                ),
+                -1,
             )
+            source = self.problem_model.index(position, 0)
             index = self.proxy.mapFromSource(source)
             if index.isValid():
                 self.table.setCurrentIndex(index)
@@ -615,6 +724,11 @@ class InspectorWindow(QtWidgets.QDialog):
         else:
             super().keyPressEvent(event)
 
+    def showEvent(self, event):
+        """Prepare live review when Inspector becomes visible."""
+        super().showEvent(event)
+        self.annotation_loaded()
+
     def closeEvent(self, event):
         """Remember layout and request a non-blocking stop on close."""
         self._settings.setValue("inspector/geometry", self.saveGeometry())
@@ -626,6 +740,7 @@ class InspectorWindow(QtWidgets.QDialog):
             ],
         )
         self._settings.sync()
+        self.annotation_unloaded()
         self.stop_scan()
         if self.rule_dialog is not None:
             self.rule_dialog.reject()

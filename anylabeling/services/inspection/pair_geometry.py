@@ -1,7 +1,7 @@
 """Normalized rectangle pairs and beta.4-compatible overlap metrics."""
 
 import math
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
 
 from .rules import ShapeReference, rectangle_bounds
@@ -55,13 +55,27 @@ def rectangles(annotation, *, labels=None):
             yield box
 
 
-def candidate_pairs(boxes, edge_tolerance=0):
+def candidate_pairs(boxes, edge_tolerance=0, *, involving=None):
     """Yield pairs that overlap or are within the exact-edge search gap."""
     ordered = sorted(boxes, key=lambda box: box.bounds[0])
     left_edges = [box.bounds[0] for box in ordered]
+    affected = (
+        []
+        if involving is None
+        else [
+            index
+            for index, box in enumerate(ordered)
+            if box.ref.shape_index in involving
+        ]
+    )
     for index, first in enumerate(ordered):
         limit = bisect_right(left_edges, first.bounds[2] + edge_tolerance)
-        for other in range(index + 1, limit):
+        neighbors = range(index + 1, limit)
+        if involving is not None and first.ref.shape_index not in involving:
+            neighbors = affected[
+                bisect_right(affected, index) : bisect_left(affected, limit)
+            ]
+        for other in neighbors:
             second = ordered[other]
             if (
                 second.bounds[1] <= first.bounds[3] + edge_tolerance

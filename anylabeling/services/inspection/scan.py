@@ -141,7 +141,8 @@ def _image_path(annotation):
     return None
 
 
-def _ambiguous_ids(annotation):
+def ambiguous_shape_ids(annotation):
+    """Identify repeated stable shape IDs for safe issue navigation."""
     counts = Counter(
         value
         for _, shape in annotation.objects()
@@ -318,7 +319,7 @@ class ScanSession:
 
         image_path = _image_path(annotation)
         ambiguous_ids = (
-            _ambiguous_ids(annotation)
+            ambiguous_shape_ids(annotation)
             if any(result.issues for result in results.values())
             else frozenset()
         )

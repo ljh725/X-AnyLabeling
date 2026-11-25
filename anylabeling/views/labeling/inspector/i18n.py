@@ -75,6 +75,8 @@ _ZH = {
     "Ignored": "已忽略",
     "All statuses": "全部状态",
     "Dataset scan": "数据集扫描",
+    "Current image recheck": "当前图复查",
+    "Unsaved annotation": "基于未保存标注",
     "Details": "问题详情",
     "Back to previous": "返回上一处",
     "Ignore…": "忽略…",

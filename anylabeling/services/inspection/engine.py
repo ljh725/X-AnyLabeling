@@ -69,6 +69,7 @@ class RuleDeclaration:
     params: dict
     checks: tuple[str, ...] = ()
     notes: str = ""
+    recheck_fields: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)
@@ -112,6 +113,7 @@ class RuleCatalog:
             if rule_id in seen:
                 raise ValueError(f"规则编号重复：{rule_id}")
             seen.add(rule_id)
+            fields = entry.get("recheck_fields")
             declarations.append(
                 RuleDeclaration(
                     rule_id,
@@ -125,6 +127,7 @@ class RuleCatalog:
                     entry["params"],
                     tuple(entry.get("checks", ())),
                     entry.get("notes", ""),
+                    None if fields is None else tuple(fields),
                 )
             )
         presets = tuple(
@@ -222,7 +225,7 @@ class _ConfiguredRule:
     def title(self):
         return self.declaration.title
 
-    def evaluate(self, annotation):
+    def evaluate(self, annotation, *, indices=None, involving=None):
         rule = self.declaration
 
         def result(status, reason=None, issues=()):
@@ -257,7 +260,10 @@ class _ConfiguredRule:
             check = CHECKS.get(rule.id)
             if check is None:
                 return result(RuleStatus.NOT_EXECUTED, "规则尚未实现")
-            outcome = check(annotation, self.params)
+            if indices is not None:
+                annotation = annotation.with_objects(indices)
+            options = {} if involving is None else {"involving": involving}
+            outcome = check(annotation, self.params, **options)
         except Exception as exc:
             return result(RuleStatus.ERROR, f"{type(exc).__name__}: {exc}")
         if outcome.not_executed_reason:

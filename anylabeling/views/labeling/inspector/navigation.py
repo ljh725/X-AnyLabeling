@@ -84,7 +84,7 @@ def navigate(view, root, row):
             "The current labeling output path points to a different annotation.",
         )
 
-    current_label = getattr(view.label_file, "filename", None)
+    current_label = view.get_label_file() if view.filename else None
     if not (
         _same_path(view.image_path, image) and _same_path(current_label, label)
     ):

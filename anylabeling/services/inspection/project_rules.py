@@ -113,7 +113,7 @@ def count_constraint(annotation, params):
     return CheckOutcome(tuple(issues), note=note)
 
 
-def pen_containment(annotation, params):
+def pen_containment(annotation, params, *, involving=None):
     """Report containing pairs of valid rectangles of the selected label."""
     label, threshold = params["label"], params["containment"]
     if not isinstance(label, str) or not label.strip():
@@ -126,7 +126,7 @@ def pen_containment(annotation, params):
             inapplicable_reason=f"图中不足两个有效的 {label} 矩形"
         )
     issues = []
-    for first, second in candidate_pairs(boxes):
+    for first, second in candidate_pairs(boxes, involving=involving):
         coverage = smaller_coverage(first, second)
         if coverage > 0 and coverage >= threshold:
             evidence = BranchEvidence(

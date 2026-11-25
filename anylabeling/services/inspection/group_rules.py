@@ -154,15 +154,58 @@ def _containing_owners(shape, rectangles):
     )
 
 
-def group_orphan(annotation, params):
-    """Find points without a local owner and suggest containing rectangles."""
-    owners = [
+def _owners(objects, labels):
+    return [
         (index, shape, group_id)
-        for index, shape in annotation.objects()
+        for index, shape in objects
         if shape.get("shape_type") != "point"
-        and shape.get("label") in params["owner_labels"]
+        and shape.get("label") in labels
         and is_valid_group_id(group_id := shape.get("group_id"))
     ]
+
+
+def _is_keypoint(shape, labels):
+    return shape.get("shape_type") == "point" and (
+        not labels or shape.get("label") in labels
+    )
+
+
+def orphan_recheck_indices(before, after, changed, params):
+    """Find keypoints affected by edited owners or edited points."""
+    labels = params["keypoint_labels"]
+    positions = {
+        index
+        for records in (before, after)
+        for index in changed
+        if _is_keypoint(records.get(index, {}), labels)
+    }
+    owners = [
+        owner
+        for records in (before, after)
+        for owner in _owners(
+            ((index, records[index]) for index in changed if index in records),
+            params["owner_labels"],
+        )
+    ]
+    if not owners:
+        return positions
+    groups = {group_id for _, _, group_id in owners}
+    rectangles = (
+        tuple(_owner_rectangles(owners)) if params["suggest_owner"] else ()
+    )
+    for index, point in after.items():
+        if _is_keypoint(point, labels):
+            group_id = point.get("group_id")
+            if (
+                is_valid_group_id(group_id) and group_id in groups
+            ) or _containing_owners(point, rectangles):
+                positions.add(index)
+    return positions
+
+
+def group_orphan(annotation, params, *, involving=None):
+    """Find points without a local owner and suggest containing rectangles."""
+    owners = _owners(annotation.objects(), params["owner_labels"])
     owner_groups = {group_id for _, _, group_id in owners}
     rectangles = (
         tuple(_owner_rectangles(owners)) if params["suggest_owner"] else ()
@@ -170,10 +213,11 @@ def group_orphan(annotation, params):
     labels = params["keypoint_labels"]
     issues = []
     checked = False
-    for index, shape in annotation.objects():
-        if shape.get("shape_type") != "point" or (
-            labels and shape.get("label") not in labels
-        ):
+    checked_points = (
+        annotation if involving is None else annotation.with_objects(involving)
+    )
+    for index, shape in checked_points.objects():
+        if not _is_keypoint(shape, labels):
             continue
         checked = True
         group_id = shape.get("group_id")

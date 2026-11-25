@@ -78,6 +78,7 @@ class IssueRow:
     issue: Issue
     ambiguous_ids: frozenset[str]
     coverage_reason: str | None = None
+    source: str = "Dataset scan"
 
     @cached_property
     def references(self):
@@ -131,7 +132,7 @@ class IssueRow:
         return _digest((image_path, self.rule_id, sorted(ids)))
 
 
-def rows_for_file(root, file, titles):
+def rows_for_file(root, file, titles, *, source="Dataset scan"):
     """Yield review rows for a completed file."""
     if not any(result.issues for result in file.results):
         return
@@ -147,6 +148,7 @@ def rows_for_file(root, file, titles):
                 issue,
                 file.ambiguous_ids,
                 result.reason,
+                source,
             )
 
 
@@ -194,22 +196,78 @@ class ProblemModel(QtCore.QAbstractTableModel):
         self.text = text
         self.rows = []
         self.ignored = None
+        self._saved_rechecks = set()
+        self._draft = None
 
     def reset(self, ignored):
         """Replace the project and clear the previous scan."""
         self.beginResetModel()
         self.rows.clear()
         self.ignored = ignored
+        self._saved_rechecks.clear()
+        self._draft = None
         self.endResetModel()
 
     def append(self, rows):
         """Append completed rows as one table-model insertion."""
+        scanned = []
+        for row in rows:
+            if row.annotation in self._saved_rechecks:
+                continue
+            if self._draft is not None and self._draft[0] == row.annotation:
+                self._draft[1].append(row)
+            else:
+                scanned.append(row)
+        rows = scanned
         if rows:
             start = len(self.rows)
             self.beginInsertRows(
                 QtCore.QModelIndex(), start, start + len(rows) - 1
             )
             self.rows.extend(rows)
+            self.endInsertRows()
+
+    def apply_recheck(self, path, rows, *, unsaved):
+        """Overlay a draft or replace the saved findings for one annotation."""
+        if self._draft is not None and path != self._draft[0]:
+            self.discard_draft()
+        if unsaved and self._draft is None:
+            self._draft = (
+                path,
+                [row for row in self.rows if row.annotation == path],
+            )
+        elif not unsaved:
+            self._draft = None
+            self._saved_rechecks.add(path)
+        self._replace_file(path, rows)
+
+    def discard_draft(self):
+        """Restore the saved findings when leaving a draft's image."""
+        if self._draft is not None:
+            path, rows = self._draft
+            self._draft = None
+            self._replace_file(path, rows)
+
+    def _replace_file(self, path, rows):
+        first = next(
+            (
+                index
+                for index, row in enumerate(self.rows)
+                if row.annotation == path
+            ),
+            len(self.rows),
+        )
+        end = first
+        while end < len(self.rows) and self.rows[end].annotation == path:
+            end += 1
+        parent = QtCore.QModelIndex()
+        if end > first:
+            self.beginRemoveRows(parent, first, end - 1)
+            del self.rows[first:end]
+            self.endRemoveRows()
+        if rows:
+            self.beginInsertRows(parent, first, first + len(rows) - 1)
+            self.rows[first:first] = rows
             self.endInsertRows()
 
     def set_reason(self, index, reason):
@@ -258,7 +316,7 @@ class ProblemModel(QtCore.QAbstractTableModel):
             lambda: row.object_text,
             lambda: row.issue.reason,
             lambda: self._status(row),
-            lambda: self.text("Dataset scan"),
+            lambda: self.text(row.source),
         )
         return values[column]()
 

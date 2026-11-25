@@ -3,7 +3,7 @@
 import json
 import math
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from anylabeling.views.labeling.shape_identity import SHAPE_ID_FIELD
@@ -16,6 +16,7 @@ class Annotation:
     document: Any = None
     parse_error: str | None = None
     source_error: str | None = None
+    object_indices: tuple[int, ...] | None = None
 
     @staticmethod
     def from_json(text: str | bytes | None) -> "Annotation":
@@ -38,9 +39,20 @@ class Annotation:
 
     def objects(self):
         """Yield shape records with their original file positions."""
-        for index, shape in enumerate(self.shapes or ()):
+        shapes = self.shapes or ()
+        indices = self.object_indices
+        records = (
+            enumerate(shapes)
+            if indices is None
+            else ((index, shapes[index]) for index in indices)
+        )
+        for index, shape in records:
             if isinstance(shape, dict):
                 yield index, shape
+
+    def with_objects(self, indices):
+        """Restrict object iteration while preserving positions and image data."""
+        return replace(self, object_indices=tuple(sorted(indices)))
 
 
 @dataclass(frozen=True)

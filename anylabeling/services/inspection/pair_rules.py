@@ -294,7 +294,7 @@ def pair_issue(first, second, evidence):
     )
 
 
-def duplicate_boxes(annotation, params):
+def duplicate_boxes(annotation, params, *, involving=None):
     """Check each eligible pair once and merge evidence on the pair."""
     scope = params["compare_scope"]
     relations = set(params["mutex_pairs"])
@@ -310,7 +310,9 @@ def duplicate_boxes(annotation, params):
     if not _has_selected_pair(boxes, scope, relations):
         return CheckOutcome(inapplicable_reason="图中没有符合比较范围的矩形对")
     issues = []
-    for first, second in candidate_pairs(boxes, params["edge_tolerance_px"]):
+    for first, second in candidate_pairs(
+        boxes, params["edge_tolerance_px"], involving=involving
+    ):
         kind = pair_kind(first, second, scope, relations)
         evidence = duplicate_evidence(first, second, params, kind)
         if evidence:
@@ -322,7 +324,7 @@ def duplicate_boxes(annotation, params):
     return CheckOutcome(tuple(issues))
 
 
-def category_relation(annotation, params):
+def category_relation(annotation, params, *, involving=None):
     """Check smaller-box coverage for the same configured mutex pairs."""
     relations = set(params["mutex_pairs"])
     boxes = list(rectangles(annotation))
@@ -331,7 +333,7 @@ def category_relation(annotation, params):
             inapplicable_reason="图中没有配置为互斥类别的矩形对"
         )
     issues = []
-    for first, second in candidate_pairs(boxes):
+    for first, second in candidate_pairs(boxes, involving=involving):
         if pair_kind(first, second, "mutex_pairs", relations) is None:
             continue
         coverage = smaller_coverage(first, second)

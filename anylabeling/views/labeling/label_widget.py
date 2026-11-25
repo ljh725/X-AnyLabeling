@@ -164,6 +164,12 @@ def _measure_text_width(font_metrics, text):
     return font_metrics.width(text)
 
 
+def _notify_inspector_edit(view, *, saved=False):
+    inspector = getattr(view, "inspector_window", None)
+    if inspector is not None:
+        inspector.annotation_changed(saved=saved)
+
+
 def _format_label_list_text(label, group_id):
     text = html.escape(label)
     if group_id is None:
@@ -3635,6 +3641,7 @@ class LabelingWidget(LabelDialog):
                 self.update_progress_title()
                 return
         self.dirty = True
+        _notify_inspector_edit(self)
         self.actions.save.setEnabled(True)
         if (
             hasattr(self, "navigator_dialog")
@@ -4003,6 +4010,8 @@ class LabelingWidget(LabelDialog):
 
     def reset_state(self):
         notify_metrics(self, "leave_image")
+        if (inspector := getattr(self, "inspector_window", None)) is not None:
+            inspector.annotation_unloaded()
         self._flush_pending_brightness_contrast()
         self._remember_shape_locks()
         self._zoom_animation.stop()
@@ -4302,7 +4311,7 @@ class LabelingWidget(LabelDialog):
 
         # Append merged shape and remove selected shapes
         self.add_label(union_shape)
-        self.remove_labels(self.canvas.delete_selected())
+        self.remove_labels(self.canvas.delete_selected(), sync_canvas=True)
         self.set_dirty()
 
         # Update UI state
@@ -5859,7 +5868,9 @@ class LabelingWidget(LabelDialog):
             if not self.canvas.shapes[i].attributes:
                 self.canvas.shapes[i].attributes = {}
             self.canvas.shapes[i].attributes[property] = selected_option
-            self.save_attributes(self.canvas.shapes)
+            _notify_inspector_edit(
+                self, saved=bool(self.save_attributes(self.canvas.shapes))
+            )
             self.canvas.update()
 
     def attribute_radio_changed(self, i, property, option, checked):
@@ -5867,7 +5878,9 @@ class LabelingWidget(LabelDialog):
             if not self.canvas.shapes[i].attributes:
                 self.canvas.shapes[i].attributes = {}
             self.canvas.shapes[i].attributes[property] = option
-            self.save_attributes(self.canvas.shapes)
+            _notify_inspector_edit(
+                self, saved=bool(self.save_attributes(self.canvas.shapes))
+            )
             self.canvas.update()
 
     def attribute_line_changed(self, i, property, line: QLineEdit):
@@ -5876,7 +5889,9 @@ class LabelingWidget(LabelDialog):
             if not self.canvas.shapes[i].attributes:
                 self.canvas.shapes[i].attributes = {}
             self.canvas.shapes[i].attributes[property] = line_text
-            self.save_attributes(self.canvas.shapes)
+            _notify_inspector_edit(
+                self, saved=bool(self.save_attributes(self.canvas.shapes))
+            )
             self.canvas.update()
 
     def update_selected_options(self, selected_options):
@@ -6540,10 +6555,10 @@ class LabelingWidget(LabelDialog):
             return self._config["default_shape_color"]
         return (0, 255, 0)
 
-    def remove_labels(self, shapes):
+    def remove_labels(self, shapes, *, sync_canvas=False):
         for shape in shapes:
             item = self.label_list.find_item_by_shape(shape)
-            self.label_list.remove_item(item)
+            self.label_list.remove_item(item, sync_canvas=sync_canvas)
         self._refresh_shape_filters()
 
     def on_canvas_shapes_deleted(self, shapes):
@@ -6801,6 +6816,7 @@ class LabelingWidget(LabelDialog):
             )
             notify_metrics(self, "save_result", metrics_token, True)
             self.label_file = label_file
+            _notify_inspector_edit(self, saved=True)
             if self._metadata_generation is not None and self.filename:
                 self._metadata_revisions[self.filename] = (
                     self._metadata_revisions.get(self.filename, 0) + 1
@@ -8235,6 +8251,8 @@ class LabelingWidget(LabelDialog):
         self._sync_annotation_checked_state()
         self.update_thumbnail_display()
         notify_metrics(self, "enter_image")
+        if (inspector := getattr(self, "inspector_window", None)) is not None:
+            inspector.annotation_loaded()
 
         # Reveal the adjustment panel now that an image is loaded.
         self.canvas_adjustment.set_status_enabled(True)
