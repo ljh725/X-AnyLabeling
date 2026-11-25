@@ -67,6 +67,17 @@ class RuleDeclaration:
     requires_source: tuple[str, ...]
     requires_data: tuple[str, ...]
     params: dict
+    checks: tuple[str, ...] = ()
+    notes: str = ""
+
+
+@dataclass(frozen=True)
+class RulePreset:
+    """Initial rule selections and overrides from the declaration file."""
+
+    id: str
+    name: str
+    rules: dict
 
 
 @dataclass(frozen=True)
@@ -75,6 +86,17 @@ class RuleCatalog:
 
     version: int
     rules: tuple[RuleDeclaration, ...]
+    presets: tuple[RulePreset, ...] = ()
+
+    @property
+    def shared_parameters(self):
+        """Return the declared project-wide parameters by their stable keys."""
+        return {
+            name: spec
+            for rule in self.rules
+            for name, spec in rule.params.items()
+            if spec.get("shared")
+        }
 
     @classmethod
     def load(cls, path=None):
@@ -101,9 +123,15 @@ class RuleCatalog:
                     tuple(entry["requires_source"]),
                     tuple(entry["requires_data"]),
                     entry["params"],
+                    tuple(entry.get("checks", ())),
+                    entry.get("notes", ""),
                 )
             )
-        return cls(data["schema_version"], tuple(declarations))
+        presets = tuple(
+            RulePreset(entry["id"], entry["name"], entry["rules"])
+            for entry in data.get("presets", ())
+        )
+        return cls(data["schema_version"], tuple(declarations), presets)
 
 
 @dataclass(frozen=True)
@@ -244,12 +272,7 @@ class _ConfiguredRule:
 
 
 def _shared_parameters(catalog, settings):
-    declarations = {
-        name: spec
-        for rule in catalog.rules
-        for name, spec in rule.params.items()
-        if spec.get("shared")
-    }
+    declarations = catalog.shared_parameters
     settings = settings or {}
     unknown = settings.keys() - declarations.keys()
     if unknown:

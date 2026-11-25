@@ -13,7 +13,8 @@ from .pair_rules import pair_issue
 from .rules import BranchEvidence, CheckOutcome
 
 
-def _constraints(rows):
+def constraints(rows):
+    """Validate quantity rows and yield their labels, scopes and bounds."""
     if not isinstance(rows, (list, tuple)):
         raise ValueError("counts 须为数量约束行列表")
     for index, row in enumerate(rows, start=1):
@@ -64,7 +65,7 @@ def count_constraint(annotation, params):
     """Check inclusive limits for a configured label per image or group."""
     if type(params["warn_only"]) is not bool:
         raise ValueError("warn_only 须为布尔值")
-    checks = list(_constraints(params["counts"]))
+    checks = list(constraints(params["counts"]))
     scopes = {scope for _, scope, _ in checks}
     buckets = {}
     if "image" in scopes:

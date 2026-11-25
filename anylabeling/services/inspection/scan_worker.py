@@ -14,11 +14,22 @@ class ScanWorker(QThread):
     completed = pyqtSignal(object)
     failed = pyqtSignal(str)
 
-    def __init__(self, session, engine, *, stage="pre", parent=None):
+    def __init__(
+        self,
+        session,
+        engine,
+        *,
+        stage="pre",
+        limit=None,
+        sample=None,
+        parent=None,
+    ):
         super().__init__(parent)
         self._session = session
         self._engine = engine
         self._stage = stage
+        self._limit = limit
+        self._sample = sample
         self._stop = Event()
 
     def stop(self):
@@ -50,6 +61,8 @@ class ScanWorker(QThread):
                 on_progress=report,
                 on_file=self.file_completed.emit,
                 cancelled=self._stop.is_set,
+                limit=self._limit,
+                sample=self._sample,
             )
         except Exception as exc:
             self.failed.emit(f"{type(exc).__name__}: {exc}")

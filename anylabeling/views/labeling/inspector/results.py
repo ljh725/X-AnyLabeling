@@ -44,6 +44,11 @@ def path_key(path):
     return os.path.normcase(os.path.realpath(path))
 
 
+def project_key(root):
+    """Return the project digest used by Inspector settings."""
+    return _digest(path_key(root))
+
+
 def relative_image(root, file):
     """Return the stored image path in the coordinate system of the scan."""
     if not file.image_path:
@@ -150,7 +155,7 @@ class IgnoreStore:
 
     def __init__(self, settings, root):
         self._settings = settings
-        self._prefix = f"inspector/ignored/{_digest(path_key(root))}"
+        self._prefix = f"inspector/ignored/{project_key(root)}"
         settings.beginGroup(self._prefix)
         try:
             self._values = {

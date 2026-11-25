@@ -122,6 +122,7 @@ rules:
     params:
       exact_counts:
         type: shape_map
+        value: {type: int_list, min: 0}
         default:
           rectangle: [2, 4]
           rotation: [4]
@@ -131,6 +132,7 @@ rules:
           label_file.load 转成四个角点，因此磁盘上 2 点和 4 点都正常。
       min_counts:
         type: shape_map
+        value: {type: int, min: 0}
         default:
           polygon: 3
           point: 1
@@ -421,6 +423,10 @@ rules:
         title: 互斥类别对
         shared: true
         type: table
+        row_type: sequence
+        columns:
+          - {id: first, title: 类别一, type: string}
+          - {id: second, title: 类别二, type: string}
         default: []
         description: >-
           每行包含两个不同类别，顺序不限。与 category_relation 共用同一份配置。
@@ -477,6 +483,15 @@ rules:
           指标分布和回归对照，不作为对外正式阈值。
       branches:
         type: table
+        columns:
+          - id: name
+            title: 分支
+            type: enum
+            values: [exact_coordinates, mutex_conflict, near_overlap, nested, top_aligned_downward]
+          - {id: enabled, title: 启用, type: bool, optional: true}
+          - {id: severity, title: 严重度, type: enum, values: [red, yellow, hint], optional: true}
+          - {id: containment, title: 包含率, type: float, min: 0, max: 1, optional: true}
+          - {id: description, title: 说明, type: string, optional: true}
         default:
           - name: exact_coordinates
             enabled: true
@@ -547,6 +562,11 @@ rules:
       counts:
         title: 数量约束表
         type: table
+        columns:
+          - {id: label, title: 类别, type: string}
+          - {id: scope, title: 范围, type: enum, values: [image, group], optional: true}
+          - {id: min, title: 下限, type: int, min: 0, optional: true}
+          - {id: max, title: 上限, type: int, min: 0, optional: true}
         default: []
         description: 每行一条约束，字段为 label、scope（image 或 group）、min、max
       warn_only:

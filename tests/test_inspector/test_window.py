@@ -54,8 +54,8 @@ def wait_for(application, condition, timeout=7):
     assert condition()
 
 
-@pytest.fixture
-def labeling(qt_application, tmp_path):
+@pytest.fixture(name="labeling")
+def inspector_labeling(qt_application, tmp_path):
     config_file = tmp_path / "test-config.yaml"
     config_file.write_text("{}", encoding="utf-8")
     window = MainWindow(qt_application, config=get_config(str(config_file), show_msg=False))
@@ -77,9 +77,9 @@ def labeling(qt_application, tmp_path):
 def scan(view, application, root, settings=None):
     view.actions.open_inspector.trigger()
     inspector = view.inspector_window
+    inspector.set_dataset(root)
     if settings:
         inspector.engine = RuleEngine(settings=settings)
-    inspector.set_dataset(root)
     inspector.start_scan()
     wait_for(application, lambda: not inspector.is_scanning)
     return inspector

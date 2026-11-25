@@ -24,6 +24,15 @@ class FileResult:
 
 
 @dataclass(frozen=True)
+class ScanSample:
+    """A detached annotation snapshot supplied for a current-image trial."""
+
+    relative_path: str
+    annotation: Annotation
+    unsaved: bool = False
+
+
+@dataclass(frozen=True)
 class ScanProgress:
     """Report file counts, the active rule and an estimated duration."""
 
@@ -157,20 +166,40 @@ class ScanSession:
         on_progress=None,
         on_file=None,
         cancelled=lambda: False,
+        limit=None,
+        sample: ScanSample | None = None,
     ) -> ScanBatch:
         """Scan the dataset and publish only fully evaluated files."""
         if stage not in ("pre", "post"):
             raise ValueError(f"未知检查阶段：{stage}")
+        if limit is not None and (
+            type(limit) is not int or limit < 1 or sample is not None
+        ):
+            raise ValueError("试跑须指定单图快照或正整数样本数")
         if not self._lock.acquire(blocking=False):
             raise RuntimeError("此数据集已有扫描正在运行")
         try:
-            return self._scan(engine, stage, on_progress, on_file, cancelled)
+            return self._scan(
+                engine,
+                stage,
+                on_progress,
+                on_file,
+                cancelled,
+                limit,
+                sample,
+            )
         finally:
             self._lock.release()
 
-    def _scan(self, engine, stage, on_progress, on_file, cancelled):
+    def _scan(
+        self, engine, stage, on_progress, on_file, cancelled, limit, sample
+    ):
         started_at = datetime.now(timezone.utc)
-        paths = _json_paths(self.root, cancelled)
+        paths = (
+            [sample.relative_path]
+            if sample is not None
+            else _json_paths(self.root, cancelled)[:limit]
+        )
         rules = engine.rules
         keys = tuple(rule.cache_key for rule in rules)
         files = []
@@ -195,6 +224,7 @@ class ScanSession:
                 remaining,
                 on_progress,
                 cancelled,
+                sample,
             )
             if result is None:
                 break
@@ -236,26 +266,32 @@ class ScanSession:
         remaining,
         on_progress,
         cancelled,
+        sample=None,
     ):
         path = self.root / relative_path
-        try:
-            stamp = _file_stamp(path)
-        except OSError:
-            stamp = None
-        old_stamp, cached, image_path, ambiguous_ids = self._cache.get(
-            relative_path, (None, {}, None, frozenset())
-        )
-        if stamp is None or stamp != old_stamp:
-            cached = {}
-        if all(key in cached for key in keys):
-            return FileResult(
-                relative_path,
-                tuple(cached[key] for key in keys),
-                image_path,
-                ambiguous_ids,
+        cached = {}
+        stamp = None
+        if sample is None:
+            try:
+                stamp = _file_stamp(path)
+            except OSError:
+                pass
+            old_stamp, previous, image_path, ambiguous_ids = self._cache.get(
+                relative_path, (None, {}, None, frozenset())
             )
+            if stamp is not None and stamp == old_stamp:
+                cached = previous
+            if all(key in cached for key in keys):
+                return FileResult(
+                    relative_path,
+                    tuple(cached[key] for key in keys),
+                    image_path,
+                    ambiguous_ids,
+                )
 
-        annotation = _load_annotation(path)
+        annotation = (
+            sample.annotation if sample is not None else _load_annotation(path)
+        )
         results = {}
         for index, (rule, key) in enumerate(zip(rules, keys)):
             if cancelled():
@@ -280,29 +316,39 @@ class ScanSession:
                 return None
             results[key] = rule.evaluate(annotation)
 
-        try:
-            unchanged = stamp is not None and stamp == _file_stamp(path)
-        except OSError:
-            unchanged = False
         image_path = _image_path(annotation)
         ambiguous_ids = (
             _ambiguous_ids(annotation)
             if any(result.issues for result in results.values())
             else frozenset()
         )
-        if unchanged and annotation.source_error is None:
-            self._cache[relative_path] = (
+        file = FileResult(
+            relative_path,
+            tuple(results.values()),
+            image_path,
+            ambiguous_ids,
+        )
+        if sample is None:
+            self._remember_file(
+                path, stamp, results, annotation.source_error, file
+            )
+        return file
+
+    def _remember_file(self, path, stamp, results, source_error, file):
+        try:
+            unchanged = stamp is not None and stamp == _file_stamp(path)
+        except OSError:
+            unchanged = False
+        if unchanged and source_error is None:
+            self._cache[file.relative_path] = (
                 stamp,
                 {
                     key: result
                     for key, result in results.items()
                     if result.status is not RuleStatus.ERROR
                 },
-                image_path,
-                ambiguous_ids,
+                file.image_path,
+                file.ambiguous_ids,
             )
         else:
-            self._cache.pop(relative_path, None)
-        return FileResult(
-            relative_path, tuple(results.values()), image_path, ambiguous_ids
-        )
+            self._cache.pop(file.relative_path, None)

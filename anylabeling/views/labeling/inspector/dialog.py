@@ -1,11 +1,16 @@
 """Non-modal Inspector scan, issue review and navigation window."""
 
+import json
+import os
 from pathlib import Path
 
 from PyQt6 import QtCore, QtWidgets
 
-from anylabeling.services.inspection.engine import RuleEngine, RuleStatus
-from anylabeling.services.inspection.scan import ScanSession
+from anylabeling.services.auto_labeling.types import AutoLabelingMode
+from anylabeling.services.inspection.configuration import RuleConfiguration
+from anylabeling.services.inspection.engine import RuleCatalog, RuleStatus
+from anylabeling.services.inspection.rules import Annotation
+from anylabeling.services.inspection.scan import ScanSample, ScanSession
 from anylabeling.services.inspection.scan_worker import ScanWorker
 
 from .i18n import text
@@ -18,6 +23,8 @@ from .results import (
     ProblemModel,
     rows_for_file,
 )
+from .rule_config import RuleConfigurationDialog, rule_coverage
+from .rule_settings import ProjectRuleStore
 
 
 class IssueTable(QtWidgets.QTableView):
@@ -40,7 +47,14 @@ class InspectorWindow(QtWidgets.QDialog):
     def __init__(self, view, *, engine=None):
         super().__init__(view.window(), QtCore.Qt.WindowType.Window)
         self.view = view
-        self.engine = engine or RuleEngine()
+        self.catalog = RuleCatalog.load()
+        self._default_configuration = RuleConfiguration.defaults(self.catalog)
+        self.configuration = self._default_configuration
+        self._base_engine = engine or self.configuration.engine(self.catalog)
+        self.engine = self._base_engine
+        self.coverage = {}
+        self.rule_dialog = None
+        self._rule_store = None
         self._settings = view.settings
         self._language = view._config.get("language")
         self._session = None
@@ -61,7 +75,9 @@ class InspectorWindow(QtWidgets.QDialog):
     @property
     def is_scanning(self):
         """Return whether the scan still owns a worker."""
-        return self._worker is not None
+        return self._worker is not None or (
+            self.rule_dialog is not None and self.rule_dialog.is_running
+        )
 
     def _text(self, source):
         return text(self._language, source)
@@ -96,6 +112,9 @@ class InspectorWindow(QtWidgets.QDialog):
             "Stage",
         )
         self.start_button = self._button("Start scan", self.start_scan)
+        self.config_button = self._button(
+            "Rule configuration", self.open_rule_configuration
+        )
         self.stop_button = self._button("Stop", self.stop_scan)
         toolbar.addWidget(self.dataset_input, 1)
         for control in (
@@ -113,8 +132,12 @@ class InspectorWindow(QtWidgets.QDialog):
             self._text("Choose a dataset to scan."), self
         )
         self.scan_status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
+        self.scan_status.setWordWrap(True)
+        status_line = QtWidgets.QHBoxLayout()
+        status_line.addWidget(self.scan_status, 1)
+        status_line.addWidget(self.config_button)
         layout.addWidget(self.progress)
-        layout.addWidget(self.scan_status)
+        layout.addLayout(status_line)
         layout.addLayout(self._build_filters())
         layout.addWidget(self._build_table(), 1)
 
@@ -253,13 +276,85 @@ class InspectorWindow(QtWidgets.QDialog):
         root = Path(root).absolute()
         if self.is_scanning or not root.is_dir() or self.dataset == root:
             return
+        if self.rule_dialog is not None:
+            self.rule_dialog.reject()
         self.dataset = root
         self.dataset_input.setText(str(root))
         self.dataset_input.setToolTip(str(root))
         self._session = ScanSession(root)
         self._clear_results()
+        self.coverage = {}
+        self.configuration = self._default_configuration
+        self.engine = self._base_engine
+        self._rule_store = ProjectRuleStore(self._settings, root, self.catalog)
+        try:
+            saved = self._rule_store.load()
+            if saved is not None:
+                self.engine = saved.engine(self.catalog)
+                self.configuration = saved
+        except (OSError, ValueError) as exc:
+            self.notice.setText(
+                f"{self._text('Could not load project rule settings.')} {exc}"
+            )
+            self.notice.show()
         self._settings.setValue("inspector/dataset", str(root))
         self._refresh_controls()
+
+    def open_rule_configuration(self):
+        """Open the rule configuration for the selected annotation directory."""
+        if self.dataset is None or self.is_scanning:
+            return
+        if self.rule_dialog is None:
+            self.rule_dialog = RuleConfigurationDialog(self)
+            self.rule_dialog.finished.connect(self._rule_dialog_finished)
+        self.rule_dialog.open()
+
+    def _rule_dialog_finished(self):
+        self.rule_dialog.deleteLater()
+        self.rule_dialog = None
+
+    def save_rule_configuration(self, configuration):
+        """Persist the validated configuration before using it for scans."""
+        engine = configuration.engine(self.catalog)
+        self._rule_store.save(configuration)
+        self.configuration = configuration
+        self.engine = engine
+
+    @staticmethod
+    def _relative_path(path, root):
+        try:
+            return Path(os.path.relpath(path, root)).as_posix()
+        except ValueError:
+            return Path(path).as_posix()
+
+    def current_trial_sample(self):
+        """Take a detached JSON snapshot of the current canvas for trial use."""
+        view = self.view
+        if not view.filename or not view.image_path or view.image.isNull():
+            return None
+        annotation_path = Path(view.get_label_file())
+        document = {
+            "imagePath": self._relative_path(
+                view.image_path, annotation_path.parent
+            ),
+            "imageWidth": view.image.width(),
+            "imageHeight": view.image.height(),
+            "shapes": [
+                shape.copy().to_dict()
+                for shape in view.canvas.shapes
+                if shape.label
+                not in (
+                    AutoLabelingMode.OBJECT,
+                    AutoLabelingMode.ADD,
+                    AutoLabelingMode.REMOVE,
+                )
+            ],
+        }
+        return ScanSample(
+            self._relative_path(annotation_path, self.dataset),
+            Annotation.from_json(json.dumps(document)),
+            bool(view.dirty),
+        )
 
     def _clear_results(self):
         self._current = None
@@ -302,6 +397,8 @@ class InspectorWindow(QtWidgets.QDialog):
             self._worker.stop()
             self.scan_status.setText(self._text("Stopping…"))
             self.stop_button.setEnabled(False)
+        elif self.rule_dialog is not None:
+            self.rule_dialog.stop_trial()
 
     def _queue_file(self, file):
         self._pending.extend(rows_for_file(self.dataset, file, self._titles))
@@ -326,6 +423,7 @@ class InspectorWindow(QtWidgets.QDialog):
 
     def _scan_completed(self, batch):
         self._flush()
+        self.coverage = rule_coverage(batch)
         status = self._text(
             "Scan stopped" if batch.cancelled else "Scan complete"
         )
@@ -502,6 +600,9 @@ class InspectorWindow(QtWidgets.QDialog):
         self.choose_button.setEnabled(not scanning)
         self.stage.setEnabled(not scanning)
         self.start_button.setEnabled(self.dataset is not None and not scanning)
+        self.config_button.setEnabled(
+            self.dataset is not None and not scanning
+        )
         self.stop_button.setEnabled(scanning)
         self.back_button.setEnabled(bool(self._history))
         self._selection_changed()
@@ -526,4 +627,6 @@ class InspectorWindow(QtWidgets.QDialog):
         )
         self._settings.sync()
         self.stop_scan()
+        if self.rule_dialog is not None:
+            self.rule_dialog.reject()
         super().closeEvent(event)
