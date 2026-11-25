@@ -8,9 +8,11 @@ from operator import ge, le
 from .pair_geometry import (
     candidate_pairs,
     edge_delta,
+    overlap,
     pair_metrics,
     rectangles,
     smaller_coverage,
+    top_alignment_metrics,
 )
 from .rules import BranchEvidence, CheckOutcome, Issue
 
@@ -49,6 +51,20 @@ NEAR_CONDITIONS = (
 )
 _FORMAL_BRANCHES = ("exact_coordinates", "mutex_conflict")
 _RELATION_FIELDS = (("smaller_coverage", "min_overlap"),)
+_TOP_ALIGNMENT = "top_aligned_downward"
+_TOP_ALIGNMENT_CONDITIONS = (
+    ("top_delta_ratio", "max_top_delta_ratio", le),
+    (
+        "horizontal_center_offset_ratio",
+        "max_horizontal_center_offset_ratio",
+        le,
+    ),
+    ("smaller_box_width_coverage", "min_smaller_box_width_coverage", ge),
+    ("larger_box_width_ratio", "min_larger_box_width_ratio", ge),
+    ("larger_box_width_ratio", "max_larger_box_width_ratio", le),
+    ("larger_box_height_ratio", "min_larger_box_height_ratio", ge),
+    ("bottom_extension_ratio", "min_bottom_extension_ratio", ge),
+)
 
 
 def normalize_mutex_pairs(value):
@@ -114,8 +130,6 @@ def _resolve_branches(defaults, selected):
             raise ValueError(f"{name} 的严重度无效")
         if type(config["enabled"]) is not bool:
             raise ValueError(f"{name} 的 enabled 必须为布尔值")
-    if branches["top_aligned_downward"]["enabled"]:
-        raise ValueError("top_aligned_downward 须在真实样本校准后启用")
     _number("nested.containment", branches["nested"]["containment"], 1)
     return branches
 
@@ -131,6 +145,22 @@ def prepare_duplicate_params(params, declarations):
     for name in ("compare_scope", "geometry_mode"):
         if params[name] not in declarations[name]["values"]:
             raise ValueError(f"{name} 的取值无效")
+    if (
+        params["branches"][_TOP_ALIGNMENT]["enabled"]
+        and params["geometry_mode"] != "provisional"
+    ):
+        raise ValueError(
+            "top_aligned_downward 仅可在 provisional 校准模式下启用"
+        )
+    for _, name, _ in _TOP_ALIGNMENT_CONDITIONS:
+        _number(name, params[name], declarations[name].get("max", math.inf))
+    if (
+        params["min_larger_box_width_ratio"]
+        > params["max_larger_box_width_ratio"]
+    ):
+        raise ValueError(
+            "min_larger_box_width_ratio 不得大于 max_larger_box_width_ratio"
+        )
     _number("edge_tolerance_px", params["edge_tolerance_px"])
     if type(params["max_pairs"]) is not int or params["max_pairs"] < 1:
         raise ValueError("max_pairs 必须为正整数")
@@ -199,6 +229,26 @@ def _near_evidence(metrics, thresholds, severity):
     )
 
 
+def _top_alignment_evidence(first, second, params, severity):
+    if first.area == second.area or not all(overlap(first, second)):
+        return None
+    metrics = top_alignment_metrics(first, second)
+    if metrics["bottom_extension_ratio"] > 0 and all(
+        compare(metrics[metric], params[cut])
+        for metric, cut, compare in _TOP_ALIGNMENT_CONDITIONS
+    ):
+        return _evidence(
+            _TOP_ALIGNMENT,
+            severity,
+            metrics,
+            params,
+            tuple(
+                (metric, cut) for metric, cut, _ in _TOP_ALIGNMENT_CONDITIONS
+            ),
+        )
+    return None
+
+
 def duplicate_evidence(
     first, second, params, kind, *, mode=None, metrics=None
 ):
@@ -224,6 +274,12 @@ def duplicate_evidence(
                     (("edge_delta_px", "edge_tolerance_px"),),
                 )
             )
+    if kind == "same" and _TOP_ALIGNMENT in active:
+        downward = _top_alignment_evidence(
+            first, second, params, active[_TOP_ALIGNMENT]["severity"]
+        )
+        if downward:
+            evidence.append(downward)
     if "near_overlap" not in active and "nested" not in active:
         return tuple(evidence)
     if metrics is None:
@@ -280,6 +336,7 @@ def pair_issue(first, second, evidence):
         "mutex_conflict": "互斥类别矩形四边坐标相同或在容差内",
         "near_overlap": "矩形近重合",
         "nested": "小框几乎被大框包含",
+        _TOP_ALIGNMENT: "同类框顶边接近，其中一个明显向下延伸",
         "mutex_overlap": "互斥类别的矩形重叠达到阈值",
         "pen_containment": "小框被同类矩形覆盖达到阈值",
     }
@@ -359,4 +416,6 @@ def calibration_cut_points(duplicate, relation):
             result.setdefault(name, {})[threshold] = duplicate["thresholds"][
                 threshold
             ]
+    for name, threshold, _ in _TOP_ALIGNMENT_CONDITIONS:
+        result.setdefault(name, {})[threshold] = duplicate[threshold]
     return result

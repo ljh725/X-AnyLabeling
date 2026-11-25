@@ -7,7 +7,7 @@ from statistics import median
 from tempfile import NamedTemporaryFile
 
 from .engine import RuleEngine
-from .pair_geometry import pair_metrics, rectangles
+from .pair_geometry import pair_metrics, rectangles, top_alignment_metrics
 from .pair_rules import (
     calibration_cut_points,
     duplicate_evidence,
@@ -83,7 +83,9 @@ def _sample_rows(root, entries, duplicate, relation, *, restricted):
         first, second = _sample_boxes(
             root, entry, cached_files, restricted=restricted
         )
-        metrics = pair_metrics(first, second)
+        metrics = pair_metrics(first, second) | top_alignment_metrics(
+            first, second
+        )
         kind = pair_kind(first, second, duplicate["compare_scope"], relations)
         formal = duplicate_evidence(
             first, second, duplicate, kind, mode="formal", metrics=metrics

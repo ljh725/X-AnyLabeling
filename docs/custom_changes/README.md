@@ -20,7 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
-| CUSTOM-131 | Inspector 检查规则分组与问题处理 | 实施中，已接入编辑后复查，已验证历史规则映射，真实样本与部分项目参数待核对 | [技术文档](2026-11-23-inspector-rule-grouping.md) |
+| CUSTOM-131 | Inspector 检查规则分组与问题处理 | 实施中，已接入编辑后复查与顶边重框校准试跑，真实样本与部分项目参数待核对 | [技术文档](2026-11-23-inspector-rule-grouping.md) |
 | CUSTOM-130 | 重叠矩形的拖边优先级 | 自动化与真实窗口实测通过，已合入本地集成分支并归档 | [定制记录](2026-11-19-rectangle-edge-selection-priority.md) · [OpenSpec 归档任务](../../openspec/changes/archive/2026-11-23-prioritize-selected-rectangle-edge/tasks.md) |
 | CUSTOM-128 | 修正成本统计浮动窗口 | 定向回归和 Windows 原生启动验证通过。支持手动刷新和关窗继续记录 | [定制记录](2026-11-18-correction-metrics-floating-window.md) |
 | CUSTOM-127 | Windows 空窗口打开修正成本统计崩溃 | 已修复。Windows 原生启动复验与 336 项自动化回归通过 | [定制记录](2026-11-18-fix-correction-metrics-windows-startup.md) |

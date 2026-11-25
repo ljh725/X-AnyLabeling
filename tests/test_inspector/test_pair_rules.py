@@ -187,11 +187,105 @@ def test_provisional_run_applies_preset_overrides(catalog):
     assert result.status is RuleStatus.PASS
 
 
-def test_uncalibrated_top_alignment_cannot_be_enabled(catalog):
+def test_uncalibrated_top_alignment_cannot_be_enabled_in_formal_mode(catalog):
     with pytest.raises(ValueError, match="top_aligned_downward"):
         RuleEngine(catalog, {"duplicate_boxes": {
             "branches": [{"name": "top_aligned_downward", "enabled": True}],
         }})
+
+
+def top_alignment_settings(*, only=False, **overrides):
+    branches = [{"name": "top_aligned_downward", "enabled": True}]
+    if only:
+        branches += [
+            {"name": name, "enabled": False}
+            for name in ("exact_coordinates", "mutex_conflict", "near_overlap", "nested")
+        ]
+    return {"duplicate_boxes": {
+        "geometry_mode": "provisional", "branches": branches, **overrides,
+    }}
+
+
+def test_top_alignment_trial_adds_red_evidence_to_one_same_label_issue(catalog):
+    small = rectangle("student", (5, 0, 95, 100), "small", four_points=True)
+    large = rectangle("student", (0, 0, 100, 190), "large")
+    for shapes in ([small, large], [large, small]):
+        outcome = results(catalog, shapes, settings=top_alignment_settings())
+        issue, = outcome["duplicate_boxes"].issues
+        assert issue.severity == "red"
+        assert {ref.shape_id for ref in issue.related_shapes} == {"small", "large"}
+        branches = {branch.name: branch for branch in issue.branches}
+        assert set(branches) == {"nested", "top_aligned_downward"}
+        top = branches["top_aligned_downward"]
+        assert "向下延伸" in issue.reason
+        assert dict(top.metrics)["top_delta_ratio"] == 0
+        assert dict(top.metrics)["bottom_extension_ratio"] == pytest.approx(0.90)
+        assert dict(top.thresholds)["min_larger_box_height_ratio"] == 1.80
+
+
+@pytest.mark.parametrize(("larger", "expected"), [
+    ((0, 10, 100, 190), RuleStatus.HIT),  # At the top and height cut points.
+    ((0, 10.01, 100, 190), RuleStatus.PASS),
+    ((16, 0, 116, 190), RuleStatus.PASS),  # Centers too far apart.
+    ((21, 0, 101, 190), RuleStatus.PASS),  # Horizontal coverage below 80%.
+    ((-31, 0, 131, 190), RuleStatus.PASS),  # Width ratio above 1.60.
+    ((0, 0, 100, 179), RuleStatus.PASS),  # Height ratio below 1.80.
+    ((0, -150, 100, 100), RuleStatus.PASS),  # Extends upward.
+])
+def test_top_alignment_trial_uses_legacy_inclusive_limits(
+    catalog, larger, expected,
+):
+    shapes = [
+        rectangle("student", (0, 0, 100, 100)),
+        rectangle("student", larger),
+    ]
+    output = results(catalog, shapes, settings=top_alignment_settings(only=True))
+    assert output["duplicate_boxes"].status is expected
+
+
+def test_top_alignment_respects_project_overrides_and_never_applies_to_mutex(catalog):
+    small = rectangle("listening", (0, 0, 100, 100))
+    large = rectangle("listening", (0, 0, 100, 190))
+    settings = top_alignment_settings(only=True, min_bottom_extension_ratio=1.0)
+    assert results(catalog, [small, large], settings=settings)["duplicate_boxes"].status is RuleStatus.PASS
+    mutex = results(
+        catalog, [small, large | {"label": "turning"}],
+        settings=top_alignment_settings(only=True),
+        shared={"mutex_pairs": [["listening", "turning"]]},
+    )
+    assert mutex["duplicate_boxes"].status is RuleStatus.PASS
+    assert not mutex["duplicate_boxes"].issues
+
+
+@pytest.mark.parametrize(("overrides", "field"), [
+    ({"max_top_delta_ratio": float("nan")}, "max_top_delta_ratio"),
+    ({"min_smaller_box_width_coverage": 1.1}, "min_smaller_box_width_coverage"),
+    ({"min_larger_box_width_ratio": 2.0}, "min_larger_box_width_ratio"),
+])
+def test_top_alignment_rejects_invalid_cut_points(catalog, overrides, field):
+    with pytest.raises(ValueError, match=field):
+        RuleEngine(catalog, top_alignment_settings(**overrides))
+
+
+def test_project_yaml_accepts_trial_cut_points_without_changing_formal_default(catalog):
+    from anylabeling.services.inspection.configuration import RuleConfiguration
+
+    text = """schema_version: 1
+rules:
+  duplicate_boxes:
+    geometry_mode: provisional
+    min_bottom_extension_ratio: 0.9
+    branches: [{name: top_aligned_downward, enabled: true}]
+"""
+    rule_config = RuleConfiguration.from_yaml(catalog, text)
+    assert RuleConfiguration.from_yaml(catalog, rule_config.to_yaml()) == rule_config
+    default = RuleConfiguration.defaults(catalog)
+    assert default.rules["duplicate_boxes"]["geometry_mode"] == "formal"
+    branch = next(
+        row for row in default.rules["duplicate_boxes"]["branches"]
+        if row["name"] == "top_aligned_downward"
+    )
+    assert branch["enabled"] is False
 
 
 def test_legal_cross_label_containment_is_not_a_conflict(catalog):
@@ -214,7 +308,7 @@ def test_ordinary_occlusion_geometry_is_not_a_duplicate(catalog):
         rectangle("listening", (63, 23, 163, 193)),
     ]
     result = results(
-        catalog, shapes, settings={"duplicate_boxes": {"geometry_mode": "provisional"}}
+        catalog, shapes, settings=top_alignment_settings()
     )["duplicate_boxes"]
     assert result.status is RuleStatus.PASS
     assert not result.issues
@@ -298,6 +392,33 @@ def test_calibration_reports_samples_distributions_and_current_cutpoints(tmp_pat
     assert report["cut_points"]["edge_delta_px"]["edge_tolerance_px"] == 2
     distribution = report["distributions"]["separate_students_occluded"]["iou"]
     assert distribution["count"] == 1 and distribution["median"] < 0.8
+
+
+def test_calibration_reports_top_alignment_cut_points_and_respects_formal_mode(tmp_path):
+    from anylabeling.services.inspection.calibration import write_calibration_report
+
+    shapes = [
+        rectangle("student", (5, 0, 95, 100)),
+        rectangle("student", (0, 0, 100, 190)),
+    ]
+    (tmp_path / "frame.json").write_text(json.dumps({"shapes": shapes}), encoding="utf-8")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "settings": top_alignment_settings(only=True),
+        "samples": [{
+            "case": "top_aligned_downward",
+            "annotation": "frame.json",
+            "shape_indices": [0, 1],
+        }],
+    }), encoding="utf-8")
+    report = json.loads(write_calibration_report(
+        manifest, tmp_path / "report.json"
+    ).read_text(encoding="utf-8"))
+    sample, = report["samples"]
+    assert sample["formal_branches"] == []
+    assert sample["provisional_branches"] == ["top_aligned_downward"]
+    assert report["cut_points"]["top_delta_ratio"]["max_top_delta_ratio"] == 0.10
+    assert report["distributions"]["top_aligned_downward"]["bottom_extension_ratio"]["median"] == pytest.approx(0.9)
 
 
 def test_calibration_rejects_invalid_sample_pair_without_overwriting_report(tmp_path):

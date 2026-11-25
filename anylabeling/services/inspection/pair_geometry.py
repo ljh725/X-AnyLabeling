@@ -3,6 +3,7 @@
 import math
 from bisect import bisect_left, bisect_right
 from dataclasses import dataclass
+from sys import float_info
 
 from .rules import ShapeReference, rectangle_bounds
 
@@ -102,6 +103,35 @@ def smaller_coverage(first, second):
     """Return the fraction of the smaller rectangle covered by the pair."""
     width, height = overlap(first, second)
     return width * height / min(first.area, second.area)
+
+
+def _finite_ratio(value, reference):
+    return max(-float_info.max, min(float_info.max, value / reference))
+
+
+def top_alignment_metrics(first, second):
+    """Measure downward extension relative to the box with smaller area."""
+    small, large = sorted(
+        (first, second), key=lambda box: (box.area, box.bounds)
+    )
+    small_box, large_box = small.bounds, large.bounds
+    overlap_width, _ = overlap(small, large)
+    small_center = small_box[0] / 2 + small_box[2] / 2
+    large_center = large_box[0] / 2 + large_box[2] / 2
+    return {
+        "top_delta_ratio": _finite_ratio(
+            abs(large_box[1] - small_box[1]), small.height
+        ),
+        "horizontal_center_offset_ratio": _finite_ratio(
+            abs(small_center - large_center), max(small.width, large.width)
+        ),
+        "smaller_box_width_coverage": overlap_width / small.width,
+        "larger_box_width_ratio": _finite_ratio(large.width, small.width),
+        "larger_box_height_ratio": _finite_ratio(large.height, small.height),
+        "bottom_extension_ratio": _finite_ratio(
+            large_box[3] - small_box[3], small.height
+        ),
+    }
 
 
 def pair_metrics(first, second):

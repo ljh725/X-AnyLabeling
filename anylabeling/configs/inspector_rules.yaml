@@ -450,7 +450,7 @@ rules:
         type: enum
         values: [formal, provisional]
         default: formal
-        description: 正式检查使用同坐标分支，校准试跑可同时比较近重合与包含
+        description: 正式检查使用同坐标分支，校准试跑可比较近重合、包含与启用的顶边向下延伸
       max_pairs:
         type: int
         default: 5000
@@ -528,8 +528,53 @@ rules:
             description: 小框几乎所有面积落在大框内
           - name: top_aligned_downward
             enabled: false
-            severity: yellow
-            description: 顶边接近且大框明显向下延伸，阈值待三类样本校准
+            severity: red
+            description: 仅在校准模式显式启用，使用 beta.4 旧脚本切点作为试验值
+      max_top_delta_ratio:
+        title: 顶边差比例上限
+        type: float
+        default: 0.10
+        min: 0.0
+        max: 1.0
+        description: 顶边向下延伸分支。顶边差除以面积较小框的高度。
+      max_horizontal_center_offset_ratio:
+        title: 横向中心偏差比例上限
+        type: float
+        default: 0.15
+        min: 0.0
+        max: 1.0
+        description: 顶边向下延伸分支。横向中心差除以两框的最大宽度。
+      min_smaller_box_width_coverage:
+        title: 小框横向覆盖率下限
+        type: float
+        default: 0.80
+        min: 0.0
+        max: 1.0
+        description: 顶边向下延伸分支。重叠宽度除以面积较小框的宽度。
+      min_larger_box_width_ratio:
+        title: 大小框宽度比下限
+        type: float
+        default: 0.75
+        min: 0.0
+        description: 顶边向下延伸分支。面积较大框的宽度除以面积较小框的宽度。
+      max_larger_box_width_ratio:
+        title: 大小框宽度比上限
+        type: float
+        default: 1.60
+        min: 0.0
+        description: 顶边向下延伸分支。面积较大框的宽度除以面积较小框的宽度。
+      min_larger_box_height_ratio:
+        title: 大小框高度比下限
+        type: float
+        default: 1.80
+        min: 0.0
+        description: 顶边向下延伸分支。面积较大框的高度除以面积较小框的高度。
+      min_bottom_extension_ratio:
+        title: 底边向下延伸比例下限
+        type: float
+        default: 0.70
+        min: 0.0
+        description: 顶边向下延伸分支。大框底边向下超过小框底边的距离除以小框高度。
     checks:
       - 同一张图内的矩形对，按分支判定
       - 同一对框命中多个分支时合并为一条，展开看全部原因
