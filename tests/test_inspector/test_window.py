@@ -10,7 +10,7 @@ from PyQt6 import QtCore, QtGui, QtTest, QtWidgets
 
 from anylabeling.config import get_config
 from anylabeling.resources import resources
-from anylabeling.services.inspection.engine import RuleEngine
+from anylabeling.services.inspection.engine import RuleEngine, RuleStatus
 from anylabeling.services.inspection.scan import ScanSession
 from anylabeling.views.mainwindow import MainWindow
 
@@ -94,6 +94,78 @@ def activate_row(inspector, row):
     assert index.isValid()
     inspector.table.setCurrentIndex(index)
     inspector.table.doubleClicked.emit(index)
+
+
+def test_pre_scan_live_fix_save_and_post_rescan_preserve_batch_evidence(
+    labeling, qt_application, tmp_path, monkeypatch,
+):
+    from anylabeling.services.inspection import scan as inspection_scan
+
+    image, first_label = write_annotation(
+        tmp_path, "a.json", [shape("a1"), shape("a2")],
+    )
+    _, second_label = write_annotation(
+        tmp_path, "b.json", [shape("b1"), shape("b2")],
+    )
+    original_first = first_label.read_bytes()
+    original_second = second_label.read_bytes()
+    assert labeling.load_file(str(image))
+    labeling._config["auto_save"] = False
+
+    loaded_files = []
+    original_load = inspection_scan._load_annotation
+
+    def load_annotation(path):
+        loaded_files.append(path.name)
+        return original_load(path)
+
+    batches = []
+    original_scan = ScanSession.scan
+
+    def record_scan(session, *args, **kwargs):
+        batch = original_scan(session, *args, **kwargs)
+        batches.append(batch)
+        return batch
+
+    monkeypatch.setattr(inspection_scan, "_load_annotation", load_annotation)
+    monkeypatch.setattr(ScanSession, "scan", record_scan)
+    inspector = scan(labeling, qt_application, tmp_path)
+
+    def duplicate_rows():
+        return [
+            row.annotation for row in inspector.problem_model.rows
+            if row.rule_id == "duplicate_boxes"
+        ]
+
+    pre, = batches
+    assert pre.stage == "pre"
+    assert duplicate_rows() == ["a.json", "b.json"]
+    assert sum(pre.status_counts.values()) == len(pre.files) * len(pre.rule_ids)
+    assert pre.status_counts[RuleStatus.HIT] == 2
+
+    labeling.canvas.select_shapes([labeling.canvas.shapes[1]])
+    labeling.delete_selected_shape()
+    wait_for(qt_application, lambda: duplicate_rows() == ["b.json"])
+    assert inspector.live_status.isVisible()
+    assert first_label.read_bytes() == original_first
+
+    labeling.actions.save.trigger()
+    wait_for(qt_application, lambda: not inspector.live_status.isVisible())
+    assert first_label.read_bytes() != original_first
+    assert second_label.read_bytes() == original_second
+    inspector.stage.setCurrentIndex(inspector.stage.findData("post"))
+    inspector.start_scan()
+    wait_for(qt_application, lambda: not inspector.is_scanning)
+
+    _, post = batches
+    assert post.stage == "post" and post.batch_id != pre.batch_id
+    assert post.rule_ids == pre.rule_ids
+    assert post.status_counts[RuleStatus.HIT] == 1
+    assert post.status_counts[RuleStatus.PASS] == pre.status_counts[RuleStatus.PASS]
+    assert post.status_counts[RuleStatus.NOT_APPLICABLE] == pre.status_counts[RuleStatus.NOT_APPLICABLE] + 1
+    assert pre.status_counts[RuleStatus.HIT] == 2
+    assert duplicate_rows() == ["b.json"]
+    assert loaded_files == ["a.json", "b.json", "a.json"]
 
 
 def test_workflow_action_opens_non_modal_inspector_and_restores_settings(
