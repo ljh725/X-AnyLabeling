@@ -1,0 +1,48 @@
+{
+  "collected": 2413,
+  "results": {
+    "PASSED": 2369,
+    "FAILED": 14,
+    "SKIPPED": 30
+  },
+  "baseline_failures": [
+    "tests/test_auto_labeling/test_remote_server.py::TestRemoteServerClassFilter::test_prediction_forwards_selected_classes",
+    "tests/test_auto_labeling/test_remote_server.py::TestRemoteServerClassFilter::test_selecting_all_classes_sends_empty_filter_override",
+    "tests/test_auto_training/test_dataset.py::test_dataset_preparation_reports_invalid_yaml_path",
+    "tests/test_auto_training/test_environment.py::test_expand_training_path_supports_tilde_and_unicode",
+    "tests/test_auto_training/test_trainer.py::test_stop_training_terminates_silent_process_immediately",
+    "tests/test_labeling/test_label_widget_attributes.py::TestLabelWidgetAttributes::test_batch_edit_resets_only_shapes_with_changed_labels",
+    "tests/test_labeling/test_label_widget_attributes.py::TestLabelWidgetAttributes::test_save_attributes_uses_standard_shape_serialization",
+    "tests/test_labeling/test_label_widget_metrics.py::TestLabelWidgetMetrics::test_window_title_includes_annotation_checked_status",
+    "tests/test_labeling/test_upload_shape_attributes.py::TestUploadShapeAttributes::test_upload_preserves_auto_switch_signal_state",
+    "tests/test_labeling/test_upload_shape_attributes.py::TestUploadShapeAttributes::test_valid_upload_rebuilds_open_attribute_panel",
+    "tests/test_labeling/test_video_classifier_workers.py::TestStreamingVideoBody::test_streamed_body_contains_complete_video_data",
+    "tests/test_labeling/test_video_classifier_workers.py::TestStreamingVideoBody::test_streaming_stops_when_cancelled",
+    "tests/test_widgets/test_canvas_adjustment.py::TestCanvasAdjustmentWidget::test_brightness_contrast_updates_are_throttled",
+    "tests/test_widgets/test_canvas_adjustment.py::TestCanvasAdjustmentWidget::test_defaults_and_tooltips_describe_adjustment_targets"
+  ],
+  "unmatched_failures": [],
+  "missing": [],
+  "starting_commit": "1d1591b5",
+  "baseline": "53ae3e40",
+  "excluded": [
+    "tests/test_widgets/test_toolbar_layout.py",
+    "tests/test_pointcloud"
+  ],
+  "subtests_passed": 173,
+  "shards": {
+    "target": 0,
+    "s00": 0,
+    "s01": 0,
+    "s02": 0,
+    "s03": 1,
+    "s04": 1,
+    "s05": 1,
+    "s06": 1,
+    "s07": 0,
+    "s08": 1,
+    "s09": 0,
+    "s10": 1,
+    "s11": 1
+  }
+}

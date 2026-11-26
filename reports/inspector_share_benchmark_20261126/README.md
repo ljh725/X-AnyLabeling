@@ -3,6 +3,8 @@
 2026-11-26（Asia/Shanghai）。Windows 10、Conda `x-anylabeling-cu12`、Python 3.12。
 测量脚本为一次性实验，放在 `.tmp/` 下，不入库。
 
+优化后已按同一验收项目复测 9,395 份真实标注，初扫 26.688 秒，缓存复扫 1.953 秒。[实施复测](../inspector_scan_optimization_20261126/README.md)
+
 ## 测量对象
 
 | 位置 | 路径 |
