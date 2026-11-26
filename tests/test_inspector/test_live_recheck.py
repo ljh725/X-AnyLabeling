@@ -58,6 +58,29 @@ def move(view, target, dx):
     view.canvas.shape_moved.emit()
 
 
+def test_recheck_explains_annotation_outside_selected_dataset(
+    labeling, qt_application, tmp_path,
+):
+    dataset = tmp_path / "inspected"
+    dataset.mkdir()
+    image, label = write_annotation(
+        tmp_path / "annotations", "a.json", [rectangle("object")],
+        images=tmp_path / "images",
+    )
+    labeling.output_dir = str(label.parent)
+    assert labeling.load_file(str(image))
+    labeling._config["auto_save"] = False
+    labeling.actions.open_inspector.trigger()
+    inspector = labeling.inspector_window
+    inspector.set_dataset(dataset)
+    move(labeling, labeling.canvas.shapes[0], 60)
+    wait_for(qt_application, inspector.live_status.isVisible)
+    assert inspector.live_status.text() == inspector._text(
+        "The annotation is outside the selected dataset. Current image recheck skipped."
+    )
+    assert not inspector.problem_model.rows
+
+
 def test_structural_findings_follow_disk_until_the_current_document_is_saved(
     labeling, qt_application, tmp_path,
 ):

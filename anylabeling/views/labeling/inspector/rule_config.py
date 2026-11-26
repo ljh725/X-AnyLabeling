@@ -5,6 +5,7 @@ from pathlib import Path
 
 from PyQt6 import QtCore, QtWidgets
 
+from anylabeling.services.inspection.batch_store import rule_coverage
 from anylabeling.services.inspection.configuration import RuleConfiguration
 from anylabeling.services.inspection.engine import RuleStatus
 
@@ -26,23 +27,6 @@ _STATUS = {
     RuleStatus.ERROR: "Error",
 }
 _ROLE = QtCore.Qt.ItemDataRole.UserRole
-
-
-def rule_coverage(batch):
-    """Summarize observed rule statuses and skip reasons without retaining files."""
-    summaries = {rule_id: (Counter(), Counter()) for rule_id in batch.rule_ids}
-    skipped = {
-        RuleStatus.NOT_EXECUTED,
-        RuleStatus.NOT_APPLICABLE,
-        RuleStatus.ERROR,
-    }
-    for file in batch.files:
-        for result in file.results:
-            counts, reasons = summaries[result.rule_id]
-            counts[result.status] += 1
-            if result.status in skipped and result.reason:
-                reasons[result.status, result.reason] += 1
-    return summaries
 
 
 class RuleConfigurationDialog(QtWidgets.QDialog):
@@ -254,6 +238,18 @@ class RuleConfigurationDialog(QtWidgets.QDialog):
             title = f"{self._rules[name].title} ({name})"
             item.setText(f"{title}\n{recent}" if recent else title)
 
+    def refresh_batch_coverage(self):
+        """Display coverage from the batch selected in the Inspector."""
+        if self.last_trial is None:
+            self._set_coverage(self.inspector.coverage)
+
+    def _set_coverage(self, coverage):
+        self._coverage = coverage
+        self._update_rule_labels()
+        current = self.rule_list.currentItem()
+        if current is not None:
+            self._show_rule_info(self._rules[current.data(_ROLE)])
+
     def _show_rule_info(self, rule):
         counts, reasons = self._coverage.get(rule.id, ({}, {}))
         scope = self._text(_SCOPES.get(rule.scope, rule.scope))
@@ -269,7 +265,12 @@ class RuleConfigurationDialog(QtWidgets.QDialog):
             lines.append(rule.notes)
         lines.append("")
         if counts:
-            lines.append(self._text("Latest run"))
+            heading = (
+                "Selected scan batch"
+                if self.last_trial is None
+                else "Trial results"
+            )
+            lines.append(self._text(heading))
             lines.extend(
                 f"{self._text(_STATUS[status])} {count}"
                 for status, count in counts.items()
@@ -415,11 +416,7 @@ class RuleConfigurationDialog(QtWidgets.QDialog):
 
     def _trial_completed(self, batch):
         self.last_trial = batch
-        self._coverage = rule_coverage(batch)
-        self._update_rule_labels()
-        current = self.rule_list.currentItem()
-        if current is not None:
-            self._show_rule_info(self._rules[current.data(_ROLE)])
+        self._set_coverage(rule_coverage(batch))
         hits = sum(
             len(result.issues) for f in batch.files for result in f.results
         )

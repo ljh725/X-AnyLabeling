@@ -51,6 +51,24 @@ def _open_file(view, path):
     return _same_path(view.filename, path)
 
 
+def _sibling_image(root, row, annotation):
+    image = annotation.document.get("imagePath")
+    if (
+        not isinstance(image, str)
+        or not image
+        or any(char in image for char in ("/", "\\", ":"))
+    ):
+        return None
+    parts = Path(row.annotation).parts
+    if parts[0].casefold() == "labels":
+        candidate = root.joinpath("images", *parts[1:-1], image)
+    elif root.name.casefold() == "labels":
+        candidate = root.parent.joinpath("images", *parts[:-1], image)
+    else:
+        return None
+    return candidate if candidate.is_file() else None
+
+
 def _load_target(root, row, *, check_structure=False):
     label = root / row.annotation
     try:
@@ -70,6 +88,9 @@ def _load_target(root, row, *, check_structure=False):
             None,
             "The annotation is malformed and could not be opened.",
         )
+    if image is not None:
+        return image, image, None
+    image = _sibling_image(root, row, annotation)
     if image is not None:
         return image, image, None
     if row.image and annotation.document.get("imageData"):
@@ -97,13 +118,13 @@ def navigate(view, root, row, *, use_scanned_annotation=False):
     if not (
         _same_path(view.image_path, image) and _same_path(current_label, label)
     ):
-        if _same_path(expected, label):
-            opened = _open_file(view, target)
-        elif not use_scanned_annotation:
+        if not _same_path(expected, label) and not use_scanned_annotation:
             return False, OUTPUT_MISMATCH
-        else:
+        if use_scanned_annotation or str(target) not in view.fn_to_index:
             opened = view.open_image_with_annotation(str(target), str(label))
-        if not opened:
+        else:
+            opened = _open_file(view, target)
+        if not opened or not _same_path(view.get_label_file(), label):
             return False, "The image was not opened."
 
     ids = row.stable_ids

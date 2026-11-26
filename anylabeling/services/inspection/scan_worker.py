@@ -1,9 +1,12 @@
 """Expose Inspector dataset scans to Qt through a background thread."""
 
+from sqlite3 import Error as DatabaseError
 from threading import Event
 from time import monotonic
 
 from PyQt6.QtCore import QThread, pyqtSignal
+
+from .batch_store import BatchRecord
 
 
 class ScanWorker(QThread):
@@ -22,6 +25,7 @@ class ScanWorker(QThread):
         stage="pre",
         limit=None,
         sample=None,
+        batch_store=None,
         parent=None,
     ):
         super().__init__(parent)
@@ -30,7 +34,10 @@ class ScanWorker(QThread):
         self._stage = stage
         self._limit = limit
         self._sample = sample
+        self._batch_store = batch_store
         self._stop = Event()
+        self.batch_record = None
+        self.archive_error = None
 
     def stop(self):
         """Request a stop without blocking the Qt event loop."""
@@ -69,4 +76,12 @@ class ScanWorker(QThread):
             return
         if latest_progress is not emitted_progress:
             self.progress.emit(latest_progress)
+        if self._batch_store is not None:
+            self.batch_record = BatchRecord.from_scan(
+                batch, self._engine.rules
+            )
+            try:
+                self._batch_store.save(batch, self.batch_record)
+            except (OSError, ValueError, DatabaseError) as exc:
+                self.archive_error = str(exc)
         self.completed.emit(batch)

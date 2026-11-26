@@ -96,6 +96,80 @@ def activate_row(inspector, row):
     inspector.table.doubleClicked.emit(index)
 
 
+def test_saved_batches_reopen_with_scope_findings_and_stage_delta(
+    labeling, qt_application, tmp_path,
+):
+    from anylabeling.views.labeling.inspector.dialog import InspectorWindow
+
+    _, label = write_annotation(tmp_path, "a.json", [shape("x"), shape("y")])
+    write_annotation(tmp_path, "b.json", [shape("b")])
+    settings = {"duplicate_boxes": {}, "label_allowlist": {}}
+    inspector = scan(labeling, qt_application, tmp_path, settings)
+    pre = inspector.batch_selector.currentData()
+    assert pre
+    text = inspector._text
+    assert f"{text('Rules checked')} 1/19" in inspector.scan_status.text()
+    assert f"{text('Rules not executed')} 18" in inspector.scan_status.text()
+    original = inspector.problem_model.rows[0]
+    assert original.stable_ids == ("x", "y")
+
+    document = json.loads(label.read_text(encoding="utf-8"))
+    document["shapes"][1]["points"] = [[36, 36], [40, 40]]
+    label.write_text(json.dumps(document), encoding="utf-8")
+    inspector.stage.setCurrentIndex(inspector.stage.findData("post"))
+    inspector.start_scan()
+    wait_for(qt_application, lambda: not inspector.is_scanning)
+    post = inspector.batch_selector.currentData()
+    assert post != pre
+    assert "1 → 0 (-1)" in inspector.scan_status.text()
+    assert not inspector.problem_model.rows
+
+    inspector.close()
+    reopened = InspectorWindow(labeling)
+    labeling.inspector_window = reopened
+    reopened.open()
+    assert reopened.batch_selector.count() == 2
+    assert reopened.batch_selector.currentData() == post
+    assert "1 → 0 (-1)" in reopened.scan_status.text()
+    reopened.batch_selector.setCurrentIndex(reopened.batch_selector.findData(pre))
+    assert reopened.problem_model.rows == [original]
+    counts, reasons = reopened.coverage["label_allowlist"]
+    assert counts[RuleStatus.NOT_EXECUTED] == 2
+    assert any(reason for _, reason in reasons)
+    reopened.open_rule_configuration()
+    panel = reopened.rule_dialog
+    assert panel._coverage["duplicate_boxes"][0][RuleStatus.HIT] == 1
+    reopened.batch_selector.setCurrentIndex(reopened.batch_selector.findData(post))
+    assert not reopened.problem_model.rows
+    assert panel._coverage["duplicate_boxes"][0][RuleStatus.HIT] == 0
+    panel.reject()
+
+
+def test_navigate_sibling_images_outside_current_main_file_list(
+    labeling, qt_application, tmp_path,
+):
+    dataset = tmp_path / "project"
+    outside, _ = write_annotation(tmp_path / "outside", "old.json", [shape("old")])
+    image, label = write_annotation(
+        dataset / "labels", "sub/new.json",
+        [shape("new-1"), shape("new-2")], images=dataset / "images",
+    )
+    doc = json.loads(label.read_text(encoding="utf-8"))
+    doc["imagePath"] = image.name
+    label.write_text(json.dumps(doc), encoding="utf-8")
+    labeling.import_image_folder(str(outside.parent))
+    wait_for(qt_application, lambda: labeling.image_path == str(outside))
+    assert str(image) not in labeling.fn_to_index
+
+    inspector = scan(labeling, qt_application, dataset, {"duplicate_boxes": {}})
+    activate_row(inspector, 0)
+    assert inspector.open_annotation_button.isVisible()
+    inspector.open_annotation_button.click()
+    assert Path(labeling.image_path) == image
+    assert Path(labeling.get_label_file()) == label
+    assert selected_ids(labeling) == ["new-1", "new-2"]
+
+
 def test_pre_scan_live_fix_save_and_post_rescan_preserve_batch_evidence(
     labeling, qt_application, tmp_path, monkeypatch,
 ):

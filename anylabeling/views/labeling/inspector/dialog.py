@@ -2,12 +2,18 @@
 
 import json
 import os
+from collections import Counter
 from dataclasses import replace
+from datetime import datetime
 from pathlib import Path
+from sqlite3 import Error as DatabaseError
+from zlib import error as CompressionError
 
 from PyQt6 import QtCore, QtWidgets
 
+from anylabeling.config import get_work_directory
 from anylabeling.services.auto_labeling.types import AutoLabelingMode
+from anylabeling.services.inspection.batch_store import BatchStore
 from anylabeling.services.inspection.configuration import RuleConfiguration
 from anylabeling.services.inspection.engine import RuleCatalog, RuleStatus
 from anylabeling.services.inspection.live_recheck import LiveRecheck
@@ -28,9 +34,10 @@ from .results import (
     IgnoreStore,
     ProblemFilter,
     ProblemModel,
+    project_key,
     rows_for_file,
 )
-from .rule_config import RuleConfigurationDialog, rule_coverage
+from .rule_config import RuleConfigurationDialog
 from .rule_settings import ProjectRuleStore
 
 
@@ -66,6 +73,9 @@ class InspectorWindow(QtWidgets.QDialog):
         self._language = view._config.get("language")
         self._session = None
         self._worker = None
+        self._batch_store = None
+        self._batch_records = []
+        self._viewing_history = False
         self._titles = {}
         self._pending = []
         self._current = None
@@ -142,6 +152,9 @@ class InspectorWindow(QtWidgets.QDialog):
             toolbar.addWidget(control)
         layout.addLayout(toolbar)
 
+        self.batch_selector = self._combo([], "Scan history")
+        self.batch_selector.setPlaceholderText(self._text("Scan history"))
+        self.batch_selector.currentIndexChanged.connect(self._browse_batch)
         self.progress = QtWidgets.QProgressBar(self)
         self.progress.hide()
         self.scan_status = QtWidgets.QLabel(
@@ -150,6 +163,7 @@ class InspectorWindow(QtWidgets.QDialog):
         self.scan_status.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.scan_status.setWordWrap(True)
         status_line = QtWidgets.QHBoxLayout()
+        status_line.addWidget(self.batch_selector)
         status_line.addWidget(self.scan_status, 1)
         status_line.addWidget(self.config_button)
         layout.addWidget(self.progress)
@@ -311,11 +325,18 @@ class InspectorWindow(QtWidgets.QDialog):
         self.dataset_input.setText(str(root))
         self.dataset_input.setToolTip(str(root))
         self._session = ScanSession(root)
+        self._batch_store = BatchStore(
+            Path(get_work_directory())
+            / "inspector-batches-v1"
+            / f"{project_key(root)}.sqlite"
+        )
+        self._viewing_history = False
         self._clear_results()
         self.coverage = {}
         self.configuration = self._default_configuration
         self.engine = self._base_engine
         self._rule_store = ProjectRuleStore(self._settings, root, self.catalog)
+        self._restore_batches()
         try:
             saved = self._rule_store.load()
             if saved is not None:
@@ -360,6 +381,67 @@ class InspectorWindow(QtWidgets.QDialog):
             parent=parent,
             **scope,
         )
+
+    def _restore_batches(self):
+        try:
+            self._batch_records = self._batch_store.records()
+        except (OSError, DatabaseError, ValueError, TypeError) as exc:
+            self._batch_records = []
+            self.scan_status.setText(
+                f"{self._text('Could not read scan history.')} {exc}"
+            )
+        else:
+            if not self._batch_records:
+                self.scan_status.setText(
+                    self._text("No scans for this dataset.")
+                )
+        self._populate_batches()
+        self._browse_batch()
+
+    def _populate_batches(self, *, select_latest=True):
+        with QtCore.QSignalBlocker(self.batch_selector):
+            self.batch_selector.clear()
+            for record in self._batch_records:
+                stage = self._text(
+                    "Before editing"
+                    if record.stage == "pre"
+                    else "After editing"
+                )
+                date = datetime.fromisoformat(record.started_at).astimezone()
+                label = f"{stage} · {date:%Y-%m-%d %H:%M:%S} · {record.batch_id[:8]}"
+                self.batch_selector.addItem(label, record.batch_id)
+            self.batch_selector.setCurrentIndex(
+                0 if select_latest and self._batch_records else -1
+            )
+
+    def _browse_batch(self):
+        index = self.batch_selector.currentIndex()
+        if self.is_scanning or index < 0:
+            return
+        record = self._batch_records[index]
+        try:
+            files = self._batch_store.load_findings(record)
+        except (
+            OSError,
+            DatabaseError,
+            ValueError,
+            CompressionError,
+            KeyError,
+            TypeError,
+        ) as exc:
+            self.scan_status.setText(
+                f"{self._text('Could not read scan history.')} {exc}"
+            )
+            return
+        self.annotation_unloaded()
+        self._clear_results()
+        self._viewing_history = index != 0
+        self._titles = record.rule_titles
+        for file in files:
+            self._queue_file(file)
+        self._flush()
+        self._show_batch_summary(record)
+        self.annotation_loaded()
 
     @staticmethod
     def _relative_path(path, root):
@@ -429,6 +511,7 @@ class InspectorWindow(QtWidgets.QDialog):
     def _can_review(self):
         return (
             self.dataset is not None
+            and not self._viewing_history
             and self.isVisible()
             and bool(self.view.image_path)
         )
@@ -444,11 +527,21 @@ class InspectorWindow(QtWidgets.QDialog):
         self._pending_review = None
         if not self._can_review():
             return
+        if not self.view.filename:
+            return
+        path = Path(
+            self._relative_path(self.view.get_label_file(), self.dataset)
+        )
+        if path.is_absolute() or path.drive or path.parts[:1] == ("..",):
+            self.live_status.setText(
+                self._text(
+                    "The annotation is outside the selected dataset. Current image recheck skipped."
+                )
+            )
+            self.live_status.show()
+            return
         sample = self.current_trial_sample()
         if sample is None:
-            return
-        path = Path(sample.relative_path)
-        if path.is_absolute() or path.drive or path.parts[:1] == ("..",):
             return
         unsaved = not saved
         results = self._live_review.evaluate(
@@ -497,6 +590,9 @@ class InspectorWindow(QtWidgets.QDialog):
         """Scan the selected dataset on the worker thread."""
         if not self._session or self.is_scanning:
             return
+        self._viewing_history = False
+        with QtCore.QSignalBlocker(self.batch_selector):
+            self.batch_selector.setCurrentIndex(-1)
         self._clear_results()
         if self.view.dirty:
             self.annotation_changed()
@@ -504,7 +600,9 @@ class InspectorWindow(QtWidgets.QDialog):
             self.status_filter.findData("pending")
         )
         self._titles = {rule.id: rule.title for rule in self.engine.rules}
-        self._worker = self.create_scan_worker(self.engine, parent=self)
+        self._worker = self.create_scan_worker(
+            self.engine, parent=self, batch_store=self._batch_store
+        )
         self._worker.progress.connect(self._scan_progress)
         self._worker.file_completed.connect(self._queue_file)
         self._worker.completed.connect(self._scan_completed)
@@ -547,25 +645,58 @@ class InspectorWindow(QtWidgets.QDialog):
             )
         self.scan_status.setText("  ·  ".join(parts))
 
-    def _scan_completed(self, batch):
+    def _scan_completed(self, _batch):
         self._flush()
-        self.coverage = rule_coverage(batch)
-        status = self._text(
-            "Scan stopped" if batch.cancelled else "Scan complete"
-        )
-        counts = batch.status_counts
-        self.scan_status.setText(
-            "  ·  ".join(
-                [
-                    f"{status} {len(batch.files)}/{batch.files_total}",
-                    f"{self._text('checked')} {batch.checked_count}",
-                    f"{self._text('hits')} {sum(len(result.issues) for file in batch.files for result in file.results)}",
-                    f"{self._text('skipped')} {counts[RuleStatus.NOT_EXECUTED]}",
-                    f"{self._text('not applicable')} {counts[RuleStatus.NOT_APPLICABLE]}",
-                    f"{self._text('errors')} {counts[RuleStatus.ERROR]}",
-                ]
+        record = self._worker.batch_record
+        if self._worker.archive_error is None:
+            self._batch_records.insert(0, record)
+            self._populate_batches()
+        self._show_batch_summary(record)
+        if self._worker.archive_error is not None:
+            self.scan_status.setText(
+                f"{self.scan_status.text()} · "
+                f"{self._text('Could not save scan history.')} "
+                f"{self._worker.archive_error}"
             )
+
+    def _show_batch_summary(self, record):
+        self.coverage = record.coverage
+        if self.rule_dialog is not None:
+            self.rule_dialog.refresh_batch_coverage()
+        status = self._text(
+            "Scan stopped" if record.cancelled else "Scan complete"
         )
+        counts = Counter(record.rule_statuses.values())
+        checked = counts[RuleStatus.PASS] + counts[RuleStatus.HIT]
+        parts = [
+            f"{status} {record.files_completed}/{record.files_total}",
+            f"{self._text('Rules checked')} {checked}/{len(record.rule_titles)}",
+            f"{self._text('Rules with findings')} {counts[RuleStatus.HIT]}",
+            f"{self._text('Rules not executed')} {counts[RuleStatus.NOT_EXECUTED]}",
+            f"{self._text('Rules not applicable')} {counts[RuleStatus.NOT_APPLICABLE]}",
+            f"{self._text('Rules with errors')} {counts[RuleStatus.ERROR]}",
+            f"{self._text('Findings')} {record.issue_count}",
+        ]
+        if record.stage == "post" and not record.cancelled:
+            previous = next(
+                (
+                    item
+                    for item in self._batch_records
+                    if item.stage == "pre"
+                    and not item.cancelled
+                    and item.started_at <= record.started_at
+                    and item.rule_signature == record.rule_signature
+                ),
+                None,
+            )
+            if previous is not None:
+                delta = record.issue_count - previous.issue_count
+                parts.append(
+                    f"{self._text('Findings versus before editing')} "
+                    f"{previous.batch_id[:8]} · "
+                    f"{previous.issue_count} → {record.issue_count} ({delta:+d})"
+                )
+        self.scan_status.setText("  ·  ".join(parts))
 
     def _scan_failed(self, reason):
         self.scan_status.setText(f"{self._text('Scan failed')} · {reason}")
@@ -757,6 +888,9 @@ class InspectorWindow(QtWidgets.QDialog):
     def _refresh_controls(self):
         scanning = self.is_scanning
         self.choose_button.setEnabled(not scanning)
+        self.batch_selector.setEnabled(
+            bool(self._batch_records) and not scanning
+        )
         self.stage.setEnabled(not scanning)
         self.start_button.setEnabled(self.dataset is not None and not scanning)
         self.config_button.setEnabled(
