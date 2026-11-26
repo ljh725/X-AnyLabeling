@@ -3,6 +3,7 @@ import json
 import os
 import os.path as osp
 import tempfile
+from collections import Counter
 
 from PIL import ImageFile
 from PyQt6.QtCore import QCoreApplication
@@ -25,6 +26,29 @@ from .shape_identity import (
     normalize_shape_identities,
     validate_shape_identities,
 )
+
+
+def _log_shape_identity_repairs(filename, diagnostics):
+    counts = Counter(item.reason for item in diagnostics)
+    label_name = osp.basename(filename)
+    if counts["invalid"] or counts["duplicate"]:
+        logger.warning(
+            "Temporarily repaired Shape IDs in %s "
+            "(missing=%d, invalid=%d, duplicate=%d). Save to persist them.",
+            label_name,
+            counts["missing"],
+            counts["invalid"],
+            counts["duplicate"],
+            stacklevel=2,
+        )
+    else:
+        logger.debug(
+            "Temporarily filled missing Shape IDs in %s "
+            "(count=%d). Save to persist them.",
+            label_name,
+            counts["missing"],
+            stacklevel=2,
+        )
 
 
 class LabelFileError(Exception):
@@ -148,13 +172,8 @@ class LabelFile:
                 normalized_shape[SHAPE_ID_FIELD] = shape_id
                 shapes.append(Shape().load_from_dict(normalized_shape))
             if identity_result.diagnostics:
-                logger.warning(
-                    "Repaired %d Shape identities while loading %s: %s",
-                    identity_result.repaired_count,
-                    filename,
-                    describe_shape_identity_diagnostics(
-                        identity_result.diagnostics
-                    ),
+                _log_shape_identity_repairs(
+                    filename, identity_result.diagnostics
                 )
 
         except Exception as e:  # noqa
