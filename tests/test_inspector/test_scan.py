@@ -6,6 +6,7 @@ from pathlib import Path
 
 from PyQt6.QtCore import QEventLoop, QTimer, Qt
 
+from anylabeling.services.inspection import scan as scan_module
 from anylabeling.services.inspection.engine import Annotation, RuleEngine, RuleStatus
 from anylabeling.services.inspection.scan import ScanSession
 from anylabeling.services.inspection.scan_worker import ScanWorker
@@ -60,14 +61,16 @@ def test_stopping_mid_file_resumes_only_unfinished_files(tmp_path, monkeypatch):
     assert progress[-1].files_completed == 1
     assert progress[-1].files_total == first.files_total == 3
     assert any(event.rule_title for event in progress)
-    assert len(parsed) == 2
+    before_resume = len(parsed)
+    assert 2 <= before_resume <= 3
+    assert set(session._cache) == {"a/same.json"}
 
     second = session.scan(engine, stage="post")
     assert not second.cancelled
     assert [item.relative_path for item in second.files] == [
         "a/same.json", "b/same.json", "c.json",
     ]
-    assert len(parsed) == 4
+    assert len(parsed) == before_resume + 2
     assert second.batch_id != first.batch_id
     assert second.stage == "post"
     assert second.status_counts[RuleStatus.PASS] == 18
@@ -126,6 +129,87 @@ def test_bad_json_preserves_other_files_and_coverage_statuses(tmp_path):
         for result in batch.files[0].results
         if result.rule_id != "json_structure"
     )
+
+
+def test_older_files_and_cache_hits_do_not_issue_separate_stat(tmp_path, monkeypatch):
+    older = write(tmp_path, "sub/older.json", payload())
+    now = time.time_ns()
+    os.utime(older, ns=(now, now - 30_000_000_000))
+    recent = write(tmp_path, "recent.JSON", payload())
+    calls = []
+    actual = scan_module._file_stamp
+
+    def probe(path):
+        calls.append(path)
+        return actual(path)
+
+    monkeypatch.setattr(scan_module, "_file_stamp", probe)
+    # Align the scan clock with the mtime written above.
+    monkeypatch.setattr(scan_module, "time_ns", lambda: now)
+    session = ScanSession(tmp_path)
+    engine = RuleEngine()
+    first = session.scan(engine)
+    assert [file.relative_path for file in first.files] == ["recent.JSON", "sub/older.json"]
+    assert calls == [recent]
+    calls.clear()
+    assert session.scan(engine).files == first.files
+    assert not calls
+
+
+def test_recent_file_changed_during_read_is_not_cached(tmp_path, monkeypatch):
+    path = write(tmp_path, "recent.json", payload())
+    now = time.time_ns()
+    os.utime(path, ns=(now, now))
+    monkeypatch.setattr(scan_module, "time_ns", lambda: now)
+    actual = scan_module._load_annotation
+    reads = []
+
+    def read(file):
+        data = actual(file)
+        if not reads:
+            file.write_text("{bad", encoding="utf-8")
+            os.utime(file, ns=(now, now + 1_000_000_000))
+        reads.append(file)
+        return data
+
+    monkeypatch.setattr(scan_module, "_load_annotation", read)
+    session = ScanSession(tmp_path)
+    engine = RuleEngine()
+    assert session.scan(engine).rule_statuses["json_structure"] is RuleStatus.PASS
+    assert session.scan(engine).rule_statuses["json_structure"] is RuleStatus.HIT
+    assert reads == [path, path]
+
+
+def test_reads_are_parallel_and_bounded_but_files_publish_in_path_order(tmp_path, monkeypatch):
+    for index in range(40):
+        write(tmp_path, f"{index:02}.json", payload())
+    actual = scan_module._load_annotation
+    following_read = threading.Event()
+    lock = threading.Lock()
+    reads = []
+    first_output_read_count = []
+    published = []
+
+    def read(path):
+        with lock:
+            reads.append(path.name)
+        if path.name == "00.json":
+            assert following_read.wait(2), "No subsequent read while first read was pending"
+        else:
+            following_read.set()
+        return actual(path)
+
+    def on_file(file):
+        if not published:
+            with lock:
+                first_output_read_count.append(len(reads))
+        published.append(file.relative_path)
+
+    monkeypatch.setattr(scan_module, "_load_annotation", read)
+    result = ScanSession(tmp_path).scan(RuleEngine(), on_file=on_file)
+    assert published == [f"{index:02}.json" for index in range(40)]
+    assert len(result.files) == len(reads) == 40
+    assert 2 <= first_output_read_count[0] <= 16
 
 
 def test_eta_is_hidden_on_rescans_with_reusable_cached_files(tmp_path):
@@ -212,8 +296,9 @@ def test_worker_emits_progress_and_honors_stop(tmp_path, monkeypatch):
     worker.file_completed.connect(lambda *_: worker.stop(), Qt.ConnectionType.DirectConnection)
     batch = run_worker(worker, timeout_ms=10_000)
     assert batch.cancelled
-    assert len(batch.files) == len(parsed) == 1
-    assert parsed[0] != threading.get_ident()
+    assert len(batch.files) == 1
+    assert 1 <= len(parsed) <= 2
+    assert all(thread != threading.get_ident() for thread in parsed)
     assert any(event.rule_title for event in events)
     assert events[-1].files_completed == 1
 

@@ -239,7 +239,8 @@ def test_pre_scan_live_fix_save_and_post_rescan_preserve_batch_evidence(
     assert post.status_counts[RuleStatus.NOT_APPLICABLE] == pre.status_counts[RuleStatus.NOT_APPLICABLE] + 1
     assert pre.status_counts[RuleStatus.HIT] == 2
     assert duplicate_rows() == ["b.json"]
-    assert loaded_files == ["a.json", "b.json", "a.json"]
+    assert sorted(loaded_files[:2]) == ["a.json", "b.json"]
+    assert loaded_files[2:] == ["a.json"]
 
 
 def test_workflow_action_opens_non_modal_inspector_and_restores_settings(

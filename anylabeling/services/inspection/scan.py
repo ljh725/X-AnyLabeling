@@ -1,12 +1,15 @@
 """Scan and cache raw annotations within one Inspector session."""
 
 import os
-from collections import Counter
+from collections import Counter, deque
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
+from stat import S_ISDIR
 from threading import Lock
-from time import monotonic
+from time import monotonic, time_ns
 from uuid import uuid4
 
 from anylabeling.annotation_schema import SHAPE_ID_FIELD
@@ -105,22 +108,54 @@ class ScanBatch:
         return statuses
 
 
-def _raise_walk_error(error):
-    raise error
+_READ_WORKERS = 8
+_RECENT_MTIME_NS = 2_000_000_000
+
+
+@dataclass(frozen=True)
+class _ScanEntry:
+    relative_path: str
+    stamp: tuple[int, int] | None
+
+
+@dataclass(frozen=True)
+class _CachedFile:
+    stamp: tuple[int, int]
+    results: dict[str, RuleResult]
+    image_path: str | None
+    ambiguous_ids: frozenset[str]
+    issue_count: int
 
 
 def _json_paths(root, cancelled):
-    paths = []
-    for directory, _, names in os.walk(root, onerror=_raise_walk_error):
-        if cancelled():
-            break
-        relative_dir = Path(directory).relative_to(root)
-        paths.extend(
-            (relative_dir / name).as_posix()
-            for name in names
-            if name.lower().endswith(".json")
-        )
-    return sorted(paths)
+    entries = []
+    directories = [root]
+    while directories and not cancelled():
+        directory = directories.pop()
+        relative = directory.relative_to(root)
+        with os.scandir(directory) as children:
+            for child in children:
+                if cancelled():
+                    break
+                if child.is_dir(follow_symlinks=False):
+                    directories.append(Path(child.path))
+                    continue
+                if not child.name.lower().endswith(".json"):
+                    continue
+                stamp = None
+                try:
+                    info = child.stat(follow_symlinks=child.is_symlink())
+                except OSError:
+                    # Keep unreadable or disappearing paths in the scan scope.
+                    pass
+                else:
+                    if S_ISDIR(info.st_mode):
+                        continue
+                    stamp = (info.st_mtime_ns, info.st_size)
+                entries.append(
+                    _ScanEntry((relative / child.name).as_posix(), stamp)
+                )
+    return sorted(entries, key=lambda entry: entry.relative_path)
 
 
 def _file_stamp(path):
@@ -194,13 +229,16 @@ class ScanSession:
         self, engine, stage, on_progress, on_file, cancelled, limit, sample
     ):
         started_at = datetime.now(timezone.utc)
+        recheck_since = time_ns() - _RECENT_MTIME_NS
         paths = (
-            [sample.relative_path]
+            [_ScanEntry(sample.relative_path, None)]
             if sample is not None
             else _json_paths(self.root, cancelled)[:limit]
         )
         if sample is None and limit is None and not cancelled():
-            for path in self._cache.keys() - set(paths):
+            for path in self._cache.keys() - {
+                entry.relative_path for entry in paths
+            }:
                 self._evict(path)
         rules = engine.rules
         keys = tuple(rule.cache_key for rule in rules)
@@ -211,43 +249,50 @@ class ScanSession:
         start = monotonic() if sample is None and not self._cache else None
         if on_progress:
             on_progress(ScanProgress(0, total, rules_total=len(rules)))
-        for relative_path in paths:
-            if cancelled():
-                break
-            remaining = None
-            if files and start is not None:
-                remaining = (
-                    (monotonic() - start) / len(files) * (total - len(files))
-                )
-            result = self._scan_file(
-                relative_path,
-                rules,
-                keys,
-                len(files),
-                total,
-                remaining,
-                on_progress,
-                cancelled,
-                sample,
-            )
-            if result is None:
-                break
-            files.append(result)
-            if on_file:
-                on_file(result)
-            if on_progress:
-                on_progress(
-                    ScanProgress(
-                        len(files),
-                        total,
-                        relative_path,
-                        len(rules),
-                        len(rules),
-                        remaining_seconds=(
-                            0.0 if len(files) == total else remaining
-                        ),
+        with closing(
+            self._read_ahead(paths, keys, cancelled, sample)
+        ) as inputs:
+            for entry, cached_file, annotation in inputs:
+                if cancelled():
+                    break
+                remaining = None
+                if files and start is not None:
+                    remaining = (
+                        (monotonic() - start)
+                        / len(files)
+                        * (total - len(files))
                     )
+                result = self._scan_file(
+                    entry,
+                    cached_file,
+                    annotation,
+                    rules,
+                    keys,
+                    len(files),
+                    total,
+                    remaining,
+                    on_progress,
+                    cancelled,
+                    recheck_since,
                 )
+                if result is None:
+                    break
+                files.append(result)
+                if on_file:
+                    on_file(result)
+                if on_progress:
+                    on_progress(
+                        ScanProgress(
+                            len(files),
+                            total,
+                            entry.relative_path,
+                            len(rules),
+                            len(rules),
+                            remaining_seconds=(
+                                0.0 if len(files) == total else remaining
+                            ),
+                        )
+                    )
         return ScanBatch(
             uuid4().hex,
             stage,
@@ -260,9 +305,50 @@ class ScanSession:
             cancelled() and (len(files) < total or not paths),
         )
 
+    def _read_ahead(self, entries, keys, cancelled, sample):
+        if sample is not None:
+            yield entries[0], None, sample.annotation
+            return
+
+        pending = deque()
+
+        def take_first():
+            entry, cached_file, future = pending.popleft()
+            return entry, cached_file, future.result() if future else None
+
+        with ThreadPoolExecutor(max_workers=_READ_WORKERS) as readers:
+            try:
+                for entry in entries:
+                    if cancelled():
+                        return
+                    cached_file = self._cache.get(entry.relative_path)
+                    if (
+                        cached_file is not None
+                        and cached_file.stamp != entry.stamp
+                    ):
+                        cached_file = None
+                    future = None
+                    if cached_file is None or any(
+                        key not in cached_file.results for key in keys
+                    ):
+                        future = readers.submit(
+                            _load_annotation, self.root / entry.relative_path
+                        )
+                    pending.append((entry, cached_file, future))
+                    if len(pending) == _READ_WORKERS * 2:
+                        yield take_first()
+                while pending and not cancelled():
+                    yield take_first()
+            finally:
+                for _, _, future in pending:
+                    if future is not None:
+                        future.cancel()
+
     def _scan_file(
         self,
-        relative_path,
+        entry,
+        cached_file,
+        annotation,
         rules,
         keys,
         completed,
@@ -270,34 +356,17 @@ class ScanSession:
         remaining,
         on_progress,
         cancelled,
-        sample=None,
+        recheck_since,
     ):
-        path = self.root / relative_path
-        cached = {}
-        stamp = None
-        if sample is None:
-            try:
-                stamp = _file_stamp(path)
-            except OSError:
-                pass
-            old_stamp, previous, image_path, ambiguous_ids, _ = (
-                self._cache.get(
-                    relative_path, (None, {}, None, frozenset(), 0)
-                )
+        cached = cached_file.results if cached_file is not None else {}
+        relative_path = entry.relative_path
+        if annotation is None:
+            return FileResult(
+                relative_path,
+                tuple(cached[key] for key in keys),
+                cached_file.image_path,
+                cached_file.ambiguous_ids,
             )
-            if stamp is not None and stamp == old_stamp:
-                cached = previous
-            if all(key in cached for key in keys):
-                return FileResult(
-                    relative_path,
-                    tuple(cached[key] for key in keys),
-                    image_path,
-                    ambiguous_ids,
-                )
-
-        annotation = (
-            sample.annotation if sample is not None else _load_annotation(path)
-        )
         results = {}
         for index, (rule, key) in enumerate(zip(rules, keys)):
             if cancelled():
@@ -334,13 +403,15 @@ class ScanSession:
             image_path,
             ambiguous_ids,
         )
-        if sample is None:
+        if entry.stamp is not None:
             self._remember_file(
-                path, stamp, results, annotation.source_error, file
+                entry, results, annotation.source_error, file, recheck_since
             )
         return file
 
-    def _remember_file(self, path, stamp, results, source_error, file):
+    def _remember_file(
+        self, entry, results, source_error, file, recheck_since
+    ):
         self._evict(file.relative_path)
         if (
             source_error is not None
@@ -355,21 +426,19 @@ class ScanSession:
         issue_count = sum(len(result.issues) for result in cached.values())
         if self._cached_issue_count + issue_count > self._cache_issue_limit:
             return
-        try:
-            unchanged = stamp is not None and stamp == _file_stamp(path)
-        except OSError:
-            unchanged = False
-        if unchanged:
-            self._cache[file.relative_path] = (
-                stamp,
-                cached,
-                file.image_path,
-                file.ambiguous_ids,
-                issue_count,
-            )
-            self._cached_issue_count += issue_count
+        stamp = entry.stamp
+        if stamp[0] >= recheck_since:
+            try:
+                if stamp != _file_stamp(self.root / entry.relative_path):
+                    return
+            except OSError:
+                return
+        self._cache[file.relative_path] = _CachedFile(
+            stamp, cached, file.image_path, file.ambiguous_ids, issue_count
+        )
+        self._cached_issue_count += issue_count
 
     def _evict(self, path):
         previous = self._cache.pop(path, None)
         if previous is not None:
-            self._cached_issue_count -= previous[-1]
+            self._cached_issue_count -= previous.issue_count

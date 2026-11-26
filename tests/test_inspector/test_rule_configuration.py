@@ -203,9 +203,9 @@ def test_first_n_scan_only_checks_requested_annotation_paths(tmp_path, monkeypat
     sample = session.scan(engine, limit=2)
     assert [file.relative_path for file in sample.files] == list(paths[:2])
     assert sample.files_total == 2 and not sample.cancelled
-    assert checked == list(paths[:2])
+    assert sorted(checked) == list(paths[:2])
     assert len(session.scan(engine).files) == 3
-    assert checked == list(paths)
+    assert sorted(checked) == list(paths)
 
 
 def test_trials_use_draft_and_keep_disk_and_full_results_intact(
