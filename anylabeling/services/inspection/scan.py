@@ -149,9 +149,12 @@ def ambiguous_shape_ids(annotation):
 class ScanSession:
     """Reuse completed per-file rule results for a single dataset root."""
 
-    def __init__(self, root):
+    def __init__(self, root, *, cache_files=12_000, cache_issues=50_000):
         self.root = Path(root).absolute()
         self._cache = {}
+        self._cache_file_limit = cache_files
+        self._cache_issue_limit = cache_issues
+        self._cached_issue_count = 0
         self._lock = Lock()
 
     def scan(
@@ -196,6 +199,9 @@ class ScanSession:
             if sample is not None
             else _json_paths(self.root, cancelled)[:limit]
         )
+        if sample is None and limit is None and not cancelled():
+            for path in self._cache.keys() - set(paths):
+                self._evict(path)
         rules = engine.rules
         keys = tuple(rule.cache_key for rule in rules)
         files = []
@@ -274,8 +280,10 @@ class ScanSession:
                 stamp = _file_stamp(path)
             except OSError:
                 pass
-            old_stamp, previous, image_path, ambiguous_ids = self._cache.get(
-                relative_path, (None, {}, None, frozenset())
+            old_stamp, previous, image_path, ambiguous_ids, _ = (
+                self._cache.get(
+                    relative_path, (None, {}, None, frozenset(), 0)
+                )
             )
             if stamp is not None and stamp == old_stamp:
                 cached = previous
@@ -333,20 +341,35 @@ class ScanSession:
         return file
 
     def _remember_file(self, path, stamp, results, source_error, file):
+        self._evict(file.relative_path)
+        if (
+            source_error is not None
+            or len(self._cache) >= self._cache_file_limit
+        ):
+            return
+        cached = {
+            key: result
+            for key, result in results.items()
+            if result.status is not RuleStatus.ERROR
+        }
+        issue_count = sum(len(result.issues) for result in cached.values())
+        if self._cached_issue_count + issue_count > self._cache_issue_limit:
+            return
         try:
             unchanged = stamp is not None and stamp == _file_stamp(path)
         except OSError:
             unchanged = False
-        if unchanged and source_error is None:
+        if unchanged:
             self._cache[file.relative_path] = (
                 stamp,
-                {
-                    key: result
-                    for key, result in results.items()
-                    if result.status is not RuleStatus.ERROR
-                },
+                cached,
                 file.image_path,
                 file.ambiguous_ids,
+                issue_count,
             )
-        else:
-            self._cache.pop(file.relative_path, None)
+            self._cached_issue_count += issue_count
+
+    def _evict(self, path):
+        previous = self._cache.pop(path, None)
+        if previous is not None:
+            self._cached_issue_count -= previous[-1]

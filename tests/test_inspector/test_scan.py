@@ -151,6 +151,29 @@ def test_eta_is_hidden_on_rescans_with_reusable_cached_files(tmp_path):
     assert warm[-1].remaining_seconds == 0
 
 
+def test_cache_limits_files_and_issue_evidence_without_truncating_scan(
+    tmp_path, monkeypatch,
+):
+    write(tmp_path, "a.json", payload(2))
+    write(tmp_path, "b.json", payload(2))
+    write(tmp_path, "c.json", payload(4))
+    parsed = count_parses(monkeypatch)
+    engine = RuleEngine(settings={"duplicate_boxes": {}})
+    limited = ScanSession(tmp_path, cache_files=10, cache_issues=1)
+    first = limited.scan(engine)
+    assert sum(len(row.issues) for file in first.files for row in file.results) == 8
+    assert len(limited._cache) == 1
+    assert len(parsed) == 3
+    assert limited.scan(engine).files == first.files
+    assert len(parsed) == 5
+
+    limited = ScanSession(tmp_path, cache_files=1, cache_issues=100)
+    assert limited.scan(engine).files == first.files
+    assert len(limited._cache) == 1
+    assert limited.scan(engine).files == first.files
+    assert len(parsed) == 10
+
+
 def run_worker(worker, timeout_ms=300_000, heartbeat=None):
     loop = QEventLoop()
     deadline = QTimer()
