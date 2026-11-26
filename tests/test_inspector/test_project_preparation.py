@@ -264,3 +264,21 @@ def test_classroom_profile_imports_one_shared_mutex_policy():
     branch, = issue.branches
     assert branch.name == "top_aligned_downward"
     assert dict(branch.thresholds)["max_horizontal_center_offset_ratio"] == 0.05
+
+
+@pytest.mark.parametrize(("shift", "expected"), [
+    (3.6643, RuleStatus.PASS),
+    (3.0, RuleStatus.HIT),
+    (0.9922, RuleStatus.HIT),
+])
+def test_classroom_profile_filters_occlusion_below_calibrated_cut(shift, expected):
+    engine = load_project("classroom-action-group1.yaml")
+    shapes = [
+        pose_object("listening", group=None) | {"points": [[0, 0], [100, 100]]},
+        pose_object("reading", group=None) | {"points": [[shift, 0], [100 + shift, 100]]},
+    ]
+    result = next(
+        item for item in engine.evaluate(Annotation({"shapes": shapes}))
+        if item.rule_id == "category_relation"
+    )
+    assert result.status is expected

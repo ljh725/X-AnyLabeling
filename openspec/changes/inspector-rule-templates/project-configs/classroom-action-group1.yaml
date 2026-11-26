@@ -36,6 +36,9 @@ rules:
   count_constraint: {enabled: false}
   corner_completeness: {enabled: false}
   pen_containment: {enabled: false}
+  category_relation:
+    # Real occlusion reached 0.9634; confirmed historical conflicts exceed 0.990.
+    min_overlap: 0.97
   duplicate_boxes:
     geometry_mode: formal
     max_top_delta_ratio: 0.10
