@@ -649,7 +649,7 @@ class InspectorWindow(QtWidgets.QDialog):
         self._flush()
         record = self._worker.batch_record
         if self._worker.archive_error is None:
-            self._batch_records.insert(0, record)
+            self._batch_records = self._worker.history_records
             self._populate_batches()
         self._show_batch_summary(record)
         if self._worker.archive_error is not None:
@@ -677,25 +677,14 @@ class InspectorWindow(QtWidgets.QDialog):
             f"{self._text('Rules with errors')} {counts[RuleStatus.ERROR]}",
             f"{self._text('Findings')} {record.issue_count}",
         ]
-        if record.stage == "post" and not record.cancelled:
-            previous = next(
-                (
-                    item
-                    for item in self._batch_records
-                    if item.stage == "pre"
-                    and not item.cancelled
-                    and item.started_at <= record.started_at
-                    and item.rule_signature == record.rule_signature
-                ),
-                None,
+        previous = record.comparison_baseline(self._batch_records)
+        if previous is not None:
+            delta = record.issue_count - previous.issue_count
+            parts.append(
+                f"{self._text('Findings versus before editing')} "
+                f"{previous.batch_id[:8]} · "
+                f"{previous.issue_count} → {record.issue_count} ({delta:+d})"
             )
-            if previous is not None:
-                delta = record.issue_count - previous.issue_count
-                parts.append(
-                    f"{self._text('Findings versus before editing')} "
-                    f"{previous.batch_id[:8]} · "
-                    f"{previous.issue_count} → {record.issue_count} ({delta:+d})"
-                )
         self.scan_status.setText("  ·  ".join(parts))
 
     def _scan_failed(self, reason):

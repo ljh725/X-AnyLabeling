@@ -37,6 +37,7 @@ class ScanWorker(QThread):
         self._batch_store = batch_store
         self._stop = Event()
         self.batch_record = None
+        self.history_records = None
         self.archive_error = None
 
     def stop(self):
@@ -81,7 +82,9 @@ class ScanWorker(QThread):
                 batch, self._engine.rules
             )
             try:
-                self._batch_store.save(batch, self.batch_record)
+                self.history_records = self._batch_store.save(
+                    batch, self.batch_record
+                )
             except (OSError, ValueError, DatabaseError) as exc:
                 self.archive_error = str(exc)
         self.completed.emit(batch)

@@ -13,16 +13,20 @@ from .engine import RuleResult, RuleStatus
 from .rules import BranchEvidence, Issue, ShapeReference
 from .scan import FileResult
 
-_SCHEMA = """
+_SCHEMA_VERSION = 1
+_SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS batches (
     id TEXT PRIMARY KEY, started_at TEXT NOT NULL, record TEXT NOT NULL
-);
+)""",
+    """
 CREATE TABLE IF NOT EXISTS files (
     batch_id TEXT NOT NULL REFERENCES batches(id),
     path TEXT NOT NULL, result BLOB NOT NULL,
     PRIMARY KEY (batch_id, path)
-);
-"""
+)""",
+    "CREATE INDEX IF NOT EXISTS batch_order ON batches(started_at DESC, id DESC)",
+)
 
 
 def rule_coverage(batch):
@@ -115,6 +119,22 @@ class BatchRecord:
             for rule_id, (counts, reasons) in self.coverage_data.items()
         }
 
+    def comparison_baseline(self, records):
+        """Find the most recent completed, comparable before-editing batch."""
+        if self.stage != "post" or self.cancelled:
+            return None
+        return next(
+            (
+                record
+                for record in records
+                if record.stage == "pre"
+                and not record.cancelled
+                and record.started_at <= self.started_at
+                and record.rule_signature == self.rule_signature
+            ),
+            None,
+        )
+
 
 def _file_payload(file):
     data = (
@@ -152,15 +172,69 @@ def _read_file(path, payload):
 class BatchStore:
     """Store annotated findings and an independently readable batch index."""
 
-    def __init__(self, path):
-        self.path = Path(path)
+    def __init__(self, path, *, retention_batches=100):
+        if type(retention_batches) is not int or retention_batches < 1:
+            raise ValueError("retention_batches must be a positive integer")
+        self.path = Path(path).absolute()
+        self.retention_batches = retention_batches
+
+    @staticmethod
+    def _version(db):
+        (version,) = db.execute("PRAGMA user_version").fetchone()
+        if version not in (0, _SCHEMA_VERSION):
+            raise ValueError(f"Unsupported Inspector history schema {version}")
+        return version
+
+    def _reader(self):
+        return sqlite3.connect(f"{self.path.as_uri()}?mode=ro", uri=True)
+
+    @staticmethod
+    def _records(db):
+        return [
+            BatchRecord(**json.loads(row[0]))
+            for row in db.execute(
+                "SELECT record FROM batches ORDER BY started_at DESC, id DESC"
+            )
+        ]
+
+    def _retain_recent(self, db):
+        records = self._records(db)
+        recent = records[: self.retention_batches]
+        keep = {record.batch_id for record in recent}
+        latest_pre = next(
+            (
+                record
+                for record in records
+                if record.stage == "pre" and not record.cancelled
+            ),
+            None,
+        )
+        if latest_pre is not None:
+            keep.add(latest_pre.batch_id)
+        # Retain the same reference batch used by the history comparison.
+        for record in recent:
+            baseline = record.comparison_baseline(records)
+            if baseline is not None:
+                keep.add(baseline.batch_id)
+        expired = [
+            (record.batch_id,)
+            for record in records
+            if record.batch_id not in keep
+        ]
+        db.executemany("DELETE FROM files WHERE batch_id = ?", expired)
+        db.executemany("DELETE FROM batches WHERE id = ?", expired)
+        return [record for record in records if record.batch_id in keep]
 
     def save(self, batch, record):
         """Commit findings and the corresponding batch summary together."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db:
-            db.executescript(_SCHEMA)
             with db:
+                db.execute("BEGIN IMMEDIATE")
+                if self._version(db) == 0:
+                    for statement in _SCHEMA:
+                        db.execute(statement)
+                    db.execute(f"PRAGMA user_version = {_SCHEMA_VERSION}")
                 db.execute(
                     "INSERT INTO batches VALUES (?, ?, ?)",
                     (
@@ -181,22 +255,20 @@ class BatchStore:
                         if any(result.issues for result in file.results)
                     ),
                 )
+                return self._retain_recent(db)
 
     def records(self):
         """Return the latest batch first, without loading its files."""
         if not self.path.is_file():
             return []
-        with closing(sqlite3.connect(self.path)) as db:
-            return [
-                BatchRecord(**json.loads(row[0]))
-                for row in db.execute(
-                    "SELECT record FROM batches ORDER BY started_at DESC, id DESC"
-                )
-            ]
+        with closing(self._reader()) as db:
+            self._version(db)
+            return self._records(db)
 
     def load_findings(self, record):
         """Restore files with findings for the selected batch."""
-        with closing(sqlite3.connect(self.path)) as db:
+        with closing(self._reader()) as db:
+            self._version(db)
             files = tuple(
                 _read_file(*row)
                 for row in db.execute(
