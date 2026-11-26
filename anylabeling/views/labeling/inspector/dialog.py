@@ -138,6 +138,9 @@ class InspectorWindow(QtWidgets.QDialog):
             "Stage",
         )
         self.start_button = self._button("Start scan", self.start_scan)
+        self.shape_id_button = self._button(
+            "Assign Shape IDs", self._open_shape_id_manager
+        )
         self.config_button = self._button(
             "Rule configuration", self.open_rule_configuration
         )
@@ -165,6 +168,7 @@ class InspectorWindow(QtWidgets.QDialog):
         status_line = QtWidgets.QHBoxLayout()
         status_line.addWidget(self.batch_selector)
         status_line.addWidget(self.scan_status, 1)
+        status_line.addWidget(self.shape_id_button)
         status_line.addWidget(self.config_button)
         layout.addWidget(self.progress)
         layout.addLayout(status_line)
@@ -359,6 +363,12 @@ class InspectorWindow(QtWidgets.QDialog):
             self.rule_dialog = RuleConfigurationDialog(self)
             self.rule_dialog.finished.connect(self._rule_dialog_finished)
         self.rule_dialog.open()
+
+    def _open_shape_id_manager(self):
+        """Open the standalone Shape ID manager with the selected dataset."""
+        if self.is_scanning:
+            return
+        self.view.open_shape_id_manager(dataset_root=self.dataset)
 
     def _rule_dialog_finished(self):
         self.rule_dialog.deleteLater()
@@ -882,6 +892,7 @@ class InspectorWindow(QtWidgets.QDialog):
         )
         self.stage.setEnabled(not scanning)
         self.start_button.setEnabled(self.dataset is not None and not scanning)
+        self.shape_id_button.setEnabled(not scanning)
         self.config_button.setEnabled(
             self.dataset is not None and not scanning
         )

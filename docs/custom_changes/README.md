@@ -20,6 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-132 | 批量补全标注对象 ID | 已验证，Windows 离屏专项 35 项通过 | [定制记录](2026-11-26-shape-id-batch-manager.md) |
 | CUSTOM-131 | Inspector 检查规则分组与问题处理 | 已验证，课堂真实验收、共享盘扫描性能与批次留存已验证，OpenSpec 已归档；屏幕四角点配置已拆出至 [configure-inspector-screen-project](../../openspec/changes/configure-inspector-screen-project/proposal.md) | [技术文档](2026-11-23-inspector-rule-grouping.md) · [OpenSpec 归档任务](../../openspec/changes/archive/2026-11-26-inspector-rule-templates/tasks.md) |
 | CUSTOM-130 | 重叠矩形的拖边优先级 | 自动化与真实窗口实测通过，已合入本地集成分支并归档 | [定制记录](2026-11-19-rectangle-edge-selection-priority.md) · [OpenSpec 归档任务](../../openspec/changes/archive/2026-11-23-prioritize-selected-rectangle-edge/tasks.md) |
 | CUSTOM-128 | 修正成本统计浮动窗口 | 定向回归和 Windows 原生启动验证通过。支持手动刷新和关窗继续记录 | [定制记录](2026-11-18-correction-metrics-floating-window.md) |

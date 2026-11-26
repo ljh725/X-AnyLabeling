@@ -306,6 +306,7 @@ class LabelingWidget(LabelDialog):
         self.label_flags = self._config["label_flags"]
         self.correction_metrics = None
         self.inspector_window = None
+        self._shape_id_dialog = None
         self.label_loop_count = -1
         self.label_loop_shapes = None
         self.label_loop_popup = None
@@ -1400,6 +1401,17 @@ class LabelingWidget(LabelDialog):
             self.open_inspector,
             icon="list-checks",
         )
+        from .widgets.shape_id_dialog import shape_id_text
+
+        open_shape_id_manager = action(
+            shape_id_text(self._config.get("language"), "Shape ID Manager"),
+            self.open_shape_id_manager,
+            icon="scan-search",
+            tip=shape_id_text(
+                self._config.get("language"),
+                "Assign persistent unique IDs to annotation shapes",
+            ),
+        )
         open_pointcloud = action(
             self.tr("Point Cloud"),
             self.open_pointcloud,
@@ -2297,6 +2309,7 @@ class LabelingWidget(LabelDialog):
             open_vqa=open_vqa,
             open_correction_metrics=open_correction_metrics,
             open_inspector=open_inspector,
+            open_shape_id_manager=open_shape_id_manager,
             open_pointcloud=open_pointcloud,
             open_image_classifier=open_image_classifier,
             open_classifier=open_image_classifier,
@@ -2500,6 +2513,7 @@ class LabelingWidget(LabelDialog):
                 gid_manager,
                 shape_manager,
                 None,
+                open_shape_id_manager,
                 shape_converter,
             ),
         )
@@ -4554,6 +4568,25 @@ class LabelingWidget(LabelDialog):
             )
         elif not self.filename:
             self.status(metrics_text("need_image", language), 5000)
+
+    def open_shape_id_manager(self, _checked=False, *, dataset_root=None):
+        """Open the standalone Shape ID assignment dialog."""
+        from .widgets.shape_id_dialog import ShapeIdentityDialog
+
+        if self._shape_id_dialog is None:
+            dialog = ShapeIdentityDialog(self, dataset_root=dataset_root)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            dialog.destroyed.connect(self._clear_shape_id_dialog)
+            self._shape_id_dialog = dialog
+        else:
+            dialog = self._shape_id_dialog
+            dialog.set_directory(dataset_root)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _clear_shape_id_dialog(self):
+        self._shape_id_dialog = None
 
     def open_inspector(self, _checked=False):
         """Open the independent Inspector review window."""
@@ -8415,11 +8448,26 @@ class LabelingWidget(LabelDialog):
         pw = self.canvas.pixmap.width()
         return w / pw if pw > 0 else 1.0
 
-    # QT Overload
-    def closeEvent(self, event):
+    def _stop_active_review_windows(self):
+        """Request cancellation when a review window is still working."""
+        shape_id_dialog = self._shape_id_dialog
+        if shape_id_dialog is not None and shape_id_dialog.is_running:
+            shape_id_dialog.close()
+            return True
         inspector = getattr(self, "inspector_window", None)
         if inspector is not None and inspector.is_scanning:
             inspector.stop_scan()
+            return True
+        return False
+
+    def _close_review_windows(self):
+        for dialog in (self.inspector_window, self._shape_id_dialog):
+            if dialog is not None:
+                dialog.close()
+
+    # QT Overload
+    def closeEvent(self, event):
+        if self._stop_active_review_windows():
             event.ignore()
             QtCore.QTimer.singleShot(100, self.window().close)
             return
@@ -8482,8 +8530,7 @@ class LabelingWidget(LabelDialog):
                     return
         if self.pointcloud_window is not None:
             self.pointcloud_window.close_after_approval()
-        if inspector is not None:
-            inspector.close()
+        self._close_review_windows()
         self._save_close_settings()
 
         if self._settings_controller is not None:

@@ -8,6 +8,7 @@ _ZH = {
     "Choose annotation directory": "选择标注目录",
     "Choose…": "选择…",
     "Start scan": "开始扫描",
+    "Assign Shape IDs": "补全唯一 ID",
     "Scan history": "扫描批次",
     "No scans for this dataset.": "此数据集暂无扫描记录。",
     "Could not read scan history.": "无法读取扫描批次。",
