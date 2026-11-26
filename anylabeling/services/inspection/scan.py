@@ -9,8 +9,10 @@ from threading import Lock
 from time import monotonic
 from uuid import uuid4
 
+from anylabeling.annotation_schema import SHAPE_ID_FIELD
+
 from .engine import Annotation, RuleEngine, RuleResult, RuleStatus
-from .rules import SHAPE_ID_FIELD
+from .rules import read_annotation as _load_annotation
 
 
 @dataclass(frozen=True)
@@ -126,13 +128,6 @@ def _file_stamp(path):
     return stat.st_mtime_ns, stat.st_size
 
 
-def _load_annotation(path):
-    try:
-        return Annotation.from_json(path.read_bytes())
-    except OSError as exc:
-        return Annotation(source_error=f"无法读取标注 JSON：{exc.strerror}")
-
-
 def _image_path(annotation):
     if isinstance(annotation.document, dict):
         value = annotation.document.get("imagePath")
@@ -205,14 +200,16 @@ class ScanSession:
         keys = tuple(rule.cache_key for rule in rules)
         files = []
         total = len(paths)
-        start = monotonic()
+        # Until stamps are checked the remaining cached and cold files cannot
+        # be distinguished, so mixed scans have no comparable estimate.
+        start = monotonic() if sample is None and not self._cache else None
         if on_progress:
             on_progress(ScanProgress(0, total, rules_total=len(rules)))
         for relative_path in paths:
             if cancelled():
                 break
             remaining = None
-            if files:
+            if files and start is not None:
                 remaining = (
                     (monotonic() - start) / len(files) * (total - len(files))
                 )

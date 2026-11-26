@@ -6,7 +6,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Literal, Optional
 
-SHAPE_ID_FIELD = "xanylabeling_shape_id"
+from anylabeling.annotation_schema import SHAPE_ID_FIELD
+
 MISSING_SHAPE_ID = object()
 ShapeIdentityIssueReason = Literal["missing", "invalid", "duplicate"]
 

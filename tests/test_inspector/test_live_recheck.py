@@ -58,6 +58,26 @@ def move(view, target, dx):
     view.canvas.shape_moved.emit()
 
 
+def test_structural_findings_follow_disk_until_the_current_document_is_saved(
+    labeling, qt_application, tmp_path,
+):
+    inspector, _, label = setup_current(
+        labeling, qt_application, tmp_path, [rectangle("first")],
+    )
+    label.write_text("{broken", encoding="utf-8")
+    inspector.start_scan()
+    wait_for(qt_application, lambda: not inspector.is_scanning)
+    assert rule_rows(inspector, "json_structure")
+
+    move(labeling, labeling.canvas.shapes[0], 55)
+    wait_for(qt_application, lambda: rule_rows(inspector, "image_bounds"))
+    assert rule_rows(inspector, "json_structure")
+    assert label.read_text(encoding="utf-8") == "{broken"
+    labeling.actions.save.trigger()
+    wait_for(qt_application, lambda: not rule_rows(inspector, "json_structure"))
+    assert rule_rows(inspector, "image_bounds")
+
+
 def test_edit_reviews_current_image_and_successful_save_clears_unsaved_source(
     labeling, qt_application, tmp_path, monkeypatch,
 ):

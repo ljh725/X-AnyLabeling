@@ -3,11 +3,15 @@
 import os
 from pathlib import Path
 
+from anylabeling.annotation_schema import SHAPE_ID_FIELD
 from anylabeling.services.inspection.rules import Annotation, json_structure
-from anylabeling.views.labeling.shape_identity import SHAPE_ID_FIELD
 from anylabeling.views.labeling.utils import get_supported_image_extensions
 
 from .results import path_key
+
+OUTPUT_MISMATCH = (
+    "The current labeling output path points to a different annotation."
+)
 
 
 def _same_path(current, target):
@@ -47,11 +51,15 @@ def _open_file(view, path):
     return _same_path(view.filename, path)
 
 
-def _load_target(root, row):
+def _load_target(root, row, *, check_structure=False):
     label = root / row.annotation
     try:
         image = _resolve_image(root, row)
-        if image is not None and row.rule_id != "json_structure":
+        if (
+            image is not None
+            and row.rule_id != "json_structure"
+            and not check_structure
+        ):
             return image, image, None
         annotation = Annotation.from_json(label.read_bytes())
     except OSError:
@@ -70,31 +78,33 @@ def _load_target(root, row):
     return None, None, "Could not resolve the image for this annotation."
 
 
-def navigate(view, root, row):
+def navigate(view, root, row, *, use_scanned_annotation=False):
     """Open a finding's image and select only uniquely identified objects."""
-    image, target, error = _load_target(root, row)
-    if error:
-        return False, error
-    label = root / row.annotation
-    output = Path(view.output_dir) if view.output_dir else image.parent
-    expected = output / image.with_suffix(".json").name
-    if not _same_path(expected, label):
-        return (
-            False,
-            "The current labeling output path points to a different annotation.",
-        )
-
-    current_label = view.get_label_file() if view.filename else None
-    if not (
-        _same_path(view.image_path, image) and _same_path(current_label, label)
-    ):
-        if not _open_file(view, target):
-            return False, "The image was not opened."
     if view.canvas.is_brush_mode:
         return (
             False,
             "Finish the current brush edit before locating a finding.",
         )
+    image, target, error = _load_target(
+        root, row, check_structure=use_scanned_annotation
+    )
+    if error:
+        return False, error
+    label = root / row.annotation
+    output = Path(view.output_dir) if view.output_dir else image.parent
+    expected = output / image.with_suffix(".json").name
+    current_label = view.get_label_file() if view.filename else None
+    if not (
+        _same_path(view.image_path, image) and _same_path(current_label, label)
+    ):
+        if _same_path(expected, label):
+            opened = _open_file(view, target)
+        elif not use_scanned_annotation:
+            return False, OUTPUT_MISMATCH
+        else:
+            opened = view.open_image_with_annotation(str(target), str(label))
+        if not opened:
+            return False, "The image was not opened."
 
     ids = row.stable_ids
     if ids is None:

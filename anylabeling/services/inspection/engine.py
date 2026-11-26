@@ -239,6 +239,8 @@ class _ConfiguredRule:
 
         if not self.enabled:
             return result(RuleStatus.NOT_EXECUTED, "规则未启用")
+        if rule.id == "json_structure" and annotation.saved_source is not None:
+            annotation = annotation.saved_source
         try:
             missing = [
                 _parameter_title(rule, name)

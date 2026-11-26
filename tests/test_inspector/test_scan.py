@@ -128,6 +128,29 @@ def test_bad_json_preserves_other_files_and_coverage_statuses(tmp_path):
     )
 
 
+def test_eta_is_hidden_on_rescans_with_reusable_cached_files(tmp_path):
+    write(tmp_path, "a.json", payload())
+    changed = write(tmp_path, "b.json", payload())
+    write(tmp_path, "c.json", payload())
+    session = ScanSession(tmp_path)
+    engine = RuleEngine()
+    cold = []
+    session.scan(engine, on_progress=cold.append)
+    assert any(
+        0 < event.files_completed < event.files_total
+        and event.remaining_seconds is not None
+        for event in cold
+    )
+    changed.write_text(payload(2), encoding="utf-8")
+    warm = []
+    session.scan(engine, on_progress=warm.append)
+    assert all(
+        event.remaining_seconds is None
+        for event in warm if event.files_completed < event.files_total
+    )
+    assert warm[-1].remaining_seconds == 0
+
+
 def run_worker(worker, timeout_ms=300_000, heartbeat=None):
     loop = QEventLoop()
     deadline = QTimer()

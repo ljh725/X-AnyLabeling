@@ -2,6 +2,7 @@
 
 import json
 import os
+from dataclasses import replace
 from pathlib import Path
 
 from PyQt6 import QtCore, QtWidgets
@@ -10,7 +11,7 @@ from anylabeling.services.auto_labeling.types import AutoLabelingMode
 from anylabeling.services.inspection.configuration import RuleConfiguration
 from anylabeling.services.inspection.engine import RuleCatalog, RuleStatus
 from anylabeling.services.inspection.live_recheck import LiveRecheck
-from anylabeling.services.inspection.rules import Annotation
+from anylabeling.services.inspection.rules import Annotation, read_annotation
 from anylabeling.services.inspection.scan import (
     FileResult,
     ScanSample,
@@ -20,7 +21,7 @@ from anylabeling.services.inspection.scan import (
 from anylabeling.services.inspection.scan_worker import ScanWorker
 
 from .i18n import text
-from .navigation import navigate
+from .navigation import OUTPUT_MISMATCH, navigate
 from .results import (
     IGNORE_REASONS,
     SEVERITIES,
@@ -69,6 +70,7 @@ class InspectorWindow(QtWidgets.QDialog):
         self._pending = []
         self._current = None
         self._history = []
+        self._blocked_location = None
         self._exact_object = None
         self.dataset = None
         self._live_review = LiveRecheck()
@@ -179,7 +181,14 @@ class InspectorWindow(QtWidgets.QDialog):
         self.notice.setTextFormat(QtCore.Qt.TextFormat.PlainText)
         self.notice.hide()
         self.notice.setWordWrap(True)
-        layout.addWidget(self.notice)
+        notice_line = QtWidgets.QHBoxLayout()
+        notice_line.addWidget(self.notice, 1)
+        self.open_annotation_button = self._button(
+            "Open scanned annotation", self._open_scanned_annotation
+        )
+        self.open_annotation_button.hide()
+        notice_line.addWidget(self.open_annotation_button)
+        layout.addLayout(notice_line)
         self.details = QtWidgets.QPlainTextEdit(self)
         self.details.setReadOnly(True)
         self.details.setAccessibleName(self._text("Details"))
@@ -334,12 +343,23 @@ class InspectorWindow(QtWidgets.QDialog):
         self.rule_dialog.deleteLater()
         self.rule_dialog = None
 
-    def save_rule_configuration(self, configuration):
+    def save_rule_configuration(self, configuration, *, engine=None):
         """Persist the validated configuration before using it for scans."""
-        engine = configuration.engine(self.catalog)
+        if engine is None:
+            engine = configuration.engine(self.catalog)
         self._rule_store.save(configuration)
         self.configuration = configuration
         self.engine = engine
+
+    def create_scan_worker(self, engine, *, parent, **scope):
+        """Use the selected project session and phase for a scan or trial."""
+        return ScanWorker(
+            self._session,
+            engine,
+            stage=self.stage.currentData(),
+            parent=parent,
+            **scope,
+        )
 
     @staticmethod
     def _relative_path(path, root):
@@ -373,9 +393,13 @@ class InspectorWindow(QtWidgets.QDialog):
                 )
             ],
         }
+        annotation = replace(
+            Annotation.from_json(json.dumps(document)),
+            saved_source=read_annotation(annotation_path),
+        )
         return ScanSample(
             self._relative_path(annotation_path, self.dataset),
-            Annotation.from_json(json.dumps(document)),
+            annotation,
             bool(view.dirty),
         )
 
@@ -442,7 +466,14 @@ class InspectorWindow(QtWidgets.QDialog):
         )
         source = "Unsaved annotation" if unsaved else "Current image recheck"
         titles = {rule.id: rule.title for rule in self.engine.rules}
-        rows = list(rows_for_file(self.dataset, file, titles, source=source))
+        rows = [
+            (
+                replace(row, source="Saved annotation")
+                if row.rule_id == "json_structure"
+                else row
+            )
+            for row in rows_for_file(self.dataset, file, titles, source=source)
+        ]
         self.problem_model.apply_recheck(
             file.relative_path, rows, unsaved=unsaved
         )
@@ -452,6 +483,8 @@ class InspectorWindow(QtWidgets.QDialog):
         self.live_status.setVisible(unsaved)
 
     def _clear_results(self):
+        self._blocked_location = None
+        self.open_annotation_button.hide()
         self._current = None
         self._history.clear()
         self._pending.clear()
@@ -471,12 +504,7 @@ class InspectorWindow(QtWidgets.QDialog):
             self.status_filter.findData("pending")
         )
         self._titles = {rule.id: rule.title for rule in self.engine.rules}
-        self._worker = ScanWorker(
-            self._session,
-            self.engine,
-            stage=self.stage.currentData(),
-            parent=self,
-        )
+        self._worker = self.create_scan_worker(self.engine, parent=self)
         self._worker.progress.connect(self._scan_progress)
         self._worker.file_completed.connect(self._queue_file)
         self._worker.completed.connect(self._scan_completed)
@@ -664,13 +692,35 @@ class InspectorWindow(QtWidgets.QDialog):
     def _activate_index(self, index):
         row = self._row(index)
         if row is not None and self._navigate(row):
-            if self._current is not None and self._current != row:
-                self._history.append(self._current)
-            self._current = row
-            self._refresh_controls()
+            self._remember_location(row)
 
-    def _navigate(self, row):
-        success, reason = navigate(self.view, self.dataset, row)
+    def _remember_location(self, row):
+        if self._current is not None and self._current != row:
+            self._history.append(self._current)
+        self._current = row
+        self._refresh_controls()
+
+    def _open_scanned_annotation(self):
+        row = self._blocked_location
+        if row is not None and self._navigate(
+            row, use_scanned_annotation=True
+        ):
+            self._remember_location(row)
+
+    def _navigate(self, row, *, use_scanned_annotation=False):
+        success, reason = navigate(
+            self.view,
+            self.dataset,
+            row,
+            use_scanned_annotation=use_scanned_annotation,
+        )
+        can_open = reason == OUTPUT_MISMATCH or (
+            not success
+            and use_scanned_annotation
+            and row == self._blocked_location
+        )
+        self._blocked_location = row if can_open else None
+        self.open_annotation_button.setVisible(can_open)
         self.notice.setText(self._text(reason) if reason else "")
         self.notice.setVisible(bool(reason))
         self.raise_()
@@ -683,7 +733,7 @@ class InspectorWindow(QtWidgets.QDialog):
         if not self._history:
             return
         row = self._history[-1]
-        if self._navigate(row):
+        if self._navigate(row, use_scanned_annotation=True):
             self._current = self._history.pop()
             position = next(
                 (

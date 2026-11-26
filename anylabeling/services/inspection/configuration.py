@@ -172,6 +172,12 @@ class RuleConfiguration:
     @classmethod
     def from_settings(cls, catalog, rules, shared_settings):
         """Validate edited values and fill unset parameters from declarations."""
+        configuration, _ = cls.compile(catalog, rules, shared_settings)
+        return configuration
+
+    @classmethod
+    def compile(cls, catalog, rules, shared_settings):
+        """Return normalized project settings and the engine that validates them."""
         rules = _mapping(rules, "rules")
         declarations = {rule.id: rule for rule in catalog.rules}
         _unknown(rules, declarations, "rules")
@@ -197,8 +203,7 @@ class RuleConfiguration:
         )
         if "count_constraint" in configured:
             tuple(constraints(configured["count_constraint"]["counts"]))
-        settings.engine(catalog)
-        return settings
+        return settings, settings.engine(catalog)
 
     @classmethod
     def from_yaml(cls, catalog, content):

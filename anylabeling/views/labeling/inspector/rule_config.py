@@ -7,7 +7,6 @@ from PyQt6 import QtCore, QtWidgets
 
 from anylabeling.services.inspection.configuration import RuleConfiguration
 from anylabeling.services.inspection.engine import RuleStatus
-from anylabeling.services.inspection.scan_worker import ScanWorker
 
 from .results import rows_for_file
 from .rule_controls import ParameterForm
@@ -291,7 +290,7 @@ class RuleConfigurationDialog(QtWidgets.QDialog):
             )
             edits = self._forms[name].values() if name in self._forms else {}
             rules[name] = values | edits | {"enabled": enabled}
-        return RuleConfiguration.from_settings(
+        return RuleConfiguration.compile(
             self.catalog, rules, self.shared_form.values()
         )
 
@@ -300,7 +299,8 @@ class RuleConfigurationDialog(QtWidgets.QDialog):
         if preset is None:
             return
         try:
-            draft = self._configuration().apply_preset(self.catalog, preset)
+            configuration, _ = self._configuration()
+            draft = configuration.apply_preset(self.catalog, preset)
         except ValueError as exc:
             self._show_message(str(exc))
             return
@@ -343,7 +343,8 @@ class RuleConfigurationDialog(QtWidgets.QDialog):
     def export_configuration(self, path):
         """Write a valid UTF-8 draft YAML atomically."""
         try:
-            data = self._configuration().to_yaml().encode("utf-8")
+            configuration, _ = self._configuration()
+            data = configuration.to_yaml().encode("utf-8")
             target = QtCore.QSaveFile(str(path))
             if not target.open(QtCore.QIODevice.OpenModeFlag.WriteOnly):
                 raise OSError(target.errorString())
@@ -360,7 +361,10 @@ class RuleConfigurationDialog(QtWidgets.QDialog):
 
     def _save(self):
         try:
-            self.inspector.save_rule_configuration(self._configuration())
+            configuration, engine = self._configuration()
+            self.inspector.save_rule_configuration(
+                configuration, engine=engine
+            )
         except (OSError, ValueError) as exc:
             self._show_message(self._text(str(exc)))
             return
@@ -391,7 +395,7 @@ class RuleConfigurationDialog(QtWidgets.QDialog):
         if self.inspector.is_scanning:
             return
         try:
-            engine = self._configuration().engine(self.catalog)
+            _, engine = self._configuration()
         except ValueError as exc:
             self._show_message(str(exc))
             return
@@ -400,12 +404,8 @@ class RuleConfigurationDialog(QtWidgets.QDialog):
         self._trial_label = label
         self.trial_output.setPlainText(self._text("Running trial…"))
         self.trial_output.show()
-        self._worker = ScanWorker(
-            self.inspector._session,
-            engine,
-            stage=self.inspector.stage.currentData(),
-            parent=self,
-            **scope,
+        self._worker = self.inspector.create_scan_worker(
+            engine, parent=self, **scope
         )
         self._worker.completed.connect(self._trial_completed)
         self._worker.failed.connect(self.trial_output.setPlainText)

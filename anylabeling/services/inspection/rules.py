@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
 
-from anylabeling.views.labeling.shape_identity import SHAPE_ID_FIELD
+from anylabeling.annotation_schema import SHAPE_ID_FIELD
 
 
 @dataclass(frozen=True)
@@ -17,6 +17,7 @@ class Annotation:
     parse_error: str | None = None
     source_error: str | None = None
     object_indices: tuple[int, ...] | None = None
+    saved_source: "Annotation | None" = None
 
     @staticmethod
     def from_json(text: str | bytes | None) -> "Annotation":
@@ -53,6 +54,14 @@ class Annotation:
     def with_objects(self, indices):
         """Restrict object iteration while preserving positions and image data."""
         return replace(self, object_indices=tuple(sorted(indices)))
+
+
+def read_annotation(path):
+    """Read source JSON and distinguish I/O failures from malformed content."""
+    try:
+        return Annotation.from_json(path.read_bytes())
+    except OSError as exc:
+        return Annotation(source_error=f"无法读取标注 JSON：{exc.strerror}")
 
 
 @dataclass(frozen=True)

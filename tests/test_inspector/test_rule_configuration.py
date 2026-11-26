@@ -158,6 +158,30 @@ def test_project_configuration_save_export_import_and_isolation(
         reopened.close()
 
 
+def test_configuration_save_compiles_the_rules_once(
+    labeling, qt_application, tmp_path, monkeypatch,
+):
+    from anylabeling.services.inspection import configuration
+
+    labeling.actions.open_inspector.trigger()
+    inspector = labeling.inspector_window
+    inspector.set_dataset(tmp_path)
+    inspector.open_rule_configuration()
+    panel = inspector.rule_dialog
+    compiled = []
+    original = configuration.RuleEngine
+
+    def compile_engine(*args, **kwargs):
+        engine = original(*args, **kwargs)
+        compiled.append(engine)
+        return engine
+
+    monkeypatch.setattr(configuration, "RuleEngine", compile_engine)
+    panel.save_button.click()
+    wait_for(qt_application, lambda: inspector.rule_dialog is None)
+    assert compiled == [inspector.engine]
+
+
 def test_first_n_scan_only_checks_requested_annotation_paths(tmp_path, monkeypatch):
     from anylabeling.services.inspection import scan
 

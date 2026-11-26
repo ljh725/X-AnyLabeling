@@ -329,6 +329,60 @@ def test_navigation_uses_normal_save_prompt_and_cancel_keeps_source(
     assert len(prompts) == 2
 
 
+def test_ignore_survives_an_image_reference_change_and_legacy_settings(
+    labeling, tmp_path,
+):
+    from dataclasses import replace
+
+    from anylabeling.services.inspection.rules import Issue
+    from anylabeling.views.labeling.inspector.results import (
+        IgnoreStore, IssueRow, ProblemModel, _digest, project_key,
+    )
+
+    path = "nested/a.json"
+    rule_id = "json_structure"
+    row = IssueRow(
+        path, "old.png", rule_id, "Structure", "red", Issue("broken"),
+        frozenset(),
+    )
+    settings = labeling.settings
+    old_key = _digest(("old.png", rule_id, []))
+    prefix = f"inspector/ignored/{project_key(tmp_path)}"
+    settings.setValue(f"{prefix}/{old_key}", "normal")
+    store = IgnoreStore(settings, tmp_path)
+    model = ProblemModel(str)
+    model.reset(store)
+    model.append([row])
+    assert store.reason(row) == "normal"
+
+    changed = replace(row, image="new.png")
+    other = replace(row, annotation="elsewhere/a.json", image="new.png")
+    reopened = IgnoreStore(settings, tmp_path)
+    assert reopened.reason(changed) == "normal"
+    assert reopened.reason(other) is None
+    assert reopened.set_reason(changed, None)
+    assert reopened.reason(row) is None
+
+
+def test_discard_restores_scan_rows_arriving_during_a_draft(qt_application):
+    from anylabeling.services.inspection.rules import Issue
+    from anylabeling.views.labeling.inspector.results import IssueRow, ProblemModel
+
+    path = "nested/a.json"
+    scanned = IssueRow(
+        path, "a.png", "image_bounds", "Bounds", "red", Issue("scanned"), frozenset(),
+    )
+    draft = IssueRow(
+        path, "a.png", "image_bounds", "Bounds", "red", Issue("draft"), frozenset(),
+    )
+    model = ProblemModel(str)
+    model.apply_recheck(path, [draft], unsaved=True)
+    model.append([scanned])
+    assert model.rows == [draft]
+    model.discard_draft()
+    assert model.rows == [scanned]
+
+
 def test_delete_first_shape_then_navigate_100_original_results(
     labeling, qt_application, tmp_path, monkeypatch,
 ):
@@ -373,6 +427,71 @@ def test_navigation_with_separate_image_and_output_directories(
     activate_row(inspector, 0)
     assert Path(labeling.image_path) == image
     assert selected_ids(labeling) == ["first", "second"]
+
+
+def test_open_exact_scanned_annotation_from_another_output_directory(
+    labeling, qt_application, tmp_path, monkeypatch,
+):
+    root = tmp_path / "dataset"
+    image, target = write_annotation(root, "nested/sample.json", [
+        shape("target-first"), shape("target-second"),
+    ], images=tmp_path / "images")
+    _, other = write_annotation(root, "sample.json", [shape("wrong")])
+    other_content = other.read_bytes()
+    labeling.output_dir = str(root)
+    assert labeling.load_file(str(image))
+    assert labeling.canvas.shapes[0].xanylabeling_shape_id == "wrong"
+    inspector = scan(labeling, qt_application, root, {"duplicate_boxes": {}})
+
+    labeling._config["auto_save"] = False
+    labeling.set_dirty()
+    monkeypatch.setattr(
+        QtWidgets.QMessageBox, "question",
+        lambda *args: QtWidgets.QMessageBox.StandardButton.Cancel,
+    )
+    activate_row(inspector, 0)
+    assert inspector.open_annotation_button.isVisible()
+    inspector.open_annotation_button.click()
+    assert Path(labeling.get_label_file()) == other
+    assert labeling.dirty
+    monkeypatch.setattr(
+        QtWidgets.QMessageBox, "question",
+        lambda *args: QtWidgets.QMessageBox.StandardButton.Discard,
+    )
+    inspector.open_annotation_button.click()
+    assert Path(labeling.get_label_file()) == target
+    assert Path(labeling.image_path) == image
+    assert selected_ids(labeling) == ["target-first", "target-second"]
+    assert not inspector.open_annotation_button.isVisible()
+    assert labeling.output_dir == str(root)
+
+    labeling._config["auto_save"] = True
+    labeling.canvas.select_shapes([labeling.canvas.shapes[0]])
+    labeling.delete_selected_shape()
+    assert other.read_bytes() == other_content
+    assert [s["xanylabeling_shape_id"] for s in json.loads(
+        target.read_text(encoding="utf-8")
+    )["shapes"]] == ["target-second"]
+
+
+def test_brush_mode_rejects_navigation_before_touching_the_current_image(
+    labeling, qt_application, tmp_path, monkeypatch,
+):
+    a, _ = write_annotation(tmp_path, "a.json", [shape("source")])
+    write_annotation(tmp_path, "b.json", [shape("b-1"), shape("b-2")])
+    assert labeling.load_file(str(a))
+    inspector = scan(labeling, qt_application, tmp_path, {"duplicate_boxes": {}})
+    prompts = []
+    with monkeypatch.context() as patch:
+        patch.setattr(labeling.canvas, "is_brush_mode", True)
+        patch.setattr(labeling, "may_continue", lambda: not prompts.append(True))
+        activate_row(inspector, 0)
+        assert labeling.canvas.is_brush_mode
+    assert not prompts
+    assert Path(labeling.image_path) == a
+    assert inspector.notice.text() == inspector._text(
+        "Finish the current brush edit before locating a finding."
+    )
 
 
 def test_duplicate_serialized_ids_never_select_the_wrong_canvas_object(

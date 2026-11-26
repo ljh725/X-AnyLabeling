@@ -124,12 +124,25 @@ class IssueRow:
 
     @cached_property
     def ignore_key(self):
-        """Key an ignore by image, rule and sorted stable object IDs."""
+        """Key an ignore by annotation, rule and sorted stable object IDs."""
+        return self._ignore_key(self.annotation)
+
+    @cached_property
+    def legacy_ignore_key(self):
+        """Find an existing ignore stored under the old image path key."""
+        return self._ignore_key(self.image_text)
+
+    def _ignore_key(self, path):
         ids = self.stable_ids
         if ids is None:
             return None
-        image_path = os.path.normcase(os.path.normpath(self.image_text))
-        return _digest((image_path, self.rule_id, sorted(ids)))
+        return _digest(
+            (
+                os.path.normcase(os.path.normpath(path)),
+                self.rule_id,
+                sorted(ids),
+            )
+        )
 
 
 def rows_for_file(root, file, titles, *, source="Dataset scan"):
@@ -157,14 +170,34 @@ class IgnoreStore:
 
     def __init__(self, settings, root):
         self._settings = settings
-        self._prefix = f"inspector/ignored/{project_key(root)}"
-        settings.beginGroup(self._prefix)
+        self._legacy_prefix = f"inspector/ignored/{project_key(root)}"
+        self._prefix = f"{self._legacy_prefix}/by_annotation"
+        self._values = self._load(self._prefix)
+        self._legacy = self._load(self._legacy_prefix)
+
+    def _load(self, prefix):
+        settings = self._settings
+        settings.beginGroup(prefix)
         try:
-            self._values = {
-                key: settings.value(key) for key in settings.childKeys()
-            }
+            return {key: settings.value(key) for key in settings.childKeys()}
         finally:
             settings.endGroup()
+
+    def adopt_legacy(self, row):
+        """Migrate a legacy reason while the original image is identifiable."""
+        if not self._legacy:
+            return
+        old_key = row.legacy_ignore_key
+        reason = self._legacy.get(old_key)
+        if not isinstance(reason, str) or reason not in IGNORE_REASONS:
+            return
+        if row.ignore_key not in self._values:
+            self.set_reason(row, reason)
+        if self._settings.status() != QtCore.QSettings.Status.NoError:
+            return
+        self._settings.remove(f"{self._legacy_prefix}/{old_key}")
+        self._settings.sync()
+        self._legacy.pop(old_key)
 
     def reason(self, row):
         """Read the saved reason code for a row."""
@@ -186,6 +219,12 @@ class IgnoreStore:
             self._values[key] = reason
         self._settings.sync()
         return True
+
+
+@dataclass
+class _DraftFindings:
+    annotation: str
+    saved_rows: list[IssueRow]
 
 
 class ProblemModel(QtCore.QAbstractTableModel):
@@ -212,10 +251,15 @@ class ProblemModel(QtCore.QAbstractTableModel):
         """Append completed rows as one table-model insertion."""
         scanned = []
         for row in rows:
+            if self.ignored is not None:
+                self.ignored.adopt_legacy(row)
             if row.annotation in self._saved_rechecks:
                 continue
-            if self._draft is not None and self._draft[0] == row.annotation:
-                self._draft[1].append(row)
+            if (
+                self._draft is not None
+                and self._draft.annotation == row.annotation
+            ):
+                self._draft.saved_rows.append(row)
             else:
                 scanned.append(row)
         rows = scanned
@@ -229,24 +273,27 @@ class ProblemModel(QtCore.QAbstractTableModel):
 
     def apply_recheck(self, path, rows, *, unsaved):
         """Overlay a draft or replace the saved findings for one annotation."""
-        if self._draft is not None and path != self._draft[0]:
+        if self._draft is not None and path != self._draft.annotation:
             self.discard_draft()
         if unsaved and self._draft is None:
-            self._draft = (
+            self._draft = _DraftFindings(
                 path,
                 [row for row in self.rows if row.annotation == path],
             )
         elif not unsaved:
             self._draft = None
             self._saved_rechecks.add(path)
+        if self.ignored is not None:
+            for row in rows:
+                self.ignored.adopt_legacy(row)
         self._replace_file(path, rows)
 
     def discard_draft(self):
         """Restore the saved findings when leaving a draft's image."""
         if self._draft is not None:
-            path, rows = self._draft
+            draft = self._draft
             self._draft = None
-            self._replace_file(path, rows)
+            self._replace_file(draft.annotation, draft.saved_rows)
 
     def _replace_file(self, path, rows):
         first = next(

@@ -2,9 +2,10 @@
 
 from dataclasses import replace
 
+from anylabeling.annotation_schema import SHAPE_ID_FIELD
+
 from .engine import RuleStatus
 from .group_rules import is_valid_group_id, orphan_recheck_indices
-from .rules import SHAPE_ID_FIELD
 
 
 def _same_value(before, after):
@@ -171,6 +172,9 @@ def _has_same_structure(before, after):
 
 
 def _same_sources(rule, previous, annotation):
+    if rule.id == "json_structure":
+        previous = previous.saved_source or previous
+        annotation = annotation.saved_source or annotation
     if rule.declaration.scope == "file":
         return _has_same_structure(previous, annotation)
     if "image_size" in rule.declaration.requires_source:

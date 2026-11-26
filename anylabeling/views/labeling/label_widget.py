@@ -3627,10 +3627,7 @@ class LabelingWidget(LabelDialog):
         self._update_history_actions()
 
         if self._config["auto_save"]:
-            label_file = osp.splitext(self.image_path)[0] + ".json"
-            if self.output_dir:
-                label_file_without_path = osp.basename(label_file)
-                label_file = self.output_dir + "/" + label_file_without_path
+            label_file = self.get_label_file()
             if self.save_labels(label_file):
                 self.dirty = False
                 if (
@@ -7995,7 +7992,21 @@ class LabelingWidget(LabelDialog):
         if next_files:
             self.next_files_changed.emit(next_files)
 
-    def load_file(self, filename=None):  # noqa: C901
+    def open_image_with_annotation(self, filename, annotation_path):
+        """Open a specific image and annotation after the normal save prompt."""
+        if not LabelFile.is_label_file(annotation_path):
+            return False
+        if not self.may_continue():
+            return False
+        loaded = self.load_file(filename, annotation_path=annotation_path)
+        if loaded:
+            with QtCore.QSignalBlocker(self.file_list_widget):
+                self.file_list_widget.setCurrentRow(
+                    self.fn_to_index.get(str(filename), -1)
+                )
+        return loaded
+
+    def load_file(self, filename=None, *, annotation_path=None):  # noqa: C901
         """Load the specified file, or the last opened file if None."""
 
         if filename and str(filename) != str(self.filename):
@@ -8018,9 +8029,13 @@ class LabelingWidget(LabelDialog):
         # self.inform_next_files(filename)
 
         # Changing file_list_widget loads file
-        if str(filename) in self.fn_to_index and (
-            self.file_list_widget.currentRow()
-            != self.fn_to_index[str(filename)]
+        if (
+            annotation_path is None
+            and str(filename) in self.fn_to_index
+            and (
+                self.file_list_widget.currentRow()
+                != self.fn_to_index[str(filename)]
+            )
         ):
             self.file_list_widget.setCurrentRow(
                 self.fn_to_index[str(filename)]
@@ -8045,7 +8060,9 @@ class LabelingWidget(LabelDialog):
         # assumes same name, but json extension
         label_file = osp.splitext(filename)[0] + ".json"
         image_dir = None
-        if self.output_dir:
+        if annotation_path is not None:
+            label_file = str(annotation_path)
+        elif self.output_dir:
             image_dir = osp.dirname(filename)
             label_file_without_path = osp.basename(label_file)
             label_file = self.output_dir + "/" + label_file_without_path
@@ -8054,6 +8071,8 @@ class LabelingWidget(LabelDialog):
             os.stat(label_file)
             label_exists = True
         except FileNotFoundError:
+            if annotation_path is not None:
+                return False
             label_exists = False
         except OSError as e:
             self.error_message(
@@ -8167,7 +8186,11 @@ class LabelingWidget(LabelDialog):
         self.load_flags(flags)
 
         # load shapes
-        if self._config["keep_prev"] and self.no_shape():
+        if (
+            annotation_path is None
+            and self._config["keep_prev"]
+            and self.no_shape()
+        ):
             self.load_shapes(
                 prev_shapes, replace=False, update_last_label=False
             )
