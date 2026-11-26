@@ -1,7 +1,11 @@
 # CUSTOM-131 Inspector 检查规则分组与问题处理
 
-- 状态为 **实施中**。规则分组、问题列表和自动复查于 2026-11-23 确认，双击定位、规则口径和首批后端于 2026-11-24 记录（Asia/Shanghai）。
+- 状态为 **已验证**（OpenSpec 变更 `inspector-rule-templates` 37/37 已完成并归档；屏幕四角点项目配置拆出至独立变更 `configure-inspector-screen-project` 跟踪）。规则分组、问题列表和自动复查于 2026-11-23 确认，双击定位、规则口径和首批后端于 2026-11-24 记录（Asia/Shanghai）。
 - 方案保存在 `codex/4.2.1/inspector-rule-inventory`，基线为历史规则总表提交 `7062486f`。
+
+## 2026-11-26 屏幕配置拆分与 OpenSpec 归档
+
+通过 [优化与校准报告](../../reports/inspector_scan_optimization_20261126/README.md) 复核全部改动后，将尚未确认四角点原始标签与实例关联的屏幕项目配置拆出为独立 OpenSpec 变更 [configure-inspector-screen-project](../../openspec/changes/configure-inspector-screen-project/proposal.md)，将 `CUSTOM-131` 状态转为**已验证**，完成 `inspector-rule-templates`（37/37）归档并同步六份主规格至 `openspec/specs/`。[归档任务](../../openspec/changes/archive/2026-11-26-inspector-rule-templates/tasks.md)
 
 ## 2026-11-26 共享盘扫描优化与课堂阈值复测
 
@@ -25,11 +29,11 @@
 
 课堂 `group1` 提供可导入项目配置。9,395 份标注确认了 6 个动作类别、全矩形及空分组号，按一人一个动作登记 15 对共享互斥关系。允许名单会提示清理残留的 `dele` 标签。
 
-顶边向下延伸分支在通用设置中默认关闭。课堂项目正式模式显式启用该分支，并把横向中心偏差上限设为 0.05。真实样本验证保留了确认的同人重框和异类同坐标冲突，两对正常遮挡均未命中。屏幕数据只确认了矩形类别，四角点标签和实例关联待核对。真实全量扫描与编辑后复查待第 9.2 项验收。[项目配置](../../openspec/changes/inspector-rule-templates/project-configs/README.md) · [校准与复核](../../reports/inspector_classroom_calibration_20261125/README.md)
+顶边向下延伸分支在通用设置中默认关闭。课堂项目正式模式显式启用该分支，并把横向中心偏差上限设为 0.05。真实样本验证保留了确认的同人重框和异类同坐标冲突，两对正常遮挡均未命中。屏幕数据只确认了矩形类别，四角点标签和实例关联待核对。真实全量扫描与编辑后复查待第 9.2 项验收。[项目配置](../../openspec/changes/archive/2026-11-26-inspector-rule-templates/project-configs/README.md) · [校准与复核](../../reports/inspector_classroom_calibration_20261125/README.md)
 
 ## 2026-11-25 课堂动作校准样本
 
-逐图复核后登记 5 对真实框，覆盖同类顶边对齐向下延伸、异类近同坐标和正常遮挡。异类样本来自同项目的早期标注，保留原始类别名。清单记录相对于项目根目录的原图、标注、图像目录和从零开始的对象索引。校准工具已在真实目录布局上核对关联并读取全部五对。[真实样本清单](../../openspec/changes/inspector-rule-templates/samples/classroom-action-calibration.json) · [筛选与核验记录](../../reports/inspector_real_samples_20261125/README.md)
+逐图复核后登记 5 对真实框，覆盖同类顶边对齐向下延伸、异类近同坐标和正常遮挡。异类样本来自同项目的早期标注，保留原始类别名。清单记录相对于项目根目录的原图、标注、图像目录和从零开始的对象索引。校准工具已在真实目录布局上核对关联并读取全部五对。[真实样本清单](../../openspec/changes/archive/2026-11-26-inspector-rule-templates/samples/classroom-action-calibration.json) · [筛选与核验记录](../../reports/inspector_real_samples_20261125/README.md)
 
 ## 2026-11-25 验收与交付
 
@@ -45,7 +49,7 @@
 
 ## 2026-11-25 项目配置与样本准备
 
-A0 part1 的分组数据有独立可导入配置，包含 3 个矩形类别和 17 个关键点类别，配置分组必填、组内关键点唯一、三类矩形的分组数量上限及关键点主体。针对使用精确 `Pen` 类别的项目提供包含检查配置。[项目配置](../../openspec/changes/inspector-rule-templates/project-configs/README.md)
+A0 part1 的分组数据有独立可导入配置，包含 3 个矩形类别和 17 个关键点类别，配置分组必填、组内关键点唯一、三类矩形的分组数量上限及关键点主体。针对使用精确 `Pen` 类别的项目提供包含检查配置。[项目配置](../../openspec/changes/archive/2026-11-26-inspector-rule-templates/project-configs/README.md)
 
 校准命令可以从单独指定的项目根目录解析清单相对路径，并核对清单原图与标注 JSON 的关联。迁移工具检查 CSV 与规则声明间的唯一去向、拆分、移出原因和预设引用。课堂动作真实样本、类别和屏幕角点映射继续按第 1 节清单核对。[准备验证](../../reports/inspector_preparation_20261125/README.md)
 

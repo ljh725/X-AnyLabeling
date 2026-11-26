@@ -4,11 +4,11 @@ Inspector 在 2026-11-18 整体退役，原因之一是规则按"场景"分派�
 
 本次重建先固定规则的单一来源，再按规则声明生成界面与执行条件。
 
-设计与口径见 [CUSTOM-131](../../../docs/custom_changes/2026-11-23-inspector-rule-grouping.md)。
+设计与口径见 [CUSTOM-131](../../../../docs/custom_changes/2026-11-23-inspector-rule-grouping.md)。
 
 ## What Changes
 
-- 以应用内置的 [Inspector 规则声明](../../../anylabeling/configs/inspector_rules.yaml) 作为 19 条规则的唯一来源，声明检查对象、范围、严重度、执行条件、参数与历史来源。
+- 以应用内置的 [Inspector 规则声明](../../../../anylabeling/configs/inspector_rules.yaml) 作为 19 条规则的唯一来源，声明检查对象、范围、严重度、执行条件、参数与历史来源。
 - 建立 `rule-migration.csv`：52 条历史明细逐行登记归并去向，含 4 条拆分来源和 12 条移出范围。
 - 规则不再按场景分派。原来的三个场景降为预设：只提供初始勾选与参数，不参与运行时决定。
 - 规则执行条件改为声明：缺配置记「未执行」，数据无该特征记「不适用」，规则异常记「异常」，三者都不计入通过。

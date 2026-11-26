@@ -1,15 +1,20 @@
 # OpenSpec 当前状态与历史记录
 
-更新于 2026-11-23。当前 4 个活动目录，合计 42/47，5 项未勾。各源 `tasks.md` 保留实际状态。
+更新于 2026-11-26。当前 5 个活动目录，合计 42/51，9 项未勾。各源 `tasks.md` 保留实际状态。
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
+| [configure-inspector-screen-project](changes/configure-inspector-screen-project/tasks.md) | 0/4 | 自 `inspector-rule-templates` 拆出的屏幕四角点项目配置，待核对含角点样本后填写与验证 |
 | [remove-inspector-and-dense-review](changes/remove-inspector-and-dense-review/tasks.md) | 15/15 | 已实施并同步九份增量。Windows 完整范围的 14 个失败项均有基线记录。变更待归档 |
 | [fix-windows-training-stop](changes/fix-windows-training-stop/tasks.md) | 0/5 | 训练停止问题已复现，修复方案待实施 |
 | [stabilize-maintenance-baseline](changes/stabilize-maintenance-baseline/tasks.md) | 9/9 | 维护规格校正及 Windows 训练停止对照完成 |
 | [organize-maintenance-baseline](changes/organize-maintenance-baseline/tasks.md) | 18/18 | 维护整理完成。原完整回归 20 个失败保留在该批次证据中 |
 
 [原密集复核](changes/archive/2026-11-18-add-dense-annotation-review-workflow/retirement-20261118.md)和[界面打磨](changes/archive/2026-11-18-polish-inspector-dense-review-ui/retirement-20261118.md)随产品退役封存，分别保持 61/66 和 20/20。旧增量和验收缺口随各自归档保留。[CUSTOM-126](../docs/custom_changes/2026-11-18-remove-inspector-and-dense-review.md)
+
+## Inspector 规则分组与问题处理已归档（屏幕配置已拆出）
+
+2026-11-26 将屏幕四角点项目配置拆出至独立变更 [configure-inspector-screen-project](changes/configure-inspector-screen-project/tasks.md)（0/4），其余 37/37 项已完成，[inspector-rule-templates](changes/archive/2026-11-26-inspector-rule-templates/tasks.md) 已归档并同步六份主规格（[rule-declaration](specs/inspector-rule-declaration/spec.md)、[rule-migration](specs/inspector-rule-migration/spec.md)、[scan-execution](specs/inspector-scan-execution/spec.md)、[issue-list](specs/inspector-issue-list/spec.md)、[result-navigation](specs/inspector-result-navigation/spec.md)、[live-recheck](specs/inspector-live-recheck/spec.md)）。[CUSTOM-131](../docs/custom_changes/2026-11-23-inspector-rule-grouping.md)
 
 ## 重叠矩形拖边已归档
 

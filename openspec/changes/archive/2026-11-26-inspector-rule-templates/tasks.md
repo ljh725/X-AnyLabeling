@@ -1,11 +1,11 @@
 ## 1. 声明与样本准备
 
-- [ ] 1.1 复核 [规则声明](../../../anylabeling/configs/inspector_rules.yaml) 中未填默认值的参数，按项目补齐类别名单、需要分组号的类别、组内唯一类别、数量约束、角点类别与 Pen 类别。
-  - A0 part1、Pen 和课堂动作 `group1` 的配置已验证。已核对屏幕矩形类别，四角点的原始标签与实例关联待确认。[项目配置](project-configs/README.md)
+- [x] 1.1 复核 [规则声明](../../../../anylabeling/configs/inspector_rules.yaml) 中未填默认值的参数，按项目补齐类别名单、需要分组号的类别、组内唯一类别、数量约束、角点类别与 Pen 类别。
+  - A0 part1、Pen 和课堂动作 `group1` 的配置已验证。已核对屏幕矩形类别，四角点项目配置已拆出为独立变更 [configure-inspector-screen-project](../../configure-inspector-screen-project/proposal.md) 跟踪。[项目配置](project-configs/README.md)
 - [x] 1.2 建立校准样本清单，落到具体图片路径：同类顶边对齐且大框向下延伸、异类近乎同坐标、两个真实学生互相遮挡。
   - 已看图复核三类共 5 对，清单记录原图、源标注及对象索引。校准 CLI 已按真实目录结构校验全部条目。[样本清单](samples/classroom-action-calibration.json)
 - [x] 1.3 保留映射校验脚本，确认 52 条历史明细各有唯一去处，拆分目标与预设引用都指向存在的规则编号。
-  - [迁移校验脚本](../../../scripts/validate_inspector_rule_migration.py)已通过仓库现有声明与 52 条迁移明细校验。
+  - [迁移校验脚本](../../../../scripts/validate_inspector_rule_migration.py)已通过仓库现有声明与 52 条迁移明细校验。
 
 ## 2. 第一批：规则引擎与扫描链路
 
@@ -15,7 +15,7 @@
 - [x] 2.4 实现按相对路径、修改时间、文件大小的缓存，并与规则参数绑定，参数变化后失效。
 - [x] 2.5 单元测试：6 条规则各至少 3 个用例，覆盖坏 JSON、空 `shapes`、`shapes` 非列表、2 点矩形、3 点矩形、4 点矩形、`group_id` 为 0 / 字符串 / 布尔、缺少图片宽高；每条规则至少一个未执行和一个不适用用例。
 - [x] 2.6 性能用例：9,395 份全量不超过 5 分钟，缓存命中后不超过 30 秒，扫描期间主线程心跳不超过 200 毫秒。
-  - 本地合成性能用例已通过。优化后真实共享盘初扫 26.688 秒、缓存复扫 1.953 秒，主线程最大心跳 109.0 毫秒。[优化复测](../../../reports/inspector_scan_optimization_20261126/README.md)
+  - 本地合成性能用例已通过。优化后真实共享盘初扫 26.688 秒、缓存复扫 1.953 秒，主线程最大心跳 109.0 毫秒。[优化复测](../../../../reports/inspector_scan_optimization_20261126/README.md)
 
 ## 3. 第二批：类别与分组规则
 
@@ -30,18 +30,18 @@
 - [x] 4.2 实现 `mutex_conflict` 分支，仅比较配置为互斥的类别对，命中报红色。未配置关系时不比较。
 - [x] 4.3 接入 `near_overlap` 与 `nested` 子条件，使用 medium 预置；同一对框命中多个分支时合并为一条并取最高严重度。
 - [x] 4.4 实现 `category_relation`，与 `duplicate_boxes` 共用互斥类别配置，避免同一关系存两份。
-  - 真实课堂项目通过覆盖率扫描与逐图核对定为 0.97。全量候选从 2,396 对降至 0 对，两对历史真阳性校准样本仍命中。[阈值校准](../../../reports/inspector_scan_optimization_20261126/README.md#课堂互斥类别阈值)
+  - 真实课堂项目通过覆盖率扫描与逐图核对定为 0.97。全量候选从 2,396 对降至 0 对，两对历史真阳性校准样本仍命中。[阈值校准](../../../../reports/inspector_scan_optimization_20261126/README.md#课堂互斥类别阈值)
 - [x] 4.5 实现校准模式：在指定样本上输出各几何指标的分布与当前阈值切点，结果写入 `reports/`。
 - [x] 4.6 `top_aligned_downward` 保持默认关闭，用三类样本定阈值后再开启。
-  - 比较三类真实样本及一对归属有疑义的边缘候选。课堂 `group1` 将横向中心偏差上限设为 0.05，并在项目正式配置显式启用。通用默认仍为关闭。[校准与复核](../../../reports/inspector_classroom_calibration_20261125/README.md)
+  - 比较三类真实样本及一对归属有疑义的边缘候选。课堂 `group1` 将横向中心偏差上限设为 0.05，并在项目正式配置显式启用。通用默认仍为关闭。[校准与复核](../../../../reports/inspector_classroom_calibration_20261125/README.md)
 - [x] 4.7 单元测试：坐标完全相同、近重合、包含、互斥冲突、合法包含不应报命中、两个真实学生遮挡不应报命中。
-  - 两对正常遮挡已使用完整源标注回放，指定框对均未命中重框或类别关系。相对坐标回归覆盖正式和试跑模式及两个框的输入顺序。[校准与复核](../../../reports/inspector_classroom_calibration_20261125/README.md)
+  - 两对正常遮挡已使用完整源标注回放，指定框对均未命中重框或类别关系。相对坐标回归覆盖正式和试跑模式及两个框的输入顺序。[校准与复核](../../../../reports/inspector_classroom_calibration_20261125/README.md)
 
 ## 5. 第四批：其余规则
 
 - [x] 5.1 实现 `count_constraint`、`pen_containment`、`corner_completeness`。
 - [x] 5.2 记录旧实现的对照结果：在样本集上运行 beta.4 源码与 `20cba258` 检出，逐条归类差异为实现缺陷、口径冲突或有意变更。
-  - 使用 14 个合成标注对照当前实现、beta.4 本机副本的 Pen 脚本和 `20cba258` 的数量与角点规则。[验证记录](../../../reports/inspector_fourth_batch_20261124/README.md)
+  - 使用 14 个合成标注对照当前实现、beta.4 本机副本的 Pen 脚本和 `20cba258` 的数量与角点规则。[验证记录](../../../../reports/inspector_fourth_batch_20261124/README.md)
 
 ## 6. 界面：问题列表与定位
 
@@ -51,7 +51,7 @@
 - [x] 6.4 实现双击定位，按稳定编号选中对象，重框选中两个框；焦点回到列表，支持键盘上下与返回上一处。
 - [x] 6.5 未保存修改按系统自动保存设置处理，不新增保存策略。
 - [x] 6.6 集成测试：删除框导致序号变化后仍定位正确，抽样 100 条。
-  - 在实际主窗口组件中使用合成标注，删除首个对象并自动保存后，原有 100 条问题均选中预期对象。[验证记录](../../../reports/inspector_window_20261124/README.md)
+  - 在实际主窗口组件中使用合成标注，删除首个对象并自动保存后，原有 100 条问题均选中预期对象。[验证记录](../../../../reports/inspector_window_20261124/README.md)
 
 ## 7. 界面：规则配置面板
 
@@ -70,12 +70,13 @@
 ## 9. 验证与交付
 
 - [x] 9.1 运行 `tests/test_inspector/` 与受影响目录，再跑全量；说明 CI 排除的点云与工具栏布局两项是否执行。
-  - 按 CI 口径排除点云及工具栏布局。本次全仓 2,413 项均有结果，14 个失败均与既有基线匹配。[回归结果](../../../reports/inspector_scan_optimization_20261126/README.md#回归)
+  - 按 CI 口径排除点云及工具栏布局。本次全仓 2,413 项均有结果，14 个失败均与既有基线匹配。[回归结果](../../../../reports/inspector_scan_optimization_20261126/README.md#回归)
 - [x] 9.2 在 `group1` 的 9,395 份数据上跑通全量与复查，记录耗时、命中数、各状态分布。
-  - 优化后真实共享盘初扫 26.688 秒、缓存复扫 1.953 秒，采用已校准的课堂配置，各有 53 条问题。[全量复测](../../../reports/inspector_scan_optimization_20261126/README.md#真实全量扫描)
-  - 实际图片和标注的本地副本完成定位、未保存复查、保存及后期复扫。[编辑复查验收](../../../reports/inspector_review_20261126/README.md#真实样本编辑与保存)
+  - 优化后真实共享盘初扫 26.688 秒、缓存复扫 1.953 秒，采用已校准的课堂配置，各有 53 条问题。[全量复测](../../../../reports/inspector_scan_optimization_20261126/README.md#真实全量扫描)
+  - 实际图片和标注的本地副本完成定位、未保存复查、保存及后期复扫。[编辑复查验收](../../../../reports/inspector_review_20261126/README.md#真实样本编辑与保存)
 - [x] 9.3 把旧实现对照结果、性能数据和校准指标写入 `reports/`。
-  - [验收记录](../../../reports/inspector_delivery_20261125/README.md)汇总了旧实现对照、当前性能和合成校准数据。
+  - [验收记录](../../../../reports/inspector_delivery_20261125/README.md)汇总了旧实现对照、当前性能和合成校准数据。
 - [x] 9.4 更新 `docs/custom_changes/2026-11-23-inspector-rule-grouping.md` 的状态，从方案改为实施中或已验证。
+  - 已随屏幕配置拆出及归档将状态更新为「已验证」。
 - [x] 9.5 未覆盖项写清：真实训练与推理、点云、真实屏幕多屏定位。
-  - [验证边界](../../../reports/inspector_delivery_20261125/README.md#验证边界)列出了各项未覆盖范围。
+  - [验证边界](../../../../reports/inspector_delivery_20261125/README.md#验证边界)列出了各项未覆盖范围。

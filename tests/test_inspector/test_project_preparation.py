@@ -15,7 +15,8 @@ from anylabeling.services.inspection.rules import Annotation
 REPO = Path(__file__).resolve().parents[2]
 DECLARATIONS = REPO / "anylabeling/configs/inspector_rules.yaml"
 MIGRATION = (
-    REPO / "openspec/changes/inspector-rule-templates/rule-migration.csv"
+    REPO
+    / "openspec/changes/archive/2026-11-26-inspector-rule-templates/rule-migration.csv"
 )
 PROJECTS = MIGRATION.parent / "project-configs"
 

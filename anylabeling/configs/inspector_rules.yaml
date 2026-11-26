@@ -4,12 +4,12 @@
 # 执行条件，因此不要在其他地方维护第二份规则表。
 #
 # 来源：docs/custom_changes/2026-11-23-inspector-rule-grouping.md
-# 明细：openspec/changes/inspector-rule-templates/rule-migration.csv
+# 明细：openspec/changes/archive/2026-11-26-inspector-rule-templates/rule-migration.csv
 # 版本：inspector-rules/v1（2026-11-24）
 
 schema_version: 1
-status: 实施中
-updated: "2026-11-24"
+status: 已验证
+updated: "2026-11-26"
 
 # ---------------------------------------------------------------------------
 # 运行状态

@@ -11,7 +11,8 @@ import yaml
 _REPO = Path(__file__).resolve().parents[1]
 _DECLARATIONS = _REPO / "anylabeling/configs/inspector_rules.yaml"
 _MIGRATION = (
-    _REPO / "openspec/changes/inspector-rule-templates/rule-migration.csv"
+    _REPO
+    / "openspec/changes/archive/2026-11-26-inspector-rule-templates/rule-migration.csv"
 )
 _HISTORICAL_COUNT = 52
 _CSV_FIELDS = {"序号", "旧编号", "新规则", "拆分部分", "处置", "迁移说明"}
