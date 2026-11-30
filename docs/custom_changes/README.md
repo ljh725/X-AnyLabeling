@@ -20,6 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-134 | 标签管理器扫描进度与取消 | 已验证，专项通过，标注目录无新增失败 | [定制记录](2026-11-30-label-manager-responsive-init.md) |
 | CUSTOM-133 | 精简标注加载时的 Shape ID 日志 | 已验证，定向 23 项通过 | [定制记录](2026-11-26-shape-id-load-log.md) |
 | CUSTOM-132 | 批量补全标注对象 ID | 已验证，Windows 离屏专项 35 项通过 | [定制记录](2026-11-26-shape-id-batch-manager.md) |
 | CUSTOM-131 | Inspector 检查规则分组与问题处理 | 已验证，课堂真实验收、共享盘扫描性能与批次留存已验证，OpenSpec 已归档；屏幕四角点配置已拆出至 [configure-inspector-screen-project](../../openspec/changes/configure-inspector-screen-project/proposal.md) | [技术文档](2026-11-23-inspector-rule-grouping.md) · [OpenSpec 归档任务](../../openspec/changes/archive/2026-11-26-inspector-rule-templates/tasks.md) |
