@@ -4464,9 +4464,12 @@ class LabelingWidget(LabelDialog):
         )[0]
 
     def label_manager(self):
+        """Open the label manager after the annotation scan succeeds."""
         modify_label_dialog = LabelModifyDialog(
             parent=self, opacity=LABEL_OPACITY
         )
+        if getattr(modify_label_dialog, "_scan_canceled", False):
+            return
         result = modify_label_dialog.exec()
         if result == QtWidgets.QDialog.DialogCode.Accepted:
             if self.filename and modify_label_dialog.annotations_changed:
