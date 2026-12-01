@@ -1,0 +1,53 @@
+﻿序号,规则名称,版本,历史入口,旧编号,分类_矩形单类,分类_矩形多类,分类_人体框＋点,新规则,拆分部分,处置,迁移说明
+1,标签名称检查,4.0.0-beta.4,Inspector 常规,label_in_allowlist,适用,适用,适用,label_allowlist,,merge,类别名单改为可配置的 allowlist
+2,同组标签唯一,4.0.0-beta.4,Inspector 常规,group_label_uniqueness,有条件,有条件,适用,group_member_unique,,merge,并入组内成员唯一
+3,人体框分组号必填,4.0.0-beta.4,Inspector 常规,person_rect_requires_group_id,有条件,有条件,适用,group_id_required,,merge,人体类别名单改为 labels 配置
+4,分组号合法性,4.0.0-beta.4,Inspector 常规,group_id_valid,有条件,有条件,适用,group_id_valid,,keep,沿用编号与语义
+5,头框与脸框分组号必填,4.0.0-beta.4,Inspector 常规,head_face_group_id_required,专项,有条件,有条件,group_id_required,,merge,由 labels 配置覆盖
+6,同组头框与脸框唯一,4.0.0-beta.4,Inspector 常规,head_face_group_id_uniqueness,专项,有条件,有条件,group_member_unique,,merge,由 unique_labels 配置覆盖
+7,类别与形状匹配,4.0.0-beta.4,Inspector 常规,label_shape_type_binding,适用,适用,适用,shape_type_binding,,merge,与 L1-02 及 4.2.1 同名规则合并
+8,关键点的主体组,4.0.0-beta.4,Inspector 常规,group_id_keypoint_integrity,专项,专项,适用,group_orphan,,merge,聚合范围由数据集改为单图
+9,标注字段必填,4.0.0-beta.4,Inspector 常规,required_field_not_empty,适用,适用,适用,required_fields,,merge,与 L1-01 及 label_required 合并
+10,指定矩形类别在组内唯一,4.0.0-beta.4,Inspector 常规,group_id_uniqueness,有条件,有条件,有条件,group_member_unique,,merge,聚合范围改为单图
+11,标注属性一致,4.0.0-beta.4,Inspector 常规,attribute_consistency,有条件,有条件,有条件,attribute_consistency,,keep,默认关闭
+12,标签不能为空,4.0.0-beta.4,Inspector L1,L1-01,适用,适用,适用,required_fields,,merge,并入必填字段
+13,类别与形状匹配,4.0.0-beta.4,Inspector L1,L1-02,适用,适用,适用,shape_type_binding,,merge,标签契约改为配置
+14,坐标点数量下限,4.0.0-beta.4,Inspector L1,L1-03,适用,适用,适用,points_count,,merge,最小点数改为允许集合
+15,人体相关矩形分组必填,4.0.0-beta.4,Inspector L1,L1-04,有条件,有条件,适用,group_id_required; group_id_valid,必填部分→group_id_required；合法性部分→group_id_valid,split,一旧对两新
+16,矩形几何有效,4.0.0-beta.4,Inspector L1,L1-05,适用,适用,适用,bbox_geometry_valid,,merge,与 4.2.1 同类规则合并
+17,人脸框与头框配对,4.0.0-beta.4,Inspector L2,L2-01,专项,有条件,有条件,,,move_out,人体专项移出本次范围
+18,人脸框伸出头框,4.0.0-beta.4,Inspector L2,L2-02,专项,有条件,有条件,,,move_out,人体专项移出本次范围
+19,人脸框与头框面积比例,4.0.0-beta.4,Inspector L2,L2-03,专项,有条件,有条件,,,move_out,人体专项移出本次范围
+20,脸框与头框中心偏移,4.0.0-beta.4,Inspector L2,L2-04,专项,有条件,有条件,,,move_out,人体专项移出本次范围
+21,头框与人体框配对,4.0.0-beta.4,Inspector L2,L2-05,专项,有条件,有条件,,,move_out,人体专项移出本次范围
+22,头框位置相对人体异常,4.0.0-beta.4,Inspector L2,L2-06,专项,有条件,有条件,,,move_out,人体专项移出本次范围
+23,头框与人体框面积比例,4.0.0-beta.4,Inspector L2,L2-07,专项,有条件,有条件,,,move_out,人体专项移出本次范围
+24,跨类别框大小顺序,4.0.0-beta.4,Inspector L2,L2-08,专项,有条件,有条件,,,move_out,人体专项移出本次范围
+25,已标关键点越出人体框,4.0.0-beta.4,Inspector L2,L2-09,专项,专项,适用,,,move_out,人体专项移出本次范围
+26,人体关键点垂直分区,4.0.0-beta.4,Inspector L2,L2-10,专项,专项,有条件,,,move_out,人体专项移出本次范围
+27,头部关键点远离脸框或头框,4.0.0-beta.4,Inspector L2,L2-11,专项,专项,有条件,,,move_out,人体专项移出本次范围
+28,单图类别数量异常,4.0.0-beta.4,Inspector L2,L2-12,有条件,有条件,有条件,,,move_out,数量分布移出本次范围，依赖历史统计基线
+29,同类重复矩形,4.0.0-beta.4,Inspector L2,L2-13,适用,适用,适用,duplicate_boxes,,merge,阈值存为历史基线
+30,高风险重复框,4.0.0-beta.4,双屏重复框,HIGH_RISK,适用,适用,有条件,duplicate_boxes,,merge,合并为坐标相同与近重合的红色子条件
+31,疑似重复框,4.0.0-beta.4,双屏重复框,SUSPICIOUS,适用,适用,有条件,duplicate_boxes,,merge,合并为黄色子条件
+32,矩形坐标完全相同,4.0.0-beta.4,独立标注脚本,exact_coordinates,适用,适用,有条件,duplicate_boxes,,merge,首版必须检出
+33,小框被大框包住,4.0.0-beta.4,独立标注脚本,nested,适用,适用,有条件,duplicate_boxes,,merge,包含率成为 nested 子条件参数
+34,矩形高重叠,4.0.0-beta.4,独立标注脚本,high_iou,适用,适用,有条件,duplicate_boxes,,merge,并入 near_overlap 子条件
+35,顶边对齐且较大框向下伸长,4.0.0-beta.4,独立标注脚本,top_aligned_downward,适用,适用,有条件,duplicate_boxes,,merge,子条件默认关闭，阈值待三类样本校准
+36,Pen 类矩形包含清理,4.0.0-beta.4,独立标注脚本,pen_containment,有条件,有条件,专项,pen_containment,,keep,类别名改为参数
+37,关键点与矩形坐标格式,4.0.0-beta.4,独立标注脚本,pose_coordinates,适用,适用,适用,coordinate_format; points_count,结构与类型→coordinate_format；点数→points_count,split,一旧对两新
+38,坐标越过图片边界,4.0.0-beta.4,独立标注脚本,pose_image_bounds,适用,适用,适用,image_bounds,,merge,缺宽高记为未执行
+39,人体类别与形状检查,4.0.0-beta.4,独立标注脚本,pose_labels_shapes,有条件,有条件,适用,label_allowlist; shape_type_binding,类别名单→label_allowlist；形状→shape_type_binding,split,一旧对两新
+40,人体分组完整性,4.0.0-beta.4,独立标注脚本,pose_groups,专项,有条件,适用,group_id_required; group_id_valid; group_member_unique; group_orphan,组号→前两条；组内重复→第三条；无主点→第四条,split,一旧对四新
+41,标注 JSON 结构,4.0.0-beta.4,独立标注脚本,pose_json_structure,适用,适用,适用,json_structure,,merge,
+42,标签必填,4.2.1,退役前 Inspector,label_required,适用,适用,适用,required_fields,,merge,与 beta.4 两条同名规则合并
+43,类别与形状匹配,4.2.1,退役前 Inspector,shape_type_binding,适用,适用,适用,shape_type_binding,,keep,编号沿用
+44,坐标点数量下限,4.2.1,退役前 Inspector,points_required,适用,适用,适用,points_count,,merge,
+45,指定类别分组必填,4.2.1,退役前 Inspector,group_id_required,有条件,有条件,适用,group_id_required,,keep,编号沿用
+46,矩形几何合法性,4.2.1,退役前 Inspector,bbox_geometry_valid,适用,适用,适用,bbox_geometry_valid,,keep,编号沿用
+47,同类与跨类疑似重框,4.2.1,退役前 Inspector,duplicate_boxes,适用,适用,有条件,duplicate_boxes,,keep,编号沿用
+48,旧同类同组重复框,4.2.1,退役前 Inspector,legacy_same_group_duplicate,有条件,有条件,适用,duplicate_boxes,,merge,边缘容差并入
+49,屏幕四角点完整,4.2.1,退役前 Inspector,corner_completeness,专项,专项,专项,corner_completeness,,keep,角点类别改为参数
+50,课堂互斥动作重叠,4.2.1,退役前 Inspector,classroom_relation,专项,有条件,有条件,category_relation,,merge,互斥关系改为配置
+51,要求的组成员各有一个,4.2.1,退役前 Inspector,group_completeness,有条件,有条件,有条件,group_completeness,,keep,
+52,对象数量上下限,4.2.1,退役前 Inspector,count_constraint,有条件,有条件,有条件,count_constraint,,keep,

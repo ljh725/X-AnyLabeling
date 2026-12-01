@@ -5,6 +5,8 @@ from PyQt6 import QtCore, QtGui
 
 from . import utils
 from ..labeling.logger import logger
+from anylabeling.annotation_schema import SHAPE_FIELDS
+
 from .shape_identity import new_shape_id as _new_shape_id
 
 # TODO(unknown):
@@ -34,20 +36,7 @@ class Shape:
     # Flag for all other handles on the current shape
     NEAR_VERTEX = 1
 
-    KEYS = [
-        "xanylabeling_shape_id",
-        "label",
-        "score",
-        "points",
-        "group_id",
-        "difficult",
-        "shape_type",
-        "flags",
-        "description",
-        "attributes",
-        "kie_linking",
-        "locked",
-    ]
+    KEYS = list(SHAPE_FIELDS)
 
     # The following class variables influence the drawing of all shape objects.
     line_color = DEFAULT_LINE_COLOR

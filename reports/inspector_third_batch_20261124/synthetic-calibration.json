@@ -1,0 +1,380 @@
+{
+  "sample_count": 3,
+  "mutex_pairs": [
+    [
+      "listening",
+      "turning the head"
+    ]
+  ],
+  "cut_points": {
+    "edge_delta_px": {
+      "edge_tolerance_px": 2.0
+    },
+    "smaller_coverage": {
+      "nested_containment": 0.98,
+      "min_overlap": 0.2,
+      "red_containment": 0.97,
+      "yellow_containment": 0.92
+    },
+    "iou": {
+      "red_iou": 0.95,
+      "yellow_iou": 0.8
+    },
+    "area_ratio": {
+      "red_area_ratio": 0.88,
+      "yellow_area_ratio": 0.65
+    },
+    "center_distance": {
+      "red_center": 0.04,
+      "yellow_center": 0.13
+    },
+    "aspect_ratio": {
+      "yellow_aspect_ratio": 0.68
+    },
+    "edge_delta": {
+      "yellow_edge_delta": 0.14
+    }
+  },
+  "distributions": {
+    "top_aligned_downward": {
+      "iou": {
+        "count": 1,
+        "min": 0.5476923076923077,
+        "median": 0.5476923076923077,
+        "max": 0.5476923076923077
+      },
+      "smaller_coverage": {
+        "count": 1,
+        "min": 1.0,
+        "median": 1.0,
+        "max": 1.0
+      },
+      "center_distance": {
+        "count": 1,
+        "min": 0.20894894265878347,
+        "median": 0.20894894265878347,
+        "max": 0.20894894265878347
+      },
+      "area_ratio": {
+        "count": 1,
+        "min": 0.5476923076923077,
+        "median": 0.5476923076923077,
+        "max": 0.5476923076923077
+      },
+      "aspect_ratio": {
+        "count": 1,
+        "min": 0.6914433880726019,
+        "median": 0.6914433880726019,
+        "max": 0.6914433880726019
+      },
+      "edge_delta": {
+        "count": 1,
+        "min": 0.38461538461538464,
+        "median": 0.38461538461538464,
+        "max": 0.38461538461538464
+      },
+      "edge_delta_px": {
+        "count": 1,
+        "min": 50.0,
+        "median": 50.0,
+        "max": 50.0
+      },
+      "top_delta_px": {
+        "count": 1,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 0.0
+      },
+      "horizontal_coverage": {
+        "count": 1,
+        "min": 1.0,
+        "median": 1.0,
+        "max": 1.0
+      },
+      "width_ratio": {
+        "count": 1,
+        "min": 0.89,
+        "median": 0.89,
+        "max": 0.89
+      },
+      "downward_extension_ratio": {
+        "count": 1,
+        "min": 0.625,
+        "median": 0.625,
+        "max": 0.625
+      }
+    },
+    "cross_label_near_exact": {
+      "iou": {
+        "count": 1,
+        "min": 0.9801980198019802,
+        "median": 0.9801980198019802,
+        "max": 0.9801980198019802
+      },
+      "smaller_coverage": {
+        "count": 1,
+        "min": 0.99,
+        "median": 0.99,
+        "max": 0.99
+      },
+      "center_distance": {
+        "count": 1,
+        "min": 0.007071067811865475,
+        "median": 0.007071067811865475,
+        "max": 0.007071067811865475
+      },
+      "area_ratio": {
+        "count": 1,
+        "min": 1.0,
+        "median": 1.0,
+        "max": 1.0
+      },
+      "aspect_ratio": {
+        "count": 1,
+        "min": 1.0,
+        "median": 1.0,
+        "max": 1.0
+      },
+      "edge_delta": {
+        "count": 1,
+        "min": 0.01,
+        "median": 0.01,
+        "max": 0.01
+      },
+      "edge_delta_px": {
+        "count": 1,
+        "min": 1.0,
+        "median": 1.0,
+        "max": 1.0
+      },
+      "top_delta_px": {
+        "count": 1,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 0.0
+      },
+      "horizontal_coverage": {
+        "count": 1,
+        "min": 0.99,
+        "median": 0.99,
+        "max": 0.99
+      },
+      "width_ratio": {
+        "count": 1,
+        "min": 1.0,
+        "median": 1.0,
+        "max": 1.0
+      },
+      "downward_extension_ratio": {
+        "count": 1,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 0.0
+      }
+    },
+    "separate_students_occluded": {
+      "iou": {
+        "count": 1,
+        "min": 0.1904345085956374,
+        "median": 0.1904345085956374,
+        "max": 0.1904345085956374
+      },
+      "smaller_coverage": {
+        "count": 1,
+        "min": 0.31994117647058823,
+        "median": 0.31994117647058823,
+        "max": 0.31994117647058823
+      },
+      "center_distance": {
+        "count": 1,
+        "min": 0.34004385018908057,
+        "median": 0.34004385018908057,
+        "max": 0.34004385018908057
+      },
+      "area_ratio": {
+        "count": 1,
+        "min": 1.0,
+        "median": 1.0,
+        "max": 1.0
+      },
+      "aspect_ratio": {
+        "count": 1,
+        "min": 1.0,
+        "median": 1.0,
+        "max": 1.0
+      },
+      "edge_delta": {
+        "count": 1,
+        "min": 0.37058823529411766,
+        "median": 0.37058823529411766,
+        "max": 0.37058823529411766
+      },
+      "edge_delta_px": {
+        "count": 1,
+        "min": 63.0,
+        "median": 63.0,
+        "max": 63.0
+      },
+      "top_delta_px": {
+        "count": 1,
+        "min": 23.0,
+        "median": 23.0,
+        "max": 23.0
+      },
+      "horizontal_coverage": {
+        "count": 1,
+        "min": 0.37,
+        "median": 0.37,
+        "max": 0.37
+      },
+      "width_ratio": {
+        "count": 1,
+        "min": 1.0,
+        "median": 1.0,
+        "max": 1.0
+      },
+      "downward_extension_ratio": {
+        "count": 1,
+        "min": 0.0,
+        "median": 0.0,
+        "max": 0.0
+      }
+    }
+  },
+  "samples": [
+    {
+      "case": "top_aligned_downward",
+      "annotation": "top_aligned_downward.json",
+      "shape_indices": [
+        0,
+        1
+      ],
+      "labels": [
+        "listening",
+        "listening"
+      ],
+      "bounds": [
+        [
+          0.0,
+          0.0,
+          100.0,
+          130.0
+        ],
+        [
+          5.0,
+          0.0,
+          94.0,
+          80.0
+        ]
+      ],
+      "metrics": {
+        "iou": 0.5476923076923077,
+        "smaller_coverage": 1.0,
+        "center_distance": 0.20894894265878347,
+        "area_ratio": 0.5476923076923077,
+        "aspect_ratio": 0.6914433880726019,
+        "edge_delta": 0.38461538461538464,
+        "edge_delta_px": 50.0,
+        "top_delta_px": 0.0,
+        "horizontal_coverage": 1.0,
+        "width_ratio": 0.89,
+        "downward_extension_ratio": 0.625
+      },
+      "formal_branches": [],
+      "provisional_branches": [
+        "nested"
+      ],
+      "category_relation": false
+    },
+    {
+      "case": "cross_label_near_exact",
+      "annotation": "cross_label_near_exact.json",
+      "shape_indices": [
+        0,
+        1
+      ],
+      "labels": [
+        "listening",
+        "turning the head"
+      ],
+      "bounds": [
+        [
+          0.0,
+          0.0,
+          100.0,
+          100.0
+        ],
+        [
+          1.0,
+          0.0,
+          101.0,
+          100.0
+        ]
+      ],
+      "metrics": {
+        "iou": 0.9801980198019802,
+        "smaller_coverage": 0.99,
+        "center_distance": 0.007071067811865475,
+        "area_ratio": 1.0,
+        "aspect_ratio": 1.0,
+        "edge_delta": 0.01,
+        "edge_delta_px": 1.0,
+        "top_delta_px": 0.0,
+        "horizontal_coverage": 0.99,
+        "width_ratio": 1.0,
+        "downward_extension_ratio": 0.0
+      },
+      "formal_branches": [
+        "mutex_conflict"
+      ],
+      "provisional_branches": [
+        "mutex_conflict",
+        "near_overlap",
+        "nested"
+      ],
+      "category_relation": true
+    },
+    {
+      "case": "separate_students_occluded",
+      "annotation": "separate_students_occluded.json",
+      "shape_indices": [
+        0,
+        1
+      ],
+      "labels": [
+        "listening",
+        "listening"
+      ],
+      "bounds": [
+        [
+          0.0,
+          0.0,
+          100.0,
+          170.0
+        ],
+        [
+          63.0,
+          23.0,
+          163.0,
+          193.0
+        ]
+      ],
+      "metrics": {
+        "iou": 0.1904345085956374,
+        "smaller_coverage": 0.31994117647058823,
+        "center_distance": 0.34004385018908057,
+        "area_ratio": 1.0,
+        "aspect_ratio": 1.0,
+        "edge_delta": 0.37058823529411766,
+        "edge_delta_px": 63.0,
+        "top_delta_px": 23.0,
+        "horizontal_coverage": 0.37,
+        "width_ratio": 1.0,
+        "downward_extension_ratio": 0.0
+      },
+      "formal_branches": [],
+      "provisional_branches": [],
+      "category_relation": false
+    }
+  ]
+}

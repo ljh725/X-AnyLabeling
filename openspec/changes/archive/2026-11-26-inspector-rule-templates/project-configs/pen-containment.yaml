@@ -1,0 +1,4 @@
+# 供使用 Pen 对象标签的项目导入。类别名单由项目自己的标注协议决定。
+schema_version: 1
+rules:
+  pen_containment: {enabled: true, label: Pen}

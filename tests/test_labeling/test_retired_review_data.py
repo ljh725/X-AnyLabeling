@@ -70,7 +70,7 @@ def test_retired_workbench_data_survives_normal_edit(tmp_path, checked):
     window = MainWindow(app, config=get_config(str(config_file), show_msg=False))
     widget = window.labeling_widget.view
     try:
-        assert not hasattr(widget.actions, "open_inspector")
+        assert widget.inspector_window is None
         assert not hasattr(widget.actions, "open_dense_review")
         assert not any("dense_review" in key or "inspector" in key for key in SETTINGS_KEYS)
         assert widget.actions.open.shortcut().toString() == "Ctrl+Alt+O"

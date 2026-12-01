@@ -164,6 +164,12 @@ def _measure_text_width(font_metrics, text):
     return font_metrics.width(text)
 
 
+def _notify_inspector_edit(view, *, saved=False):
+    inspector = getattr(view, "inspector_window", None)
+    if inspector is not None:
+        inspector.annotation_changed(saved=saved)
+
+
 def _format_label_list_text(label, group_id):
     text = html.escape(label)
     if group_id is None:
@@ -299,6 +305,8 @@ class LabelingWidget(LabelDialog):
         self._config = config
         self.label_flags = self._config["label_flags"]
         self.correction_metrics = None
+        self.inspector_window = None
+        self._shape_id_dialog = None
         self.label_loop_count = -1
         self.label_loop_shapes = None
         self.label_loop_popup = None
@@ -1386,6 +1394,24 @@ class LabelingWidget(LabelDialog):
             open_correction_metrics.setToolTip(
                 metrics_pending_message(self._config.get("language"))
             )
+        from .inspector.i18n import text as inspector_text
+
+        open_inspector = action(
+            inspector_text(self._config.get("language"), "Inspector"),
+            self.open_inspector,
+            icon="list-checks",
+        )
+        from .widgets.shape_id_dialog import shape_id_text
+
+        open_shape_id_manager = action(
+            shape_id_text(self._config.get("language"), "Shape ID Manager"),
+            self.open_shape_id_manager,
+            icon="scan-search",
+            tip=shape_id_text(
+                self._config.get("language"),
+                "Assign persistent unique IDs to annotation shapes",
+            ),
+        )
         open_pointcloud = action(
             self.tr("Point Cloud"),
             self.open_pointcloud,
@@ -2282,6 +2308,8 @@ class LabelingWidget(LabelDialog):
             open_chatbot=open_chatbot,
             open_vqa=open_vqa,
             open_correction_metrics=open_correction_metrics,
+            open_inspector=open_inspector,
+            open_shape_id_manager=open_shape_id_manager,
             open_pointcloud=open_pointcloud,
             open_image_classifier=open_image_classifier,
             open_classifier=open_image_classifier,
@@ -2464,6 +2492,7 @@ class LabelingWidget(LabelDialog):
                 open_chatbot,
                 open_vqa,
                 open_correction_metrics,
+                open_inspector,
                 open_pointcloud,
                 open_image_classifier,
                 open_video_classifier,
@@ -2484,6 +2513,7 @@ class LabelingWidget(LabelDialog):
                 gid_manager,
                 shape_manager,
                 None,
+                open_shape_id_manager,
                 shape_converter,
             ),
         )
@@ -3611,10 +3641,7 @@ class LabelingWidget(LabelDialog):
         self._update_history_actions()
 
         if self._config["auto_save"]:
-            label_file = osp.splitext(self.image_path)[0] + ".json"
-            if self.output_dir:
-                label_file_without_path = osp.basename(label_file)
-                label_file = self.output_dir + "/" + label_file_without_path
+            label_file = self.get_label_file()
             if self.save_labels(label_file):
                 self.dirty = False
                 if (
@@ -3625,6 +3652,7 @@ class LabelingWidget(LabelDialog):
                 self.update_progress_title()
                 return
         self.dirty = True
+        _notify_inspector_edit(self)
         self.actions.save.setEnabled(True)
         if (
             hasattr(self, "navigator_dialog")
@@ -3993,6 +4021,8 @@ class LabelingWidget(LabelDialog):
 
     def reset_state(self):
         notify_metrics(self, "leave_image")
+        if (inspector := getattr(self, "inspector_window", None)) is not None:
+            inspector.annotation_unloaded()
         self._flush_pending_brightness_contrast()
         self._remember_shape_locks()
         self._zoom_animation.stop()
@@ -4292,7 +4322,7 @@ class LabelingWidget(LabelDialog):
 
         # Append merged shape and remove selected shapes
         self.add_label(union_shape)
-        self.remove_labels(self.canvas.delete_selected())
+        self.remove_labels(self.canvas.delete_selected(), sync_canvas=True)
         self.set_dirty()
 
         # Update UI state
@@ -4434,9 +4464,12 @@ class LabelingWidget(LabelDialog):
         )[0]
 
     def label_manager(self):
+        """Open the label manager after the annotation scan succeeds."""
         modify_label_dialog = LabelModifyDialog(
             parent=self, opacity=LABEL_OPACITY
         )
+        if getattr(modify_label_dialog, "_scan_canceled", False):
+            return
         result = modify_label_dialog.exec()
         if result == QtWidgets.QDialog.DialogCode.Accepted:
             if self.filename and modify_label_dialog.annotations_changed:
@@ -4538,6 +4571,35 @@ class LabelingWidget(LabelDialog):
             )
         elif not self.filename:
             self.status(metrics_text("need_image", language), 5000)
+
+    def open_shape_id_manager(self, _checked=False, *, dataset_root=None):
+        """Open the standalone Shape ID assignment dialog."""
+        from .widgets.shape_id_dialog import ShapeIdentityDialog
+
+        if self._shape_id_dialog is None:
+            dialog = ShapeIdentityDialog(self, dataset_root=dataset_root)
+            dialog.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            dialog.destroyed.connect(self._clear_shape_id_dialog)
+            self._shape_id_dialog = dialog
+        else:
+            dialog = self._shape_id_dialog
+            dialog.set_directory(dataset_root)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _clear_shape_id_dialog(self):
+        self._shape_id_dialog = None
+
+    def open_inspector(self, _checked=False):
+        """Open the independent Inspector review window."""
+        if self.inspector_window is None:
+            from .inspector.dialog import InspectorWindow
+
+            self.inspector_window = InspectorWindow(self)
+        self.inspector_window.show()
+        self.inspector_window.raise_()
+        self.inspector_window.activateWindow()
 
     def open_pointcloud(self):
         if self.pointcloud_window is None:
@@ -5839,7 +5901,9 @@ class LabelingWidget(LabelDialog):
             if not self.canvas.shapes[i].attributes:
                 self.canvas.shapes[i].attributes = {}
             self.canvas.shapes[i].attributes[property] = selected_option
-            self.save_attributes(self.canvas.shapes)
+            _notify_inspector_edit(
+                self, saved=bool(self.save_attributes(self.canvas.shapes))
+            )
             self.canvas.update()
 
     def attribute_radio_changed(self, i, property, option, checked):
@@ -5847,7 +5911,9 @@ class LabelingWidget(LabelDialog):
             if not self.canvas.shapes[i].attributes:
                 self.canvas.shapes[i].attributes = {}
             self.canvas.shapes[i].attributes[property] = option
-            self.save_attributes(self.canvas.shapes)
+            _notify_inspector_edit(
+                self, saved=bool(self.save_attributes(self.canvas.shapes))
+            )
             self.canvas.update()
 
     def attribute_line_changed(self, i, property, line: QLineEdit):
@@ -5856,7 +5922,9 @@ class LabelingWidget(LabelDialog):
             if not self.canvas.shapes[i].attributes:
                 self.canvas.shapes[i].attributes = {}
             self.canvas.shapes[i].attributes[property] = line_text
-            self.save_attributes(self.canvas.shapes)
+            _notify_inspector_edit(
+                self, saved=bool(self.save_attributes(self.canvas.shapes))
+            )
             self.canvas.update()
 
     def update_selected_options(self, selected_options):
@@ -6520,10 +6588,10 @@ class LabelingWidget(LabelDialog):
             return self._config["default_shape_color"]
         return (0, 255, 0)
 
-    def remove_labels(self, shapes):
+    def remove_labels(self, shapes, *, sync_canvas=False):
         for shape in shapes:
             item = self.label_list.find_item_by_shape(shape)
-            self.label_list.remove_item(item)
+            self.label_list.remove_item(item, sync_canvas=sync_canvas)
         self._refresh_shape_filters()
 
     def on_canvas_shapes_deleted(self, shapes):
@@ -6781,6 +6849,7 @@ class LabelingWidget(LabelDialog):
             )
             notify_metrics(self, "save_result", metrics_token, True)
             self.label_file = label_file
+            _notify_inspector_edit(self, saved=True)
             if self._metadata_generation is not None and self.filename:
                 self._metadata_revisions[self.filename] = (
                     self._metadata_revisions.get(self.filename, 0) + 1
@@ -7959,7 +8028,21 @@ class LabelingWidget(LabelDialog):
         if next_files:
             self.next_files_changed.emit(next_files)
 
-    def load_file(self, filename=None):  # noqa: C901
+    def open_image_with_annotation(self, filename, annotation_path):
+        """Open a specific image and annotation after the normal save prompt."""
+        if not LabelFile.is_label_file(annotation_path):
+            return False
+        if not self.may_continue():
+            return False
+        loaded = self.load_file(filename, annotation_path=annotation_path)
+        if loaded:
+            with QtCore.QSignalBlocker(self.file_list_widget):
+                self.file_list_widget.setCurrentRow(
+                    self.fn_to_index.get(str(filename), -1)
+                )
+        return loaded
+
+    def load_file(self, filename=None, *, annotation_path=None):  # noqa: C901
         """Load the specified file, or the last opened file if None."""
 
         if filename and str(filename) != str(self.filename):
@@ -7982,9 +8065,13 @@ class LabelingWidget(LabelDialog):
         # self.inform_next_files(filename)
 
         # Changing file_list_widget loads file
-        if str(filename) in self.fn_to_index and (
-            self.file_list_widget.currentRow()
-            != self.fn_to_index[str(filename)]
+        if (
+            annotation_path is None
+            and str(filename) in self.fn_to_index
+            and (
+                self.file_list_widget.currentRow()
+                != self.fn_to_index[str(filename)]
+            )
         ):
             self.file_list_widget.setCurrentRow(
                 self.fn_to_index[str(filename)]
@@ -8009,7 +8096,9 @@ class LabelingWidget(LabelDialog):
         # assumes same name, but json extension
         label_file = osp.splitext(filename)[0] + ".json"
         image_dir = None
-        if self.output_dir:
+        if annotation_path is not None:
+            label_file = str(annotation_path)
+        elif self.output_dir:
             image_dir = osp.dirname(filename)
             label_file_without_path = osp.basename(label_file)
             label_file = self.output_dir + "/" + label_file_without_path
@@ -8018,6 +8107,8 @@ class LabelingWidget(LabelDialog):
             os.stat(label_file)
             label_exists = True
         except FileNotFoundError:
+            if annotation_path is not None:
+                return False
             label_exists = False
         except OSError as e:
             self.error_message(
@@ -8131,7 +8222,11 @@ class LabelingWidget(LabelDialog):
         self.load_flags(flags)
 
         # load shapes
-        if self._config["keep_prev"] and self.no_shape():
+        if (
+            annotation_path is None
+            and self._config["keep_prev"]
+            and self.no_shape()
+        ):
             self.load_shapes(
                 prev_shapes, replace=False, update_last_label=False
             )
@@ -8215,6 +8310,8 @@ class LabelingWidget(LabelDialog):
         self._sync_annotation_checked_state()
         self.update_thumbnail_display()
         notify_metrics(self, "enter_image")
+        if (inspector := getattr(self, "inspector_window", None)) is not None:
+            inspector.annotation_loaded()
 
         # Reveal the adjustment panel now that an image is loaded.
         self.canvas_adjustment.set_status_enabled(True)
@@ -8354,8 +8451,29 @@ class LabelingWidget(LabelDialog):
         pw = self.canvas.pixmap.width()
         return w / pw if pw > 0 else 1.0
 
+    def _stop_active_review_windows(self):
+        """Request cancellation when a review window is still working."""
+        shape_id_dialog = self._shape_id_dialog
+        if shape_id_dialog is not None and shape_id_dialog.is_running:
+            shape_id_dialog.close()
+            return True
+        inspector = getattr(self, "inspector_window", None)
+        if inspector is not None and inspector.is_scanning:
+            inspector.stop_scan()
+            return True
+        return False
+
+    def _close_review_windows(self):
+        for dialog in (self.inspector_window, self._shape_id_dialog):
+            if dialog is not None:
+                dialog.close()
+
     # QT Overload
     def closeEvent(self, event):
+        if self._stop_active_review_windows():
+            event.ignore()
+            QtCore.QTimer.singleShot(100, self.window().close)
+            return
         if not self.may_continue():
             event.ignore()
             return
@@ -8415,6 +8533,23 @@ class LabelingWidget(LabelDialog):
                     return
         if self.pointcloud_window is not None:
             self.pointcloud_window.close_after_approval()
+        self._close_review_windows()
+        self._save_close_settings()
+
+        if self._settings_controller is not None:
+            self._settings_controller.close_session()
+        notify_metrics(self, "stop")
+
+        if hasattr(self, "async_exif_scanner") and self.async_exif_scanner:
+            try:
+                self.async_exif_scanner.stop_scan()
+            except (RuntimeError, AttributeError):
+                pass
+
+        # ask the use for where to save the labels
+        # self.settings.setValue('window/geometry', self.saveGeometry())
+
+    def _save_close_settings(self):
         self.settings.setValue(
             "filename", self.filename if self.filename else ""
         )
@@ -8435,19 +8570,6 @@ class LabelingWidget(LabelDialog):
                 self.settings.setValue(
                     "navigator/position", self.navigator_dialog.pos()
                 )
-
-        if self._settings_controller is not None:
-            self._settings_controller.close_session()
-        notify_metrics(self, "stop")
-
-        if hasattr(self, "async_exif_scanner") and self.async_exif_scanner:
-            try:
-                self.async_exif_scanner.stop_scan()
-            except (RuntimeError, AttributeError):
-                pass
-
-        # ask the use for where to save the labels
-        # self.settings.setValue('window/geometry', self.saveGeometry())
 
     # QT Overload
     def dragEnterEvent(self, event):

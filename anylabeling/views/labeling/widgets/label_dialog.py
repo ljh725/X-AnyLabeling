@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QTableWidget,
     QCheckBox,
     QApplication,
+    QProgressDialog,
 )
 
 from anylabeling.views.labeling import utils
@@ -26,6 +27,7 @@ from anylabeling.views.labeling.utils.style import (
     get_checkbox_indicator_style,
     get_dialog_style,
     get_ok_btn_style,
+    get_progress_dialog_style,
     get_scrollbar_style,
     get_settings_combo_style,
     get_spinbox_style,
@@ -823,11 +825,13 @@ class LabelModifyDialog(QtWidgets.QDialog):
         self.opacity = opacity
         self._lock_changes = {}
         self.annotations_changed = False
+        self._scan_canceled = False
         self.image_file_list = self.get_image_file_list()
         self.start_index = 1
         self.end_index = len(self.image_file_list)
         self.init_label_info()
-        self.init_ui()
+        if not self._scan_canceled:
+            self.init_ui()
 
     def init_ui(self):
         """Initialize the user interface."""
@@ -1317,23 +1321,50 @@ class LabelModifyDialog(QtWidgets.QDialog):
             return False
 
     def init_label_info(self):
+        """Collect classes from disk before updating the parent's labels."""
         classes = set()
-
-        for image_file in self.image_file_list:
-            label_dir, filename = os.path.split(image_file)
-            if self.parent.output_dir:
-                label_dir = self.parent.output_dir
-            label_file = os.path.join(
-                label_dir, os.path.splitext(filename)[0] + ".json"
+        if self.image_file_list:
+            progress_dialog = QProgressDialog(
+                QCoreApplication.translate("OverviewDialog", "Loading..."),
+                QCoreApplication.translate("OverviewDialog", "Cancel"),
+                0,
+                len(self.image_file_list),
+                self.parent,
             )
-            if not os.path.exists(label_file):
-                continue
-            with open(label_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            shapes = data.get("shapes", [])
-            for shape in shapes:
-                label = shape["label"]
-                classes.add(label)
+            try:
+                progress_dialog.setWindowModality(
+                    Qt.WindowModality.WindowModal
+                )
+                progress_dialog.setWindowTitle(self.tr("Label Change Manager"))
+                progress_dialog.setMinimumDuration(500)
+                progress_dialog.setStyleSheet(
+                    get_progress_dialog_style(color="#1d1d1f", height=20)
+                )
+                # Keep the cancellation flag when the final value is set.
+                progress_dialog.setAutoReset(False)
+                progress_dialog.setValue(0)
+
+                for i, image_file in enumerate(self.image_file_list):
+                    label_dir, filename = os.path.split(image_file)
+                    if self.parent.output_dir:
+                        label_dir = self.parent.output_dir
+                    label_file = os.path.join(
+                        label_dir, os.path.splitext(filename)[0] + ".json"
+                    )
+                    if os.path.exists(label_file):
+                        with open(label_file, "r", encoding="utf-8") as f:
+                            data = json.load(f)
+                        classes.update(
+                            shape["label"] for shape in data.get("shapes", [])
+                        )
+
+                    progress_dialog.setValue(i + 1)
+                    if progress_dialog.wasCanceled():
+                        self._scan_canceled = True
+                        return
+            finally:
+                progress_dialog.close()
+                progress_dialog.deleteLater()
 
         for i in range(self.parent.unique_label_list.count()):
             item = self.parent.unique_label_list.item(i)

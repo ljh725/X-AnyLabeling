@@ -171,7 +171,7 @@ class TestLabelFileIdentity(unittest.TestCase):
             )
         return label_path
 
-    def test_load_repairs_duplicate_and_missing_identities(self):
+    def test_load_repairs_and_summarizes_identity_problems(self):
         with tempfile.TemporaryDirectory() as directory:
             label_path = self._write_label_file(
                 directory,
@@ -179,13 +179,24 @@ class TestLabelFileIdentity(unittest.TestCase):
                     shape_payload("a", "same"),
                     shape_payload("b", "same"),
                     shape_payload("c"),
+                    shape_payload("d", None),
                 ],
             )
-            loaded = label_file.LabelFile(label_path)
+            with self.assertLogs(
+                label_file.logger.logger, level="DEBUG"
+            ) as logs:
+                loaded = label_file.LabelFile(label_path)
+            self.assertEqual(len(logs.records), 1)
+            self.assertEqual(logs.records[0].levelname, "WARNING")
+            self.assertEqual(
+                logs.records[0].getMessage(),
+                "Temporarily repaired Shape IDs in image.json "
+                "(missing=1, invalid=1, duplicate=1). Save to persist them.",
+            )
             identities = [
                 shape.xanylabeling_shape_id for shape in loaded.shapes
             ]
-            self.assertEqual(len(set(identities)), 3)
+            self.assertEqual(len(set(identities)), 4)
             self.assertEqual(identities[0], "same")
             self.assertNotEqual(identities[1], "same")
 
@@ -211,7 +222,17 @@ class TestLabelFileIdentity(unittest.TestCase):
             label_path = self._write_label_file(
                 directory, [shape_payload("a"), shape_payload("b")]
             )
-            loaded = label_file.LabelFile(label_path)
+            with self.assertLogs(
+                label_file.logger.logger, level="DEBUG"
+            ) as logs:
+                loaded = label_file.LabelFile(label_path)
+            self.assertEqual(len(logs.records), 1)
+            self.assertEqual(logs.records[0].levelname, "DEBUG")
+            self.assertEqual(
+                logs.records[0].getMessage(),
+                "Temporarily filled missing Shape IDs in image.json "
+                "(count=2). Save to persist them.",
+            )
             first_ids = [
                 shape.xanylabeling_shape_id for shape in loaded.shapes
             ]
@@ -222,7 +243,8 @@ class TestLabelFileIdentity(unittest.TestCase):
                 image_height=40,
                 image_width=40,
             )
-            reloaded = label_file.LabelFile(label_path)
+            with self.assertNoLogs(label_file.logger.logger, level="DEBUG"):
+                reloaded = label_file.LabelFile(label_path)
             self.assertEqual(
                 [shape.xanylabeling_shape_id for shape in reloaded.shapes],
                 first_ids,

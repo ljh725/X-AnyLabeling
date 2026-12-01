@@ -345,9 +345,13 @@ class LabelListWidget(QtWidgets.QListView):
             raise TypeError("item must be LabelListWidgetItem")
         self.model().appendRow(item)
 
-    def remove_item(self, item):
+    def remove_item(self, item, *, sync_canvas=True):
+        """Remove a label row, optionally leaving the edited canvas alone."""
         index = self.model().indexFromItem(item)
-        self.model().removeRows(index.row(), 1)
+        if sync_canvas:
+            self.model().removeRows(index.row(), 1)
+        else:
+            self.model().takeRow(index.row())
 
     def select_item(self, item):
         index = self.model().indexFromItem(item)

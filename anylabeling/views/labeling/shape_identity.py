@@ -6,7 +6,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Literal, Optional
 
-SHAPE_ID_FIELD = "xanylabeling_shape_id"
+from anylabeling.annotation_schema import SHAPE_ID_FIELD
+
 MISSING_SHAPE_ID = object()
 ShapeIdentityIssueReason = Literal["missing", "invalid", "duplicate"]
 
@@ -83,7 +84,7 @@ def normalize_shape_identities(
         if reason is None:
             assigned_id = value
         else:
-            assigned_id = _generate_unique_shape_id(unavailable, id_factory)
+            assigned_id = allocate_shape_id(unavailable, id_factory)
             diagnostics.append(
                 ShapeIdentityDiagnostic(
                     reason=reason,
@@ -160,7 +161,7 @@ def describe_shape_identity_diagnostics(
     return "; ".join(parts)
 
 
-def _generate_unique_shape_id(
+def allocate_shape_id(
     unavailable: set[str],
     id_factory: Callable[[], str],
 ) -> str:
