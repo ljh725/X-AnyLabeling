@@ -20,6 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-135 | 独立工具栏窗口（双屏弹出/归还、多列布局与筛选栏） | 方案，未实施；OpenSpec 严格校验通过 | [修改方案](2026-12-01-detached-companion-bar.md) · [OpenSpec 提案](../../openspec/changes/add-detached-companion-bar/proposal.md) · [任务清单](../../openspec/changes/add-detached-companion-bar/tasks.md) |
 | CUSTOM-134 | 标签管理器扫描进度与取消 | 已验证，专项通过，标注目录无新增失败 | [定制记录](2026-11-30-label-manager-responsive-init.md) |
 | CUSTOM-133 | 精简标注加载时的 Shape ID 日志 | 已验证，定向 23 项通过 | [定制记录](2026-11-26-shape-id-load-log.md) |
 | CUSTOM-132 | 批量补全标注对象 ID | 已验证，Windows 离屏专项 35 项通过 | [定制记录](2026-11-26-shape-id-batch-manager.md) |
