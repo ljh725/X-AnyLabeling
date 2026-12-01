@@ -96,6 +96,7 @@ from .utils.staged_annotation_loading import MetadataController, ViewController
 from .utils.qt import new_icon_path
 from .utils.theme import get_theme
 from .pointcloud.icons import get_icon
+from .widgets.companion_bar import CompanionBarWindow
 from .widgets.description_editor import DescriptionEditor
 from .widgets.digit_shortcut_bar import (
     DigitShortcutBar,
@@ -389,6 +390,7 @@ class LabelingWidget(LabelDialog):
         self._invert_shape_filter = False
         self._manually_hidden_shapes = set()
         self._invert_filter_actions = []
+        self._companion_bar = None
 
         self.brightness_contrast_processor = BrightnessContrastProcessor()
 
@@ -2655,6 +2657,13 @@ class LabelingWidget(LabelDialog):
         )
         self.menus.view.addAction(self.rectangle_edge_action)
         self.menus.view.addAction(show_digit_shortcuts)
+        self.companion_bar_action = action(
+            self.tr("Companion Bar"),
+            self.toggle_companion_bar,
+            icon="monitor",
+            checkable=True,
+        )
+        self.menus.view.addAction(self.companion_bar_action)
         self._add_keypoint_display_actions()
 
         self._view_menu_filter = utils.StayOpenMenuFilter(self.menus.view)
@@ -2842,6 +2851,14 @@ class LabelingWidget(LabelDialog):
             }}
         """)
         self.sidebar_toggle_button.clicked.connect(self.toggle_right_sidebar)
+        self.companion_bar_button = QtWidgets.QToolButton()
+        self.companion_bar_button.setDefaultAction(self.companion_bar_action)
+        self.companion_bar_button.setIconSize(QtCore.QSize(18, 18))
+        self.companion_bar_button.setFixedSize(26, 26)
+        self.companion_bar_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self.companion_bar_button.setAccessibleName(
+            self.companion_bar_action.text()
+        )
         self.shortcuts_button = QtWidgets.QToolButton()
         self.shortcuts_button.setIcon(
             get_icon("command", theme["text"], theme["primary"])
@@ -2877,7 +2894,11 @@ class LabelingWidget(LabelDialog):
         self.update_button.hide()
         instruction_layout.addWidget(self.update_button)
         utility_actions = []
-        for button in (self.shortcuts_button, self.sidebar_toggle_button):
+        for button in (
+            self.shortcuts_button,
+            self.sidebar_toggle_button,
+            self.companion_bar_button,
+        ):
             button.setStyleSheet("")
             widget_action = QtWidgets.QWidgetAction(self)
             widget_action.setDefaultWidget(button)
@@ -2920,6 +2941,7 @@ class LabelingWidget(LabelDialog):
 
         self.right_sidebar = QWidget()
         right_sidebar_layout = QVBoxLayout(self.right_sidebar)
+        self.right_sidebar_layout = right_sidebar_layout
         right_sidebar_layout.setContentsMargins(0, 0, 0, 0)
         right_sidebar_layout.setSpacing(4)
 
@@ -2972,6 +2994,7 @@ class LabelingWidget(LabelDialog):
         self.description_dock.setTitleBarWidget(description_empty_widget)
 
         desc_panel = RoundedPanel()
+        self.desc_panel = desc_panel
         desc_panel_layout = QVBoxLayout(desc_panel)
         desc_panel_layout.setContentsMargins(0, 0, 0, 0)
         desc_panel_layout.setSpacing(0)
@@ -3020,6 +3043,7 @@ class LabelingWidget(LabelDialog):
         self.label_dock.setTitleBarWidget(empty_widget)
 
         labels_panel = RoundedPanel()
+        self.labels_panel = labels_panel
         labels_panel_layout = QVBoxLayout(labels_panel)
         labels_panel_layout.setContentsMargins(0, 0, 0, 0)
         labels_panel_layout.setSpacing(0)
@@ -3064,6 +3088,7 @@ class LabelingWidget(LabelDialog):
         self.shape_dock.setTitleBarWidget(shape_empty_widget)
 
         objects_panel = RoundedPanel()
+        self.objects_panel = objects_panel
         objects_panel_layout = QVBoxLayout(objects_panel)
         objects_panel_layout.setContentsMargins(0, 0, 0, 0)
         objects_panel_layout.setSpacing(0)
@@ -3087,8 +3112,10 @@ class LabelingWidget(LabelDialog):
         file_search_row_layout.addWidget(self.file_search, 1)
         file_search_row_layout.addWidget(self.settings_button, 0)
         right_sidebar_layout.addLayout(file_search_row_layout)
+        self.file_search_row = file_search_row_layout
 
         files_panel = RoundedPanel()
+        self.files_panel = files_panel
         files_panel_layout = QVBoxLayout(files_panel)
         files_panel_layout.setContentsMargins(0, 0, 0, 0)
         files_panel_layout.setSpacing(0)
@@ -3275,6 +3302,8 @@ class LabelingWidget(LabelDialog):
         ShortcutsDialog(groups, self).exec()
 
     def toggle_right_sidebar(self):
+        if self._companion_bar is not None:
+            return
         show = self.right_sidebar.isHidden()
         if not show:
             self._right_sidebar_width = self.right_sidebar.width()
@@ -3298,6 +3327,59 @@ class LabelingWidget(LabelDialog):
                 theme["primary"],
             )
         )
+
+    def toggle_companion_bar(self, checked):
+        """Open or return the companion using its shared toolbar action."""
+        if checked:
+            self.detach_to_companion_bar()
+        else:
+            self.attach_from_companion_bar()
+
+    def detach_to_companion_bar(self):
+        """Move the current sidebar to an independent window."""
+        if self._companion_bar is not None:
+            return
+        self._sidebar_was_visible = not self.right_sidebar.isHidden()
+        self._status_bar_was_visible = not self.statusBar().isHidden()
+        if self._sidebar_was_visible:
+            self._right_sidebar_width = self.right_sidebar.width()
+        self.right_sidebar.hide()
+        self._companion_bar = CompanionBarWindow(self)
+        self._companion_bar.return_requested.connect(
+            self.attach_from_companion_bar
+        )
+        self.statusBar().hide()
+        self.sidebar_toggle_button.setEnabled(False)
+        self.companion_bar_action.setChecked(True)
+        self.settings.setValue("companion_bar/open", True)
+        self._companion_bar.show()
+        self.update_thumbnail_pixmap()
+
+    def attach_from_companion_bar(self, *, exiting=False):
+        """Return the sidebar, remembering whether it was open at exit."""
+        bar = self._companion_bar
+        if bar is None:
+            return
+        bar.save_layout()
+        self.settings.setValue("companion_bar/open", exiting)
+        bar.return_panels()
+        self.right_sidebar.setVisible(self._sidebar_was_visible)
+        self.statusBar().setVisible(self._status_bar_was_visible)
+        if self._sidebar_was_visible:
+            available_width = (
+                self.sidebar_splitter.width()
+                - self.sidebar_splitter.handleWidth()
+            )
+            self.sidebar_splitter.setSizes(
+                [
+                    max(1, available_width - self._right_sidebar_width),
+                    self._right_sidebar_width,
+                ]
+            )
+        self.sidebar_toggle_button.setEnabled(True)
+        self.companion_bar_action.setChecked(False)
+        self._companion_bar = None
+        self.update_thumbnail_pixmap()
 
     def restore_navigator_state(self) -> None:
         try:
@@ -5593,6 +5675,8 @@ class LabelingWidget(LabelDialog):
                 self._populate_label_filter_menu(label_menu)
             if gid_menu is not None:
                 self._populate_gid_filter_menu(gid_menu)
+        if self._companion_bar is not None:
+            self._companion_bar.filter_bar.sync()
 
     def set_label_filter_value(
         self, label, _checked=False, block_signal=False
@@ -5621,6 +5705,12 @@ class LabelingWidget(LabelDialog):
                 )
             self.gid_filter_combobox.gid_box.setCurrentIndex(index)
             del blocker
+
+    def clear_shape_filters(self):
+        """Reset the label, group and inversion before updating visibility."""
+        self.set_label_filter_value("", block_signal=True)
+        self.set_gid_filter_value("-1", block_signal=True)
+        self.set_invert_shape_filter(False)
 
     def validate_label(self, label):
         # no validation
@@ -6729,6 +6819,8 @@ class LabelingWidget(LabelDialog):
             del blocker
             alive.append(action)
         self._invert_filter_actions = alive
+        if (bar := getattr(self, "_companion_bar", None)) is not None:
+            bar.filter_bar.sync()
 
     def set_invert_shape_filter(self, value):
         """Invert the combined filter result while a filter is active."""
@@ -8338,6 +8430,8 @@ class LabelingWidget(LabelDialog):
         super(LabelingWidget, self).keyPressEvent(event)
 
     def _remember_sidebar_width(self, position, index):
+        if self._companion_bar is not None:
+            return
         available = (
             self.sidebar_splitter.width() - self.sidebar_splitter.handleWidth()
         )
@@ -8367,6 +8461,8 @@ class LabelingWidget(LabelDialog):
                 )
             )
 
+        if self._companion_bar is not None:
+            return
         base_width = round(self._sidebar_base_width * scale)
         self.right_sidebar.setMinimumWidth(base_width)
         self.right_sidebar.setMaximumWidth(base_width * 2)

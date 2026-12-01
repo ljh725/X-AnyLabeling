@@ -1,10 +1,10 @@
 # CUSTOM-135：独立工具栏窗口（双屏弹出/归还、多列布局与筛选栏）
 
-- 状态：方案（仅完成讨论与方案/规格落盘，未进行代码实施）
+- 状态：已实现待验证（自动化验证通过，真实双屏人工验收待完成）
 - 功能分类：新增本地能力（兼对主窗口右侧栏与状态栏做薄接入）
 - 创建日期、最后更新日期：2026-12-01（Asia/Shanghai）
-- 原始版本与基线提交：X-AnyLabeling 4.2.1，工作分支 `codex/4.2.1/detached-companion-bar`，起点 `1cb02b4a`（来自本地集成分支 `codex/4.2.1-baseline-organization`）
-- 实现提交 / PR：无
+- 原始版本与基线提交：X-AnyLabeling 4.2.1，功能分支 `codex/4.2.1/detached-companion-bar` 从 `1cb02b4a` 建立，实现起点 `31b67799`，集成目标为 `codex/4.2.1-baseline-organization`。
+- 实现提交 / PR：本地实现，待推送与合入授权。
 - 工作区已有修改、前置依赖：
   - 依赖当前 `codex/4.2.1-baseline-organization`（`1cb02b4a`）中 `label_widget.py` 的右侧栏结构与 `shape_filter.py` 筛选状态机。
   - 工作区开工时存在其他未提交文件（`.gitignore`、`AGENTS.md`、`docs/development/README.md`、`docs/development/understand-20261112/`、`reports/openspec_audit_20261117/`、`reports/static_audit_20261201.md`、`x-anyling长期开发任务.md`），均不属于本项，已保留未纳入本功能提交。
@@ -26,14 +26,14 @@
   - 不接管悬浮 `Popup` 气泡提示，也不新增历史消息面板。
   - 不采用 `QDockWidget` 自由拼图/Tab 堆叠方式（明确采用嵌套 `QSplitter` 多列布局）。
 
-## 修改位置与方法（规划，尚未实施）
+## 修改位置与方法
 
-| 文件 / 函数 | 原行为 | 计划改后行为 | 迁移注意事项 |
-| --- | --- | --- | --- |
-| `anylabeling/views/labeling/widgets/companion_bar.py`（计划新增） | 无 | 提供 `CompanionBarWindow` 独立顶层窗口、顶部筛选栏、嵌套 `QSplitter` 1/2/3 列布局、底部 `QStatusBar` 镜像、非输入态快捷键透传与多屏回落校验 | 纯新增模块，与 `label_widget.py` 通过清晰回调/控制器接口解耦 |
-| `anylabeling/views/labeling/label_widget.py`（计划薄修改） | 右侧栏固定在 `right_sidebar` 不可独立弹出；顶部快捷栏仅含右侧栏折叠按钮 | 保存右侧栏面板容器引用；顶部快捷栏新增可勾选切换按钮及 `View` 菜单同步项；新增 `detach_to_companion_bar` / `attach_from_companion_bar` / `toggle_companion_bar`；弹出期间暂停 `_update_ui_density` / `_remember_sidebar_width` 对 `right_sidebar` 的宽度写回；筛选刷新时同步通知顶部筛选栏 | `label_widget.py` 体积较大，仅做最小接入点，不重构既有右侧栏业务 |
-| `anylabeling/views/mainwindow.py`（计划薄修改） | `closeEvent` 仅保存主窗口几何与状态 | 主窗口关闭前保存独立 Bar 的打开状态、几何与分割比例并安全关闭独立窗口；启动就绪后按记忆自动恢复 | 需遵守隔离配置测试约定，不绕过 `QSettings` 重定向 |
-| `tests/test_widgets/test_companion_bar.py`（计划新增） | 无 | 覆盖弹出/归还完整性、筛选双向同步、1/2/3 列切换与比例持久化、底部状态栏镜像、非输入态快捷键透传、断副屏安全回落 | 遵循 `tests/conftest.py` 的 `QT_QPA_PLATFORM=offscreen` 与 `.tmp/` 写保护 |
+| 文件 | 实现 |
+| --- | --- |
+| `anylabeling/views/labeling/widgets/companion_bar.py` | 提供顶层窗口、两行常驻筛选栏、嵌套分隔条、状态栏镜像、快捷键路由与多屏几何校验。默认两列，各模式分别保存分隔条状态。 |
+| `anylabeling/views/labeling/label_widget.py` | 顶部显示器按钮和 View 菜单共用一个勾选动作。弹出时迁移原面板实例，记录侧栏宽度和显隐，隐藏主窗口状态栏。归还时恢复原布局、对齐和显隐。顶部筛选栏调用现有筛选状态机。 |
+| `anylabeling/views/mainwindow.py` | 主窗口首次显示后恢复上次的打开状态。正常退出通过关闭检查后，再保存布局并归还面板。 |
+| `tests/test_widgets/test_companion_bar.py` | 使用隔离配置和真实 Qt 控件验证面板归还、筛选同步、列数与比例、状态消息、键盘焦点、重启保存和副屏缺失回落。 |
 
 详细设计、需求规格与任务拆解见 OpenSpec 变更：[proposal.md](../../openspec/changes/add-detached-companion-bar/proposal.md) · [design.md](../../openspec/changes/add-detached-companion-bar/design.md) · [spec.md](../../openspec/changes/add-detached-companion-bar/specs/detached-companion-bar/spec.md) · [tasks.md](../../openspec/changes/add-detached-companion-bar/tasks.md)。
 
@@ -46,20 +46,17 @@
 
 ## 验证
 
-- **方案阶段已执行验证**：
-  - `openspec validate add-detached-companion-bar --strict`：通过（`Change 'add-detached-companion-bar' is valid`）。
-- **代码实现与测试验证**：未实施，未运行产品测试与 `black`/`flake8` 检查（含被 CI 排除的 `test_toolbar_layout.py` 与 `test_pointcloud` 均未运行）。
-- **计划验证**：
-  - 实施后运行 `tests/test_widgets/test_companion_bar.py` 及相关 `tests/test_canvas/`、`tests/test_labeling/` 回归。
-  - 在真实双屏环境完成人工验收（副屏拖拽、2×2 / 2×3 拖拽调尺寸、非输入态快捷键、重启自动打开与拔副屏回落）。
+- 独立工具栏定向测试通过 9 项，覆盖模拟副屏缺失后的回落。测试使用 `.tmp/` 内独立配置和 INI 文件。
+- 画布目录通过 770 项，相关标注、控件和文件列表已分批补跑。Black 通过，Flake8 的 8 条既有告警与起点一致。CI 排除的工具栏布局与点云用例未运行。
+- Windows 原生双屏联调通过副屏放置、分隔条和快捷键验证，新进程恢复到同一副屏及布局。真实标题栏拖拽与物理断开由 OpenSpec 任务 5.3 跟踪。[验证报告](../../reports/detached_companion_bar_20261201/REPORT.md)
 
 ## 迁移与回退
 
-- **回退步骤**：当前仅包含方案与台账文档，未修改业务代码；若取消本方案，直接回退本方案文档提交或删除 `openspec/changes/add-detached-companion-bar/` 及本条记录即可。
-- **未来实施后回退**：业务实现集中于新增模块 `companion_bar.py` 与 `label_widget.py` / `mainwindow.py` 的少量接入点，支持按单功能提交 `git revert` 独立撤销。
+- 对本地实现提交执行 `git revert` 可归还到实施前状态。现有标注文件保持兼容，`companion_bar/*` 设置由本功能读取。
 
 ## 后续修订
 
 | 日期 | 原因 | 实际改动 / 提交 | 验证结果 |
 | --- | --- | --- | --- |
 | 2026-12-01 | 完成功能讨论并按规范建工作分支、补齐 OpenSpec 方案与定制记录（不实施代码） | 新增 OpenSpec `add-detached-companion-bar`、CUSTOM-135 方案记录与仓库操作记录 | `openspec validate add-detached-companion-bar --strict` 通过；未实施代码 |
+| 2026-12-01 | 按任务清单实施 | 新增独立窗口并接入标注主界面 | 定向测试 9 项通过，真实双屏人工验收待完成 |

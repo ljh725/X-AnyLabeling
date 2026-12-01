@@ -1,0 +1,359 @@
+"""Integration coverage for moving the live labeling sidebar between windows."""
+
+import pytest
+from PyQt6 import QtCore, QtGui, QtTest
+from PyQt6.QtCore import Qt
+
+from anylabeling.config import get_config
+from anylabeling.resources import resources
+from anylabeling.views.labeling.shape import Shape
+from anylabeling.views.labeling.widgets.companion_bar import _usable_geometry
+from anylabeling.views.mainwindow import MainWindow
+
+
+@pytest.fixture
+def open_window(qt_application, tmp_path):
+    config_file = tmp_path / "config.yaml"
+    config_file.write_text("auto_save: false\n", encoding="utf-8")
+    windows = []
+
+    def open_view():
+        config = get_config(str(config_file), show_msg=False)
+        window = MainWindow(qt_application, config=config)
+        windows.append(window)
+        window.show()
+        qt_application.processEvents()
+        return window, window.labeling_widget.view
+
+    yield open_view
+    for window in reversed(windows):
+        if window.isVisible():
+            window.labeling_widget.view.set_clean()
+            window.close()
+        window.deleteLater()
+    qt_application.processEvents()
+
+
+def _layout_items(layout):
+    return [
+        (
+            item.widget() or item.layout(),
+            item.alignment(),
+            layout.stretch(index),
+        )
+        for index in range(layout.count())
+        if (item := layout.itemAt(index)) is not None
+    ]
+
+
+def test_detach_and_return_live_panels(open_window, qt_application):
+    window, view = open_window()
+    window.resize(1350, 650)
+    qt_application.processEvents()
+    view.sidebar_splitter.setSizes([800, 425])
+    view._remember_sidebar_width(0, 1)
+    width = view.right_sidebar.width()
+    ratio = view._sidebar_width_ratio
+    original = _layout_items(view.right_sidebar_layout)
+    view.file_search.setText("original search")
+    assert not view.companion_bar_button.icon().isNull()
+
+    view.companion_bar_button.click()
+    qt_application.processEvents()
+    bar = view._companion_bar
+    assert bar.isWindow() and bar.isVisible()
+    assert view.companion_bar_action.isChecked()
+    assert view.companion_bar_button.isChecked()
+    assert view.right_sidebar.isHidden()
+    assert window.statusBar().isHidden()
+    assert view.sidebar_splitter.sizes()[1] == 0
+    assert view.right_sidebar_layout.count() == 0
+    assert all(
+        widget.window() is bar
+        for widget in (
+            view.thumbnail_container,
+            view.shape_attributes,
+            view.scroll_area,
+            view.flag_dock,
+            view.shape_text_edit,
+            view.unique_label_list,
+            view.label_list,
+            view.file_search,
+            view.settings_button,
+            view.file_list_widget,
+        )
+    )
+    assert view.thumbnail_container.isHidden()
+    assert view.scroll_area.isHidden()
+    assert view.flag_dock.isHidden()
+    assert view.file_search.isVisible()
+    assert view.file_list_widget.isVisible()
+
+    view._remember_sidebar_width(0, 1)
+    view._update_ui_density()
+    assert view._right_sidebar_width == width
+    assert view._sidebar_width_ratio == ratio
+    view.description_checkbox.setChecked(False)
+
+    bar.close()
+    qt_application.processEvents()
+    assert view._companion_bar is None
+    assert window.isVisible()
+    assert not view.companion_bar_button.isChecked()
+    assert not view.companion_bar_action.isChecked()
+    assert view.sidebar_toggle_button.isEnabled()
+    assert view.right_sidebar.isVisible()
+    assert window.statusBar().isVisible()
+    assert view.right_sidebar.width() == width
+    assert _layout_items(view.right_sidebar_layout) == original
+    assert view.description_dock.isHidden()
+    assert view.file_search.text() == "original search"
+    assert view.file_search.window() is window
+    assert not window.settings.value("companion_bar/open", type=bool)
+
+
+def test_menu_preserves_collapsed_sidebar_and_hidden_status(open_window):
+    window, view = open_window()
+    action = view.companion_bar_action
+    assert action in view.menus.view.actions()
+    view.toggle_right_sidebar()
+    window.statusBar().hide()
+
+    action.trigger()
+    assert view.companion_bar_button.isChecked()
+    assert view.thumbnail_container.window() is view._companion_bar
+    action.trigger()
+
+    assert view.right_sidebar.isHidden()
+    assert window.statusBar().isHidden()
+    assert view._companion_bar is None
+    assert view.thumbnail_container.window() is window
+    assert not view.companion_bar_button.isChecked()
+
+
+def _shape(label, group):
+    shape = Shape(label=label, shape_type="rectangle")
+    shape.points = [QtCore.QPointF(1, 2), QtCore.QPointF(10, 20)]
+    shape.group_id = group
+    shape.close()
+    return shape
+
+
+def test_filters_share_canvas_menu_state(open_window):
+    _, view = open_window()
+    cat = _shape("cat", 1)
+    dog = _shape("dog", 2)
+    view.load_shapes([cat, dog])
+    view.detach_to_companion_bar()
+    filters = view._companion_bar.filter_bar
+    assert not filters.invert.isEnabled()
+    assert not filters.clear.isEnabled()
+
+    filters.label.activated.emit(filters.label.findData("cat"))
+    assert cat.visible and not dog.visible
+    assert filters.label.currentData() == "cat"
+    view.refresh_filter_menus()
+    labels = view.canvas_label_filter_menu_0.actions()
+    assert next(
+        action for action in labels if action.text() == "cat"
+    ).isChecked()
+
+    group = view.canvas_gid_filter_menu_0.actions()
+    next(action for action in group if action.text() == "2").trigger()
+    assert filters.group_id.currentData() == "2"
+    assert not cat.visible and not dog.visible
+    invert = view._invert_filter_actions[-1]
+    filters.invert.click()
+    assert invert.isChecked() and cat.visible and dog.visible
+    invert.trigger()
+    assert not filters.invert.isChecked()
+    filters.clear.click()
+    assert not filters.clear.isEnabled()
+    assert not filters.invert.isEnabled()
+    assert cat.visible and dog.visible
+
+    filters.group_id.activated.emit(filters.group_id.findData("2"))
+    assert not cat.visible and dog.visible
+    view.reset_state()
+    view.load_shapes([_shape("bird", 9)])
+    assert filters.label.findData("cat") == -1
+    assert filters.label.findData("bird") >= 0
+    assert filters.group_id.currentData() == "-1"
+    assert filters.group_id.findData("9") >= 0
+    assert not filters.clear.isEnabled()
+
+
+def _weights(splitter):
+    sizes = splitter.sizes()
+    total = sum(sizes)
+    return [size / total for size in sizes]
+
+
+def test_column_modes_preserve_visibility_and_splitter_sizes(
+    open_window, qt_application
+):
+    _, view = open_window()
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    qt_application.processEvents()
+    assert view.desc_panel.parentWidget() is bar.columns[0]
+    assert view.objects_panel.parentWidget() is bar.columns[1]
+
+    bar.splitter.setSizes([550, 250, 0])
+    bar.columns[1].setSizes([240, 450])
+    horizontal = _weights(bar.splitter)
+    vertical = _weights(bar.columns[1])
+    assert all(weight > 0 for weight in vertical)
+    bar.filter_bar.columns.activated.emit(bar.filter_bar.columns.findData(3))
+    qt_application.processEvents()
+    assert bar.columns[0].isHidden()
+    assert view.desc_panel.parentWidget() is bar.columns[1]
+    assert view.objects_panel.parentWidget() is bar.columns[2]
+    view.scroll_area.show()
+    qt_application.processEvents()
+    assert bar.columns[0].isVisible()
+    view.scroll_area.hide()
+    qt_application.processEvents()
+    assert bar.columns[0].isHidden()
+    bar.filter_bar.columns.activated.emit(bar.filter_bar.columns.findData(1))
+    qt_application.processEvents()
+    assert view.objects_panel.parentWidget() is bar.columns[0]
+    assert view.flag_dock.isHidden()
+    assert all(column.isHidden() for column in bar.columns[1:])
+    bar.set_column_count(2)
+    qt_application.processEvents()
+    assert view.file_list_widget.isVisible()
+    assert _weights(bar.splitter) == pytest.approx(horizontal, abs=0.02)
+    assert _weights(bar.columns[1]) == pytest.approx(vertical, abs=0.02)
+
+
+def test_status_mirrors_existing_changes_and_timer(open_window):
+    window, view = open_window()
+    status = window.statusBar()
+    status.showMessage("before detach")
+    view.detach_to_companion_bar()
+    mirror = view._companion_bar.status_bar
+    assert mirror.currentMessage() == "before detach"
+    status.showMessage("while detached")
+    assert mirror.currentMessage() == "while detached"
+    status.clearMessage()
+    assert mirror.currentMessage() == ""
+    source_changed = QtTest.QSignalSpy(status.messageChanged)
+    status.showMessage("expires", 25)
+    assert mirror.currentMessage() == "expires"
+    assert source_changed.wait(1000)
+    assert mirror.currentMessage() == status.currentMessage() == ""
+
+
+def test_shortcuts_reuse_actions_and_canvas_without_stealing_input(
+    open_window, qt_application
+):
+    _, view = open_window()
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    bar.activateWindow()
+    focus = bar.filter_bar.label
+    focus.setFocus()
+    qt_application.processEvents()
+    draw = view.actions.create_rectangle_mode
+    draw.setEnabled(True)
+    triggered = QtTest.QSignalSpy(draw.triggered)
+    QtTest.QTest.keyClick(focus, Qt.Key.Key_R)
+    assert len(triggered) == 1
+    assert view.canvas.create_mode == "rectangle"
+
+    save = QtGui.QAction("Test save", view)
+    save.setShortcut("Ctrl+S")
+    view.addAction(save)
+    view.actions.save.setEnabled(False)
+    saved = QtTest.QSignalSpy(save.triggered)
+    QtTest.QTest.keyClick(
+        focus, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier
+    )
+    assert len(saved) == 1
+    save.setShortcut("Ctrl+K, Ctrl+S")
+    view.actions.show_linking.setEnabled(False)
+    QtTest.QTest.keyClick(
+        focus, Qt.Key.Key_K, Qt.KeyboardModifier.ControlModifier
+    )
+    QtTest.QTest.keyClick(
+        focus, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier
+    )
+    assert len(saved) == 2
+
+    view.file_search.setFocus()
+    QtTest.QTest.keyClicks(view.file_search, "r")
+    assert view.file_search.text() == "r"
+    assert len(triggered) == 1
+    view.shape_text_edit.setEnabled(True)
+    view.shape_text_edit.setFocus()
+    QtTest.QTest.keyClicks(view.shape_text_edit, "r")
+    assert view.shape_text_edit.toPlainText() == "r"
+    assert len(triggered) == 1
+    view.set_clean()
+
+    view.flag_widget.addItems(["one", "two"])
+    view.flag_dock.show()
+    view.flag_widget.setCurrentRow(0)
+    view.flag_widget.setFocus()
+    qt_application.processEvents()
+    QtTest.QTest.keyClick(view.flag_widget, Qt.Key.Key_Down)
+    assert view.flag_widget.currentRow() == 1
+    QtTest.QTest.keyClick(view.flag_widget, Qt.Key.Key_R)
+    assert len(triggered) == 2
+
+    bar.setFocus()
+    QtTest.QTest.keyPress(bar, Qt.Key.Key_Space)
+    assert view.canvas._space_pressed
+    QtTest.QTest.keyRelease(bar, Qt.Key.Key_Space)
+    assert not view.canvas._space_pressed
+
+
+@pytest.mark.parametrize("disconnected", [False, True])
+def test_main_close_restores_companion(
+    open_window, qt_application, disconnected
+):
+    window, view = open_window()
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    bar.set_column_count(3)
+    bar.setGeometry(30, 50, 520, 430)
+    qt_application.processEvents()
+    bar.splitter.setSizes([0, 200, 320])
+    weights = _weights(bar.splitter)
+    geometry = bar.geometry()
+    assert window.close()
+    assert view._companion_bar is None
+    assert window.settings.value("companion_bar/open", type=bool)
+    if disconnected:
+        window.settings.setValue(
+            "companion_bar/screen", "Disconnected monitor"
+        )
+    restarted, reopened = open_window()
+    bar = reopened._companion_bar
+    assert bar is not None and bar.isVisible()
+    assert restarted.statusBar().isHidden()
+    assert bar.filter_bar.columns.currentData() == 3
+    assert _weights(bar.splitter) == pytest.approx(weights, abs=0.02)
+    if disconnected:
+        primary = qt_application.primaryScreen()
+        available = primary.availableGeometry()
+        assert available.contains(bar.frameGeometry())
+        assert bar.geometry() != geometry
+        bar.move(1, 1)
+        before = bar.frameGeometry()
+        bar._screen_removed(primary)
+        qt_application.processEvents()
+        assert available.contains(bar.frameGeometry())
+        assert bar.frameGeometry() != before
+    else:
+        assert bar.geometry() == geometry
+
+
+def test_screen_overlap_checks_title_bar_on_either_display():
+    primary = QtCore.QRect(0, 0, 1920, 1040)
+    secondary = QtCore.QRect(-1280, -200, 1280, 960)
+    frame = QtCore.QRect(-1200, -150, 850, 700)
+    assert _usable_geometry(frame, [primary, secondary])
+    assert not _usable_geometry(frame, [primary])
+    assert not _usable_geometry(QtCore.QRect(200, -60, 450, 900), [primary])
