@@ -1,7 +1,7 @@
 """Integration coverage for moving the live labeling sidebar between windows."""
 
 import pytest
-from PyQt6 import QtCore, QtGui, QtTest
+from PyQt6 import QtCore, QtGui, QtTest, QtWidgets
 from PyQt6.QtCore import Qt
 
 from anylabeling.config import get_config
@@ -277,6 +277,92 @@ def test_new_drawing_is_exempt_until_image_changes(open_window):
     view.reset_state()
     view.load_shapes([dog.copy()])
     assert view.canvas.is_dimmed(view.canvas.shapes[0])
+
+
+def test_new_drawing_is_exempt_under_inverted_label_and_group_filters(
+    open_window,
+):
+    _, view = open_window()
+    view.load_shapes([_shape("cat", 1), _shape("dog", 2)])
+    view.canvas.pixmap = QtGui.QPixmap(100, 100)
+
+    view.set_label_filter_value("cat")
+    view.set_invert_shape_filter(True)
+    view.digit_to_label = "cat"
+    view.canvas.current = _shape("", None)
+    view.canvas.finalise()
+    new_cat = view.canvas.shapes[-1]
+    assert new_cat.label == "cat"
+    assert view.canvas.is_visible(new_cat)
+    assert not view.canvas.is_dimmed(new_cat)
+
+    view.clear_shape_filters()
+    view.set_gid_filter_value("1")
+    view.digit_to_label = "dog"
+    view.canvas.current = _shape("", None)
+    view.canvas.finalise()
+    new_dog = view.canvas.shapes[-1]
+    assert new_dog.label == "dog"
+    assert view.canvas.is_visible(new_dog)
+    assert not view.canvas.is_dimmed(new_dog)
+
+
+def test_inspection_actions_are_shared_and_restore_on_restart(open_window):
+    window, view = open_window()
+    assert not view.corner_brackets_action.isChecked()
+    assert not view.hover_spotlight_action.isChecked()
+    view.detach_to_companion_bar()
+    controls = {
+        button.defaultAction(): button
+        for button in view._companion_bar.filter_bar.findChildren(QtWidgets.QToolButton)
+        if button.defaultAction() is not None
+    }
+    view.corner_brackets_action.trigger()
+    assert controls[view.corner_brackets_action].isChecked()
+    controls[view.hover_spotlight_action].click()
+    assert view.hover_spotlight_action.isChecked()
+    assert view.canvas.corner_brackets_enabled
+    assert view.canvas.hover_spotlight_enabled
+    assert window.close()
+
+    _, reopened = open_window()
+    assert reopened.corner_brackets_action in reopened.menus.view.actions()
+    assert reopened.hover_spotlight_action in reopened.menus.view.actions()
+    assert reopened.canvas.corner_brackets_enabled
+    assert reopened.canvas.hover_spotlight_enabled
+
+
+def test_overlap_delete_updates_labels_and_undo_history(open_window):
+    _, view = open_window()
+    canvas = view.canvas
+    canvas.load_pixmap(QtGui.QPixmap(200, 200))
+    rectangles = [_shape(label, None) for label in ("below", "above")]
+    for shape in rectangles:
+        shape.points = [
+            QtCore.QPointF(30, 40), QtCore.QPointF(150, 40),
+            QtCore.QPointF(150, 160), QtCore.QPointF(30, 160),
+        ]
+    view.load_shapes(rectangles)
+    view.hover_spotlight_action.setChecked(True)
+    canvas.setFocus(Qt.FocusReason.MouseFocusReason)
+    pos = (QtCore.QPointF(90, 100) + canvas.offset_to_center()) * canvas.scale
+    event = QtGui.QMouseEvent(
+        QtCore.QEvent.Type.MouseMove, pos, pos,
+        Qt.MouseButton.NoButton, Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QtWidgets.QApplication.sendEvent(canvas, event)
+    assert canvas.h_shape is rectangles[1]
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Tab)
+    assert view.statusBar().currentMessage() == "Overlap focus 2/2: below"
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Delete)
+    assert [shape.label for shape in canvas.shapes] == ["above"]
+    assert [item.shape().label for item in view.label_list] == ["above"]
+    assert canvas.is_shape_restorable
+    assert view.dirty
+    view.undo_shape_edit()
+    assert [shape.label for shape in canvas.shapes] == ["below", "above"]
+    assert [item.shape().label for item in view.label_list] == ["below", "above"]
 
 def _weights(splitter):
     sizes = splitter.sizes()

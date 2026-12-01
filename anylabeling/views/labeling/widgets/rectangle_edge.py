@@ -192,7 +192,8 @@ class RectangleEdgeMixin:
             self.un_highlight()
             self.shape_hover_changed.emit()
         self.override_cursor(self._rectangle_edge_cursor(hit[1]))
-        self.update()
+        if hit != old or not self.hover_spotlight_enabled:
+            self.update()
         return True
 
     def _can_preselect_rectangle_edge(self, shape: Shape) -> bool:
@@ -206,7 +207,8 @@ class RectangleEdgeMixin:
             and not shape.locked
             and shape.shape_type == "rectangle"
             and len(shape.points) == 4
-            and self.keypoint_visible(shape)
+            and self._shape_display_visible(shape)
+            and not self._hide_backround
         )
 
     def _preselected_rectangle_edge(

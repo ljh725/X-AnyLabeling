@@ -768,6 +768,11 @@ class LabelingWidget(LabelDialog):
         self.keypoint_legend = KeypointLegend(self)
         self.canvas.image_changed.connect(self._reset_keypoint_image_status)
         self.statusBar().messageChanged.connect(self._restore_keypoint_status)
+        self._overlap_focus_notice = ""
+        self.canvas.overlap_focus_changed.connect(self._show_overlap_focus)
+        self.canvas.overlap_delete_requested.connect(
+            self._delete_overlap_shape
+        )
         self.shape_filter_status = QLabel()
         self.statusBar().addPermanentWidget(self.shape_filter_status)
         self.shape_filter_status.hide()
@@ -2698,6 +2703,16 @@ class LabelingWidget(LabelDialog):
         )
         self.menus.view.addAction(self.rectangle_edge_action)
         self.menus.view.addAction(show_digit_shortcuts)
+        self.corner_brackets_action = self._add_inspection_view_action(
+            self.tr("Corner Brackets"),
+            "corner_brackets",
+            self.canvas.set_corner_brackets_enabled,
+        )
+        self.hover_spotlight_action = self._add_inspection_view_action(
+            self.tr("Hover Spotlight"),
+            "hover_spotlight",
+            self.canvas.set_hover_spotlight_enabled,
+        )
         self.companion_bar_action = action(
             self.tr("Companion Bar"),
             self.toggle_companion_bar,
@@ -5650,6 +5665,32 @@ class LabelingWidget(LabelDialog):
         if self.save_labels(label_file):
             self.set_clean()
 
+    def _add_inspection_view_action(self, title, setting, apply):
+        key = f"dense_visual_inspection/{setting}"
+        action = QtGui.QAction(title, self)
+        action.setCheckable(True)
+        action.setChecked(self.settings.value(key, False, type=bool))
+        apply(action.isChecked())
+
+        def update(value):
+            self.settings.setValue(key, value)
+            apply(value)
+
+        action.toggled.connect(update)
+        self.menus.view.addAction(action)
+        return action
+
+    def _show_overlap_focus(self, text):
+        if text:
+            self.status(text)
+        elif self.statusBar().currentMessage() == self._overlap_focus_notice:
+            self.status("")
+        self._overlap_focus_notice = text
+
+    def _delete_overlap_shape(self, shape):
+        self.canvas.select_shapes([shape])
+        self.delete_selected_shape()
+
     def _append_filter_submenus(
         self, parent_menu, prepend=False, after_filter_actions=None
     ):
@@ -6889,11 +6930,7 @@ class LabelingWidget(LabelDialog):
             self.update_navigator_shapes()
 
     def _exempt_new_shape_from_filter(self, shape):
-        if (
-            not self._active_label_filters
-            or shape.label in self._active_label_filters
-            or self.canvas.is_auto_labeling
-        ):
+        if self.canvas.is_auto_labeling:
             return False
         if (
             resolve_shape_display(

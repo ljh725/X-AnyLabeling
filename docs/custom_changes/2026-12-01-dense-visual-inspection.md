@@ -1,10 +1,10 @@
 # CUSTOM-136：多目标视觉降噪与矩形命中预选边优化
 
-- 状态：**实施中，批次 1 和批次 2 已实现**
+- 状态：**实施中，三个批次的代码已实现，指定真实案例待视觉验收**
 - 功能分类：现有画布命中/矩形边编辑增强 + 新增多标签退隐筛选与视觉降噪模式
 - 创建日期、最后更新日期：2026-12-01（Asia/Shanghai）
 - 原始版本与基线提交：X-AnyLabeling 4.2.1，工作分支 `codex/4.2.1/dense-visual-inspection` 从已验收的 `codex/4.2.1/detached-companion-bar`（`25713ec6`，含前置依赖 `companion_bar.py`）建立，最终集成目标为 `codex/4.2.1-baseline-organization`。
-- 实现提交 / PR：批次 1 为 `ae9c6071`，批次 2 从该提交继续在当前工作分支本地交付。
+- 实现提交 / PR：批次 1 为 `ae9c6071`，批次 2 为 `84c4b50c`，批次 3 从批次 2 提交继续在当前工作分支本地交付。
 - 工作区已有修改、前置依赖：
   - 前置依赖：`CUSTOM-130`（重叠矩形拖边优先级，`rectangle_edge.py`）与 `CUSTOM-135`（独立工具栏 `companion_bar.py` 及其 `FilterBar`）。
   - 工作区开工时存在其他未提交文件（`.gitignore`、`AGENTS.md`、`docs/development/README.md`、`docs/development/understand-20261112/`、`reports/openspec_audit_20261117/`、`reports/static_audit_20261201.md`、`x-anyling长期开发任务.md`），均不属于本项，保持原样未改动。
@@ -40,10 +40,18 @@
 
 筛选时手绘的新对象如果会被筛除，可在当前图片中临时显示。切图清除例外，手动隐藏与按类隐藏仍生效。组 ID 筛选沿用当前图片的范围。简体中文资源由 `scripts/compile_languages.py` 编译。
 
+| 文件 | 批次 3 改动 |
+| --- | --- |
+| `shape.py` | 四角括号按边长 18% 绘制，屏幕长度限于 6–28 像素，极小框还受边长的 42% 上限约束。矩形几何仍参与完整边命中。 |
+| `widgets/canvas.py`、`widgets/rectangle_edge.py` | 无选中对象时跟随悬停显示完整矩形和标签，移开光标恢复全览。选中后锁定聚光灯，其余框以退隐轮廓显示并可点击穿透。画布在悬停对象、边线或控制点变化时更新。 |
+| `label_widget.py`、`widgets/companion_bar.py` | 视图菜单与独立工具栏共享「四角括号框」和「悬停聚光灯」开关，默认关闭，并通过 QSettings 恢复。 |
+
+聚光灯开启且无选中对象时，将光标放在重叠区，用 Tab 或 Alt + 滚轮轮切。状态栏显示序号与类别。单击锁定当前框，或用 Delete 删除当前轮切目标。删除沿用画布撤销历史。
+
 详见 OpenSpec 变更：[proposal.md](../../openspec/changes/add-dense-visual-inspection/proposal.md) · [design.md](../../openspec/changes/add-dense-visual-inspection/design.md) · [tasks.md](../../openspec/changes/add-dense-visual-inspection/tasks.md) · [dense-visual-inspection spec](../../openspec/changes/add-dense-visual-inspection/specs/dense-visual-inspection/spec.md) · [rectangle-edge-adjustment delta spec](../../openspec/changes/add-dense-visual-inspection/specs/rectangle-edge-adjustment/spec.md)。
 
 ## 验证状态
 
 - 批次 1 在 Windows、Python 3.12、PyQt6 offscreen 环境运行完整画布回归，785 个用例和 83 个子用例通过。源码通过 Black 检查。flake8 报告的 `mouseReleaseEvent` 复杂度 22 已在起点提交复现。[验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md)
 - 批次 2 的定向验证、完整画布及相关目录回归见 [验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md#批次-2)。
-- 批次 3 和两份真实图的人工视觉验收待完成。
+- 批次 3 已通过定向验证、完整画布回归及 Code Review 2 项 P1 修复复验（退隐框保持四角括号防闪烁、反选及 Group ID 筛选新绘临时豁免，补 2 项回归用例，定向 48 项通过）。另以一份 19 框、5 类的真实课堂图片检查括号、聚光灯和轮切效果。指定的 91 框围坐图与 28 框、5 类课桌图待真实窗口人工视觉验收。[验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md#批次-3)

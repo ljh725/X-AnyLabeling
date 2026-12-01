@@ -4,7 +4,7 @@
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
-| [add-dense-visual-inspection](changes/add-dense-visual-inspection/tasks.md) | 9/13 | 批次 1–2 已完成矩形命中、多标签筛选与退隐显示。批次 3 待实施（[CUSTOM-136](../docs/custom_changes/2026-12-01-dense-visual-inspection.md)） |
+| [add-dense-visual-inspection](changes/add-dense-visual-inspection/tasks.md) | 12/13 | 三批代码已实现，任务 3.4 的两份指定真实案例待视觉验收（[CUSTOM-136](../docs/custom_changes/2026-12-01-dense-visual-inspection.md)） |
 | [add-detached-companion-bar](changes/add-detached-companion-bar/tasks.md) | 12/12 | 独立工具栏已实施、完成 Code Review 修复与 13 项定向复验，真实双屏标题栏拖拽及物理断开人工验收已通过，待归档（[CUSTOM-135](../docs/custom_changes/2026-12-01-detached-companion-bar.md)） |
 | [shape-id-batch-manager](changes/shape-id-batch-manager/tasks.md) | 4/4 | 对象唯一 ID 批量管理已完成 |
 | [label-manager-responsive-init](changes/label-manager-responsive-init/tasks.md) | 7/7 | 标签管理器启动防卡顿与取消已完成 |

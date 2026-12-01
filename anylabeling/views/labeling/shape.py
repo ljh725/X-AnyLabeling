@@ -446,7 +446,9 @@ class Shape:
         x2, y2 = pt2.x(), pt2.y()
         return QtCore.QRectF(x1, y1, x2 - x1, y2 - y1)
 
-    def _paint_dimmed(self, painter: QtGui.QPainter) -> None:
+    def _paint_dimmed(
+        self, painter: QtGui.QPainter, *, corner_brackets: bool = False
+    ) -> None:
         if not self.points:
             return
         color = QtGui.QColor(self.line_color)
@@ -456,7 +458,14 @@ class Shape:
         painter.save()
         painter.setPen(pen)
         painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
-        if self.shape_type == "point":
+        if (
+            corner_brackets
+            and self.shape_type == "rectangle"
+            and len(self.points) in (2, 4)
+            and self.is_closed()
+        ):
+            painter.drawPath(self._rectangle_brackets())
+        elif self.shape_type == "point":
             radius = 1.5 / self.scale
             painter.drawEllipse(self.points[0], radius, radius)
         elif (
@@ -475,6 +484,20 @@ class Shape:
             painter.drawPath(path)
         painter.restore()
 
+    def _rectangle_brackets(self) -> QtGui.QPainterPath:
+        rect = self.bounding_rect()
+        arm_x, arm_y = (
+            min(max(span * 0.18, 6 / self.scale), 28 / self.scale, span * 0.42)
+            for span in (rect.width(), rect.height())
+        )
+        path = QtGui.QPainterPath()
+        for x, dx in ((rect.left(), 1), (rect.right(), -1)):
+            for y, dy in ((rect.top(), 1), (rect.bottom(), -1)):
+                path.moveTo(x + dx * arm_x, y)
+                path.lineTo(x, y)
+                path.lineTo(x, y + dy * arm_y)
+        return path
+
     def paint(
         self,
         painter: QtGui.QPainter,
@@ -482,6 +505,7 @@ class Shape:
         *,
         outline_path: QtGui.QPainterPath | None = None,
         dimmed: bool = False,
+        corner_brackets: bool = False,
     ):  # noqa: max-complexity: 18
         """Paint shape using QPainter.
 
@@ -492,9 +516,10 @@ class Shape:
         ``None`` keeps the original outline, while an empty path strokes
         nothing.
         ``dimmed`` draws only the outline with a thin translucent pen.
+        ``corner_brackets`` draws four corner strokes for a resting rectangle.
         """
         if dimmed:
-            self._paint_dimmed(painter)
+            self._paint_dimmed(painter, corner_brackets=corner_brackets)
             return
         if self.points:
             color = (
@@ -508,6 +533,18 @@ class Shape:
             if self.difficult and self.shape_type != "point":
                 pen.setStyle(QtCore.Qt.PenStyle.DashLine)
             painter.setPen(pen)
+
+            if (
+                corner_brackets
+                and outline_path is None
+                and self.shape_type == "rectangle"
+                and len(self.points) in (2, 4)
+                and self.is_closed()
+                and not (self.selected or self.hovered)
+            ):
+                painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+                painter.drawPath(self._rectangle_brackets())
+                return
 
             line_path = QtGui.QPainterPath()
             vrtx_path = QtGui.QPainterPath()

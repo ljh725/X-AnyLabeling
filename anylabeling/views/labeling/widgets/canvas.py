@@ -49,6 +49,7 @@ AUTO_DECODE_DELAY_MS = 100
 MAX_AUTO_DECODE_MARKS = 42
 AUTO_DECODE_MOVE_THRESHOLD = 5.0
 MOVE_SPEED = 1.0
+OVERLAP_RESET_DISTANCE = 4.0
 LARGE_ROTATION_INCREMENT = math.radians(1.0)
 SMALL_ROTATION_INCREMENT = math.radians(0.1)
 ROTATION_HANDLE_DISTANCE = 32.0
@@ -93,6 +94,8 @@ class Canvas(
     image_changed = QtCore.pyqtSignal()
     show_shape = QtCore.pyqtSignal(int, int, QtCore.QPointF)
     selection_changed = QtCore.pyqtSignal(list)
+    overlap_focus_changed = QtCore.pyqtSignal(str)
+    overlap_delete_requested = QtCore.pyqtSignal(object)
     shape_moved = QtCore.pyqtSignal()
     shape_rotated = QtCore.pyqtSignal()
     shapes_deleted = QtCore.pyqtSignal(list)
@@ -246,6 +249,12 @@ class Canvas(
         self.pixmap = QtGui.QPixmap()
         self.visible = {}
         self.dimmed_shapes: set[Shape] = set()
+        self.corner_brackets_enabled = False
+        self.hover_spotlight_enabled = False
+        self._overlap_pointer = None
+        self._overlap_cycle_anchor = None
+        self._overlap_cycle_shape = None
+        self.selection_changed.connect(self._clear_overlap_on_selection)
         self._hide_backround = False
         self.hide_backround = False
         self.h_shape = None
@@ -452,6 +461,7 @@ class Canvas(
     def set_loading(self, is_loading: bool, loading_text: str = None):
         """Set loading state"""
         if is_loading:
+            self._reset_overlap_pointer()
             self._cancel_marquee_selection()
             self._rectangle_edge_cancel()
             # A round cannot survive a new image loading: cancel it now and
@@ -737,6 +747,9 @@ class Canvas(
         # and app.py::load_shapes and our own Canvas::load_shapes function.
         if not self.is_shape_restorable:
             return
+        if self.hover_spotlight_enabled:
+            self._reset_overlap_pointer()
+            self.un_highlight()
         undone = self.shapes_backups.pop()  # latest
         previous = self.shapes_backups.pop() if self.shapes_backups else []
         self.shapes = previous
@@ -759,6 +772,9 @@ class Canvas(
         """Replay the collection removed by the latest undo."""
         if not self.shapes_redo:
             return
+        if self.hover_spotlight_enabled:
+            self._reset_overlap_pointer()
+            self.un_highlight()
         target = self.shapes_redo.pop()
         # Make the collection we are about to leave undoable again.
         self.shapes_backups.append([shape.copy() for shape in self.shapes])
@@ -778,6 +794,7 @@ class Canvas(
 
     def leaveEvent(self, _):
         """Mouse leave event"""
+        self._reset_overlap_pointer()
         self._clear_crosshair_cursor()
         if (
             self._rectangle_edge_drag is None
@@ -793,6 +810,7 @@ class Canvas(
 
     def focusOutEvent(self, _):
         """Window out of focus event"""
+        self._reset_overlap_pointer()
         self._cancel_marquee_selection()
         self._clear_crosshair_cursor()
         self._rectangle_edge_cancel()
@@ -814,6 +832,11 @@ class Canvas(
     def set_dimmed_shapes(self, shapes):
         """Apply the filter's dimmed shapes and release unavailable targets."""
         self.dimmed_shapes = set(shapes).intersection(self.shapes)
+        if (
+            self._overlap_cycle_shape is not None
+            and not self._shape_display_visible(self._overlap_cycle_shape)
+        ):
+            self._clear_overlap_cycle()
         if self.h_shape is not None and not self._overlay_visible(
             self.h_shape
         ):
@@ -1007,7 +1030,7 @@ class Canvas(
         """Return whether a shape is currently painted and reachable."""
         if shape not in self.shapes:
             return False
-        if not shape.visible or not self.is_visible(shape):
+        if not self._overlay_visible(shape):
             return False
         return bool(shape.selected or not self._hide_backround)
 
@@ -1213,12 +1236,13 @@ class Canvas(
             vertex = shape.points[index]
         return utils.distance(vertex - point)
 
-    def _shape_hit_candidates(self, point):
+    def _shape_hit_candidates(self, point, *, prefer_overlap=True):
         """Return shapes under a point in interaction priority order."""
         candidates = []
         keypoint_hits = []
         epsilon = self.epsilon / self.scale
         markers = self.keypoint_markers
+        spotlight_selection = self._spotlight_selection()
         context = (
             self._keypoint_focus_context()
             if markers.preferences.enabled
@@ -1227,7 +1251,11 @@ class Canvas(
         for stack_index, shape in enumerate(self.shapes):
             # Focus/background hiding stops painting unselected shapes, so
             # they must not stay hittable as invisible targets.
-            if not self.keypoint_visible(shape):
+            if (
+                not self._shape_display_visible(shape)
+                or (self._hide_backround and not shape.selected)
+                or (spotlight_selection and shape not in spotlight_selection)
+            ):
                 continue
             if markers.applies(shape):
                 distance = markers.hit_distance(
@@ -1302,6 +1330,13 @@ class Canvas(
 
         candidates.sort(key=lambda item: item[0])
         ordered = [shape for _, shape in candidates]
+        ordered = self._merge_keypoint_hits(point, ordered, keypoint_hits)
+        if prefer_overlap and self._overlap_cycle_at(point) in ordered:
+            ordered.remove(self._overlap_cycle_shape)
+            ordered.insert(0, self._overlap_cycle_shape)
+        return ordered
+
+    def _merge_keypoint_hits(self, point, ordered, keypoint_hits):
         if not keypoint_hits:
             return ordered
         keypoint_hits.sort(key=lambda item: item[0])
@@ -1314,6 +1349,132 @@ class Canvas(
             *keys,
             *(shape for shape in ordered if shape is not rectangle),
         ]
+
+    def set_corner_brackets_enabled(self, enabled):
+        """Show corner strokes on unfocused rectangles in the canvas."""
+        self.corner_brackets_enabled = bool(enabled)
+        self.update()
+
+    def set_hover_spotlight_enabled(self, enabled):
+        """Set the temporary hover and selection spotlight."""
+        self.hover_spotlight_enabled = bool(enabled)
+        self._reset_overlap_pointer()
+        self.update()
+
+    def _spotlight_active(self):
+        return (
+            self.hover_spotlight_enabled
+            and self.editing()
+            and not self.is_brush_mode
+            and not self.is_auto_labeling
+        )
+
+    def _spotlight_selection(self):
+        return self.selected_shapes if self._spotlight_active() else ()
+
+    def _spotlight_focus(self):
+        if not self._spotlight_active():
+            return ()
+        if self.selected_shapes:
+            return self.selected_shapes
+        if self.h_shape is not None and self._shape_display_visible(
+            self.h_shape
+        ):
+            return (self.h_shape,)
+        return ()
+
+    def _spotlight_dimmed(self, shape):
+        focus = self._spotlight_focus()
+        return bool(focus) and shape not in focus
+
+    def _uses_corner_brackets(self, shape):
+        return (
+            self.corner_brackets_enabled
+            and shape.shape_type == "rectangle"
+            and len(shape.points) in (2, 4)
+            and shape.is_closed()
+            and not shape.selected
+            and shape is not self.h_shape
+        )
+
+    def _clear_overlap_cycle(self):
+        if self._overlap_cycle_shape is not None:
+            self._overlap_cycle_shape = None
+            self._overlap_cycle_anchor = None
+            self.overlap_focus_changed.emit("")
+
+    def _clear_overlap_on_selection(self, shapes):
+        if shapes:
+            self._clear_overlap_cycle()
+
+    def _reset_overlap_pointer(self):
+        self._overlap_pointer = None
+        self._clear_overlap_cycle()
+
+    def _overlap_cycle_at(self, pos):
+        anchor = self._overlap_cycle_anchor
+        if anchor is not None and (
+            utils.distance(pos - anchor) * self.scale <= OVERLAP_RESET_DISTANCE
+        ):
+            return self._overlap_cycle_shape
+        return None
+
+    def _can_cycle_overlap(self, pos):
+        return (
+            pos is not None
+            and self._spotlight_active()
+            and not self.selected_shapes
+            and not self.is_loading
+            and not self._space_pressed
+            and not self.is_pointer_down
+            and not self.interaction_in_progress()
+        )
+
+    def _cycle_overlap(self, pos, step):
+        if not self._can_cycle_overlap(pos):
+            return False
+        shapes = self._shape_hit_candidates(pos, prefer_overlap=False)
+        if len(shapes) < 2:
+            return False
+        previous = self._overlap_cycle_at(pos) or self.h_shape
+        index = shapes.index(previous) if previous in shapes else 0
+        index = (index + step) % len(shapes)
+        if self._overlap_cycle_at(pos) is None:
+            self._overlap_cycle_anchor = QtCore.QPointF(pos)
+        self._overlap_pointer = QtCore.QPointF(pos)
+        self._overlap_cycle_shape = shapes[index]
+        self._update_shape_hover(pos, Qt.KeyboardModifier.NoModifier)
+        self.overlap_focus_changed.emit(
+            self.tr("Overlap focus {current}/{total}: {label}").format(
+                current=index + 1,
+                total=len(shapes),
+                label=self._overlap_cycle_shape.label,
+            )
+        )
+        return True
+
+    def _overlap_delete_target(self):
+        if not self._can_cycle_overlap(self._overlap_pointer):
+            return None
+        shape = self._overlap_cycle_at(self._overlap_pointer)
+        if (
+            shape is None
+            or shape is not self.h_shape
+            or shape.locked
+            or not self._shape_display_visible(shape)
+            or shape not in self._shape_hit_candidates(self._overlap_pointer)
+        ):
+            return None
+        return shape
+
+    def _delete_overlap_focus(self):
+        shape = self._overlap_delete_target()
+        if shape is None:
+            return False
+        self._reset_overlap_pointer()
+        self.un_highlight()
+        self.overlap_delete_requested.emit(shape)
+        return True
 
     def _keypoint_rectangle_handle_at(self, point):
         rectangle = self._point_fit_selected_rectangle()
@@ -2241,6 +2402,7 @@ class Canvas(
 
     def set_editing(self, value=True):
         """Set editing mode. Editing is set to False, user is drawing"""
+        self._reset_overlap_pointer()
         self._cancel_marquee_selection()
         self._rectangle_edge_cancel()
         self._point_fit_cancel_round()
@@ -2413,6 +2575,7 @@ class Canvas(
         return bool(QtCore.Qt.MouseButton.LeftButton & ev.buttons())
 
     def _clear_space_pan_hover_state(self):
+        self._reset_overlap_pointer()
         had_hover = any(
             item is not None
             for item in (
@@ -2476,8 +2639,7 @@ class Canvas(
                 for shape in candidates
                 if shape in self.shapes
                 and not shape.locked
-                and shape.visible
-                and self.is_visible(shape)
+                and self._overlay_visible(shape)
                 and shape.shape_type == "rotation"
                 and len(shape.points) == 4
             ],
@@ -2515,7 +2677,6 @@ class Canvas(
             self.tr("Click & drag to rotate shape '%s'") % shape.label
         )
         self.setStatusTip(self.toolTip())
-        self.update()
 
     def _rotation_mouse_angle(self, shape, pos):
         if shape is None or len(shape.points) != 4:
@@ -2717,6 +2878,7 @@ class Canvas(
 
         selected = list(self.selected_shapes)
         selected_ids = {id(shape) for shape in selected}
+        spotlight_selection = self._spotlight_selection()
         if not rect.isEmpty():
             for shape in self.shapes:
                 if (
@@ -2724,6 +2886,7 @@ class Canvas(
                     and shape.visible
                     and self.is_visible(shape)
                     and shape.points
+                    and not spotlight_selection
                 ):
                     if (
                         rect.contains(shape.points[0])
@@ -2844,7 +3007,8 @@ class Canvas(
             ev.accept()
             return
 
-        self._hover_rect_edge = None
+        if ev.buttons():
+            self._hover_rect_edge = None
         if self.is_brush_mode and self.editing():
             self._brush_mouse_move(ev, pos)
             return
@@ -2871,14 +3035,14 @@ class Canvas(
             ev.accept()
             return
 
-        prev_hover_shape = self.h_shape
         self.prev_move_point = pos
-        # CUSTOM-003: schedule instead of painting synchronously.  Branches
-        # below that change geometry request their own repaint, so the event
-        # loop paints the newest state once instead of painting the stale
-        # state first.  Hover-only paths rely on this request to clear the
-        # previous highlight.
-        self.update()
+        if (
+            not self._spotlight_active()
+            or ev.buttons()
+            or self.is_move_editing
+            or self._native_crosshair_enabled()
+        ):
+            self.update()
 
         # Handle auto decode mode
         if (
@@ -3130,6 +3294,35 @@ class Canvas(
 
             return
 
+        self._update_shape_hover(pos, ev.modifiers())
+
+    def _shape_hover_state(self):
+        return (
+            self.h_shape,
+            self.h_vertex,
+            self.h_edge,
+            self.h_cuboid_face,
+            self.h_rotation_shape,
+            self._hover_rect_edge,
+            self._hovered_group_id,
+        )
+
+    def _update_shape_hover(self, pos, modifiers):
+        old_state = self._shape_hover_state()
+        if self._spotlight_active():
+            self._overlap_pointer = QtCore.QPointF(pos)
+            if self._overlap_cycle_at(pos) is None:
+                self._clear_overlap_cycle()
+        self._apply_shape_hover(pos, modifiers)
+        if self._overlap_cycle_shape is not self.h_shape:
+            self._clear_overlap_cycle()
+        if self._shape_hover_state() != old_state:
+            self.update()
+        if old_state[0] is not self.h_shape:
+            self.shape_hover_changed.emit()
+
+    def _apply_shape_hover(self, pos, modifiers):  # noqa: C901
+        self._hover_rect_edge = None
         self.show_shape.emit(-1, -1, pos)
 
         self._hovered_group_id = None
@@ -3138,8 +3331,6 @@ class Canvas(
         if rotation_handle_shape is not None:
             self._set_rotation_handle_hover(rotation_handle_shape)
             self.vertex_selected.emit(False)
-            if prev_hover_shape != self.h_shape:
-                self.shape_hover_changed.emit()
             return
         if self.h_rotation_shape is not None:
             self.prev_h_rotation_shape = self.h_rotation_shape
@@ -3151,7 +3342,7 @@ class Canvas(
         # Update shape/vertex fill and tooltip value accordingly.
         # self.setToolTip(self.tr("Image"))
         hits = self._shape_hit_candidates(pos)
-        if hits and ev.modifiers() == QtCore.Qt.KeyboardModifier.NoModifier:
+        if hits and modifiers == QtCore.Qt.KeyboardModifier.NoModifier:
             self._hover_rect_edge = self._preselected_rectangle_edge(
                 hits[0], pos
             )
@@ -3200,7 +3391,6 @@ class Canvas(
                             % shape.label
                         )
                     self.setStatusTip(self.toolTip())
-                    self.update()
                     break
                 front_path = self.cuboid_face_path(shape, CUBOID_FACE_FRONT)
                 if front_path is not None and front_path.contains(pos):
@@ -3219,7 +3409,6 @@ class Canvas(
                     )
                     self.setStatusTip(self.toolTip())
                     self.override_cursor(CURSOR_GRAB)
-                    self.update()
                     break
                 face_name = self.cuboid_face_hit_test(shape, pos)
                 if face_name and face_name != CUBOID_FACE_FRONT:
@@ -3240,7 +3429,6 @@ class Canvas(
                         % (face_name, shape.label)
                     )
                     self.setStatusTip(self.toolTip())
-                    self.update()
                     break
             # Look for a nearby vertex to highlight. If that fails,
             # check if we happen to be inside a shape.
@@ -3266,7 +3454,6 @@ class Canvas(
                 shape.highlight_vertex(index, shape.MOVE_VERTEX)
                 self.override_cursor(CURSOR_POINT)
                 self._set_shape_hover_tip(shape, vertex=True)
-                self.update()
                 break
             if (
                 index_edge is not None
@@ -3288,7 +3475,6 @@ class Canvas(
                     % shape.label
                 )
                 self.setStatusTip(self.toolTip())
-                self.update()
                 break
             preselected_edge = (
                 self._hover_rect_edge[1]
@@ -3327,15 +3513,11 @@ class Canvas(
                     self.override_cursor(
                         CURSOR_DEFAULT if shape.locked else CURSOR_GRAB
                     )
-                # [Feature] Automatically highlight shape when the mouse is moved inside it
-                self.update()
-
-                if shape.shape_type == "rectangle":
-                    p1 = self.h_shape[0]
-                    p2 = self.h_shape[2]
-                    shape_width = int(abs(p2.x() - p1.x()))
-                    shape_height = int(abs(p2.y() - p1.y()))
-                    self.show_shape.emit(shape_height, shape_width, pos)
+                if shape.shape_type == "rectangle" and len(shape.points) >= 2:
+                    rect = shape.bounding_rect()
+                    self.show_shape.emit(
+                        int(rect.height()), int(rect.width()), pos
+                    )
                 elif shape.shape_type == "cuboid" and len(self.h_shape) >= 4:
                     p1 = self.h_shape[0]
                     p2 = self.h_shape[2]
@@ -3354,9 +3536,6 @@ class Canvas(
             self.setToolTip("")
             self.setStatusTip("")
         self.vertex_selected.emit(self.h_vertex is not None)
-
-        if prev_hover_shape != self.h_shape:
-            self.shape_hover_changed.emit()
 
     def _set_shape_hover_tip(self, shape, *, vertex=False):
         if shape.locked:
@@ -4124,6 +4303,11 @@ class Canvas(
 
     def _overlay_visible(self, shape) -> bool:
         """Return whether an overlay component may paint for this shape."""
+        return self._shape_display_visible(
+            shape
+        ) and not self._spotlight_dimmed(shape)
+
+    def _shape_display_visible(self, shape) -> bool:
         return bool(shape.visible) and self.is_visible(shape)
 
     def _group_visible_shapes(self, group_shapes):
@@ -4131,7 +4315,8 @@ class Canvas(
         return [
             shape
             for shape in group_shapes
-            if shape.visible and not self.is_dimmed(shape)
+            if shape.visible
+            and not (self.is_dimmed(shape) or self._spotlight_dimmed(shape))
         ]
 
     def _group_rect(self, shapes):
@@ -4227,7 +4412,13 @@ class Canvas(
         # copy), so restrict it to the effective editable members.  The formal
         # grouping, the reported count and ordinary canvas behaviour stay
         # untouched.
-        shapes = [shape for shape in members if not self.is_dimmed(shape)]
+        spotlight_selection = self._spotlight_selection()
+        shapes = [
+            shape
+            for shape in members
+            if not self.is_dimmed(shape)
+            and (not spotlight_selection or shape in spotlight_selection)
+        ]
         if not shapes:
             return
         self._selected_group_id = group_id
@@ -4260,7 +4451,6 @@ class Canvas(
         self.setToolTip(tooltip)
         self.setStatusTip(tooltip)
         self.override_cursor(CURSOR_DEFAULT if locked else CURSOR_GRAB)
-        self.update()
 
     def calculate_offsets(self, point):
         """Calculate offsets of a point to pixmap borders"""
@@ -4847,6 +5037,9 @@ class Canvas(
         """Deselect all shapes"""
         self._selected_group_id = None
         if self.selected_shapes:
+            if self._spotlight_active():
+                self._rectangle_edge_cancel()
+                self.un_highlight()
             self.set_hiding(False)
             self.selection_changed.emit([])
             self.h_shape_is_selected = False
@@ -4866,6 +5059,11 @@ class Canvas(
                     self.shapes.remove(shape)
                     deleted_shapes.append(shape)
             if deleted_shapes:
+                if (
+                    self.hover_spotlight_enabled
+                    and self.h_shape in deleted_shapes
+                ):
+                    self.un_highlight()
                 self.store_shapes()
             self.selected_shapes = [
                 shape for shape in self.selected_shapes if shape.locked
@@ -4881,6 +5079,9 @@ class Canvas(
             self.selected_shapes.remove(shape)
         if shape in self.shapes:
             self.shapes.remove(shape)
+            if self.hover_spotlight_enabled and self.h_shape is shape:
+                self._clear_overlap_cycle()
+                self.un_highlight()
         self.store_shapes()
         self.update()
 
@@ -5019,15 +5220,20 @@ class Canvas(
 
     # QT Overload
     def _paint_dimmed_shapes(self, painter):
-        if not self.dimmed_shapes or self._hide_backround:
+        focus = self._spotlight_focus()
+        if self._hide_backround or not (self.dimmed_shapes or focus):
             return
         for shape in self.shapes:
             if (
-                self.is_dimmed(shape)
+                (self.is_dimmed(shape) or (focus and shape not in focus))
                 and shape.visible
                 and self.visible.get(shape, True)
             ):
-                shape.paint(painter, dimmed=True)
+                shape.paint(
+                    painter,
+                    dimmed=True,
+                    corner_brackets=self.corner_brackets_enabled,
+                )
 
     def paintEvent(self, event):  # noqa: C901
         """Paint event for canvas"""
@@ -5174,6 +5380,10 @@ class Canvas(
             for shape in self.shapes:
                 if not self._overlay_visible(shape):
                     continue
+                if shape is not preview_target and self._uses_corner_brackets(
+                    shape
+                ):
+                    continue
                 # Shapes under live brush editing render their own overlay.
                 if getattr(shape, "_brush_using_mask", False):
                     continue
@@ -5284,7 +5494,7 @@ class Canvas(
                 continue
             if (
                 shape.selected or not self._hide_backround
-            ) and self.is_visible(shape):
+            ) and self._overlay_visible(shape):
                 shape.hovered = shape == self.h_shape
                 shape.fill = (
                     self._fill_drawing
@@ -5296,6 +5506,7 @@ class Canvas(
                     shape.paint(
                         p,
                         self.shape_opacity,
+                        corner_brackets=self.corner_brackets_enabled,
                         outline_path=(
                             preview_outline
                             if shape is preview_target
@@ -5306,7 +5517,7 @@ class Canvas(
             if (
                 shape.shape_type == "rotation"
                 and len(shape.points) == 4
-                and self.is_visible(shape)
+                and self._overlay_visible(shape)
             ):
                 d = shape.point_size / shape.scale
                 center = QtCore.QPointF(
@@ -6129,6 +6340,16 @@ class Canvas(
         shift = QtCore.Qt.KeyboardModifier.ShiftModifier
         no_modifier = QtCore.Qt.KeyboardModifier.NoModifier
 
+        if (
+            mods == alt
+            and delta.y()
+            and self._cycle_overlap(
+                self.transform_pos(ev.position()), 1 if delta.y() > 0 else -1
+            )
+        ):
+            ev.accept()
+            return
+
         if self.is_brush_mode and mods == alt:
             # Resize the brush instead of zooming/scrolling.
             if delta.y() == 0:
@@ -6371,6 +6592,34 @@ class Canvas(
                 break
 
     # QT Overload
+    def event(self, event):
+        """Route overlap keys before QWidget handles Tab traversal."""
+        if (
+            event.type() == QtCore.QEvent.Type.ShortcutOverride
+            and event.key() == Qt.Key.Key_Delete
+            and event.modifiers() == Qt.KeyboardModifier.NoModifier
+            and self._overlap_delete_target() is not None
+        ):
+            event.accept()
+            return True
+        if self.handle_overlap_key(event):
+            event.accept()
+            return True
+        return super().event(event)
+
+    def handle_overlap_key(self, event):
+        """Handle Tab or Delete when an overlap target is available."""
+        if (
+            event.type() != QtCore.QEvent.Type.KeyPress
+            or event.modifiers() != Qt.KeyboardModifier.NoModifier
+        ):
+            return False
+        if event.key() == Qt.Key.Key_Tab:
+            return self._cycle_overlap(self._overlap_pointer, 1)
+        if event.key() == Qt.Key.Key_Delete and not event.isAutoRepeat():
+            return self._delete_overlap_focus()
+        return False
+
     def keyPressEvent(self, ev):  # noqa: C901
         """Key press event"""
         modifiers = ev.modifiers()
@@ -6555,10 +6804,13 @@ class Canvas(
         self._magic_wand_source = None
         self.pixmap = pixmap
         if clear_shapes:
+            self._reset_overlap_pointer()
             if self.h_shape is not None and self.keypoint_markers.applies(
                 self.h_shape
             ):
                 self._clear_keypoint_hover()
+            elif self.hover_spotlight_enabled:
+                self.un_highlight()
             self.shapes = []
             self.visible.clear()
             self.image_changed.emit()
@@ -6603,6 +6855,7 @@ class Canvas(
 
     def load_shapes(self, shapes, replace=True, record_history=True):
         """Load shapes"""
+        self._reset_overlap_pointer()
         self._cancel_marquee_selection()
         self._rectangle_edge_cancel()
         shapes = self._normalize_incoming_shape_ids(shapes, replace)
@@ -6681,6 +6934,7 @@ class Canvas(
 
     def reset_state(self) -> None:
         """Clear shapes and pixmap"""
+        self._reset_overlap_pointer()
         self._cancel_marquee_selection()
         self._rectangle_edge_cancel()
         self._point_fit_cancel_round()

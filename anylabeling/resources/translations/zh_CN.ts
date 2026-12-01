@@ -741,6 +741,10 @@ Review the prompt before generating.</source>
         <translation>群组 %s · %d 个对象</translation>
     </message>
     <message>
+        <source>Overlap focus {current}/{total}: {label}</source>
+        <translation>重叠聚焦 {current}/{total}：{label}</translation>
+    </message>
+    <message>
         <location filename="..\..\views\labeling\widgets\canvas.py" line="3792" />
         <source>Locked %s</source>
         <translation>已锁定：%s</translation>
@@ -5356,6 +5360,14 @@ Reset the label as {}.</source>
     <message>
         <source>Filter Display</source>
         <translation>筛选显示方式</translation>
+    </message>
+    <message>
+        <source>Corner Brackets</source>
+        <translation>四角括号框</translation>
+    </message>
+    <message>
+        <source>Hover Spotlight</source>
+        <translation>悬停聚光灯</translation>
     </message>
     <message>
         <source>Dim Unmatched</source>

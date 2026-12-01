@@ -153,6 +153,16 @@ class FilterBar(QtWidgets.QWidget):
         layout.addLayout(buttons, 1, 0, 1, 4)
         layout.addWidget(self.mode, 2, 0, 1, 2)
         layout.addWidget(self.filter_status, 2, 2, 1, 2)
+        inspection_controls = QtWidgets.QHBoxLayout()
+        for action in (
+            view.corner_brackets_action,
+            view.hover_spotlight_action,
+        ):
+            button = QtWidgets.QToolButton(self)
+            button.setDefaultAction(action)
+            inspection_controls.addWidget(button)
+        inspection_controls.addStretch(1)
+        layout.addLayout(inspection_controls, 3, 0, 1, 4)
 
         for count in _PANEL_COLUMNS:
             self.columns.addItem(
@@ -485,6 +495,8 @@ class CompanionBarWindow(QtWidgets.QWidget):
         if self._keep_local_key(focus, key):
             self._shortcut_prefix.clear()
             return False
+        if self._view.canvas.handle_overlap_key(event):
+            return True
         if key not in _MODIFIER_KEYS and self._trigger_shortcut(event):
             return True
         if key in _CANVAS_KEYS:

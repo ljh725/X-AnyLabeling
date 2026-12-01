@@ -1,7 +1,9 @@
 """Painting and hit testing for filtered canvas shapes."""
 
 import pytest
-from PyQt6 import QtCore, QtGui
+from unittest.mock import patch
+
+from PyQt6 import QtCore, QtGui, QtTest
 from PyQt6.QtCore import Qt
 
 from anylabeling.views.labeling.shape import Shape
@@ -132,3 +134,172 @@ def test_filter_releases_selection_and_blocks_group_selection_of_dimmed_member(c
     canvas._select_group(1, QtCore.QPointF(150, 110))
     assert canvas.selected_shapes == [front]
     assert canvas.group_move_targets() == [front]
+
+
+def _render(canvas):
+    image = QtGui.QImage(200, 200, QtGui.QImage.Format.Format_RGB32)
+    canvas.render(image)
+    return image
+
+
+def test_corner_brackets_leave_middle_blank_and_keep_full_edge_hit(canvas):
+    target = rectangle("target", (30, 60, 150, 160), "lime")
+    canvas.shapes = [target]
+    canvas.show_masks = True
+    canvas.set_rectangle_edge_enabled(True)
+    canvas.set_corner_brackets_enabled(True)
+    image = _render(canvas)
+    assert image.pixelColor(39, 60).green() > 0
+    assert image.pixelColor(90, 60) == QtGui.QColor("black")
+    assert image.pixelColor(90, 90) == QtGui.QColor("black")
+
+    send(canvas, QtCore.QEvent.Type.MouseMove, (90, 60))
+    assert canvas.h_shape is target
+    assert canvas._hover_rect_edge == (target, "top")
+    assert _render(canvas).pixelColor(90, 60) != QtGui.QColor("black")
+    canvas.select_shapes([target])
+    send(canvas, QtCore.QEvent.Type.MouseMove, (180, 180))
+    assert _render(canvas).pixelColor(90, 60) != QtGui.QColor("black")
+
+
+@pytest.mark.parametrize(
+    ("span", "expected"),
+    [(10, 4.2), (30, 6), (100, 18), (250, 28)],
+)
+def test_rectangle_corner_arms_are_clamped(canvas, span, expected):
+    target = rectangle("target", (2, 3, 2 + span, 3 + span), "lime")
+    target.scale = 1
+    path = target._rectangle_brackets()
+    assert path.elementAt(0).x - 2 == pytest.approx(expected)
+    assert path.elementAt(2).y - 3 == pytest.approx(expected)
+    assert path.boundingRect() == target.bounding_rect()
+
+
+def test_spotlight_follows_hover_locks_selection_and_preserves_filter(canvas):
+    first = rectangle("first", (20, 60, 70, 130), "lime")
+    second = rectangle("second", (90, 60, 145, 130), "red")
+    filtered = rectangle("filtered", (155, 60, 195, 130), "blue")
+    canvas.load_shapes([first, second, filtered])
+    canvas.set_dimmed_shapes({filtered})
+    canvas.show_labels_only_selected = True
+    canvas.cross_line_show = False
+    canvas.set_hover_spotlight_enabled(True)
+
+    move = QtCore.QEvent.Type.MouseMove
+    send(canvas, move, (45, 90))
+    assert canvas.h_shape is first
+    assert canvas.label_text_visible(first)
+    assert not canvas._overlay_visible(second)
+    assert _render(canvas).pixelColor(120, 60).red() <= 46
+    with patch.object(canvas, "update") as update:
+        send(canvas, move, (46, 91))
+    update.assert_not_called()
+
+    send(canvas, move, (115, 90))
+    assert canvas.h_shape is second and not canvas._overlay_visible(first)
+    send(canvas, move, (5, 5))
+    assert all(canvas._overlay_visible(shape) for shape in (first, second))
+
+    canvas.select_shapes([first])
+    second.selected = True
+    send(canvas, move, (115, 90))
+    assert canvas.selected_shapes == [first] and canvas.h_shape is None
+    assert canvas._shape_hit_candidates(QtCore.QPointF(115, 90)) == []
+    second.selected = False
+    canvas.hide_backround = True
+    canvas.set_hiding(True)
+    assert _render(canvas).pixelColor(120, 60) == QtGui.QColor("black")
+    canvas.hide_backround = False
+    canvas.set_hiding(False)
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, (115, 90))
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, (115, 90))
+    assert canvas.selected_shapes == []
+    assert canvas._overlay_visible(second)
+    assert canvas.dimmed_shapes == {filtered}
+
+
+def test_overlap_cycles_with_tab_and_wheel_and_resets_after_movement(canvas):
+    below = rectangle("below", (30, 50, 130, 150), "red")
+    above = rectangle("above", (30, 50, 130, 150), "lime")
+    canvas.load_shapes([below, above])
+    canvas.set_hover_spotlight_enabled(True)
+    messages = []
+    canvas.overlap_focus_changed.connect(messages.append)
+    pos = QtCore.QPointF(70, 90)
+    move = QtCore.QEvent.Type.MouseMove
+    send(canvas, move, (70, 90))
+    assert canvas.h_shape is above
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Tab)
+    assert canvas.h_shape is below
+    assert messages[-1] == "Overlap focus 2/2: below"
+    wheel = QtGui.QWheelEvent(
+        pos, pos, QtCore.QPoint(), QtCore.QPoint(0, -120),
+        Qt.MouseButton.NoButton, Qt.KeyboardModifier.AltModifier,
+        Qt.ScrollPhase.NoScrollPhase, False,
+    )
+    canvas.wheelEvent(wheel)
+    assert canvas.h_shape is above
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Tab)
+    send(canvas, move, (73, 90))
+    assert canvas.h_shape is below
+    send(canvas, move, (75, 90))
+    assert canvas.h_shape is above and messages[-1] == ""
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Tab)
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, (75, 90))
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, (75, 90))
+    assert canvas.selected_shapes == [below]
+    assert canvas._overlap_cycle_shape is None
+
+
+def test_overlap_delete_does_not_target_a_locked_or_uncycled_shape(canvas):
+    locked = rectangle("locked", (30, 50, 130, 150), "red")
+    locked.locked = True
+    front = rectangle("front", (30, 50, 130, 150), "lime")
+    canvas.load_shapes([locked, front])
+    canvas.set_hover_spotlight_enabled(True)
+    requested = []
+    canvas.overlap_delete_requested.connect(requested.append)
+    send(canvas, QtCore.QEvent.Type.MouseMove, (70, 90))
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Delete)
+    assert not requested
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Tab)
+    assert canvas.h_shape is locked
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Delete)
+    assert not requested
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Tab)
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Delete)
+    assert requested == [front]
+
+
+def test_normal_delete_does_not_leave_an_obsolete_spotlight(canvas):
+    first = rectangle("first", (20, 60, 70, 130), "lime")
+    second = rectangle("second", (90, 60, 145, 130), "red")
+    canvas.load_shapes([first, second])
+    canvas.set_hover_spotlight_enabled(True)
+    send(canvas, QtCore.QEvent.Type.MouseMove, (45, 90))
+    canvas.select_shapes([first])
+    assert canvas.delete_selected() == [first]
+    assert canvas.h_shape is None
+    assert canvas._overlay_visible(second)
+
+
+def test_corner_brackets_stay_bracketed_when_dimmed_by_filter_or_spotlight(
+    canvas,
+):
+    focus = rectangle("focus", (10, 20, 70, 80), "lime")
+    other = rectangle("other", (90, 20, 190, 100), "red")
+    filtered = rectangle("filtered", (10, 110, 110, 190), "red")
+    canvas.load_shapes([focus, other, filtered])
+    canvas.set_dimmed_shapes({filtered})
+    canvas.set_corner_brackets_enabled(True)
+    canvas.set_hover_spotlight_enabled(True)
+    send(canvas, QtCore.QEvent.Type.MouseMove, (40, 50))
+    assert canvas.h_shape is focus
+
+    image = QtGui.QImage(200, 200, QtGui.QImage.Format.Format_RGB32)
+    canvas.render(image)
+    assert image.pixelColor(40, 20).green() > 200
+    assert 10 <= image.pixelColor(95, 20).red() <= 46
+    assert image.pixelColor(140, 20) == QtGui.QColor("black")
+    assert 10 <= image.pixelColor(15, 110).red() <= 46
+    assert image.pixelColor(60, 110) == QtGui.QColor("black")

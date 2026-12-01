@@ -17,7 +17,8 @@
 
 ## 批次 3：四角括号框与悬停聚光灯（含完全共线兜底轮切）
 
-- [ ] 3.1 在 `anylabeling/views/labeling/shape.py` 的 `Shape.paint` 为 `rectangle` 增加四角括号框渲染分支（仅未选中且非焦点矩形生效，角臂按 18% 边长与屏幕像素上下限钳制），并验证几何边命中不受视觉断边影响。
-- [ ] 3.2 在 `anylabeling/views/labeling/widgets/canvas.py` 实现悬停聚光灯模式（悬停高亮焦点框并退隐其余、移开即恢复、选中自动锁定焦点、仅焦点变化时重绘）及完全共线重叠时的 `Alt + 滚轮` / `Tab` 候选轮切与直接删除支持。
-- [ ] 3.3 在 `label_widget.py` 与 `companion_bar.py` 接入“四角括号框”和“悬停聚光灯”的 `View` 菜单、快捷入口与 `QSettings` 持久化，确保与既有“仅选中时显示标签”“隐藏背景图形”兼容。
+- [x] 3.1 在 `anylabeling/views/labeling/shape.py` 的 `Shape.paint` 为 `rectangle` 增加四角括号框渲染分支（仅未选中且非焦点矩形生效，角臂按 18% 边长与屏幕像素上下限钳制），并验证几何边命中不受视觉断边影响。
+- [x] 3.2 在 `anylabeling/views/labeling/widgets/canvas.py` 实现悬停聚光灯模式（悬停高亮焦点框并退隐其余、移开即恢复、选中自动锁定焦点、仅焦点变化时重绘）及完全共线重叠时的 `Alt + 滚轮` / `Tab` 候选轮切与直接删除支持。
+- [x] 3.3 在 `label_widget.py` 与 `companion_bar.py` 接入“四角括号框”和“悬停聚光灯”的 `View` 菜单、快捷入口与 `QSettings` 持久化，确保与既有“仅选中时显示标签”“隐藏背景图形”兼容。
 - [ ] 3.4 补充并运行批次 3 隔离 Qt 单测，运行 `black .`、`flake8` 与受影响测试全量回归，并结合两份真实案例（91 框围坐与 28 框 5 类课桌）完成人工视觉验收与 `CUSTOM-136` 记录收口。
+  - 自动化验证与代码交付已记录。两份指定案例的原图与标注路径待确认。[批次 3 验证记录](../../../reports/dense_visual_inspection_20261201/REPORT.md#批次-3)

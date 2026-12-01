@@ -33,3 +33,31 @@
 标注目录中有三个数字键用例的测试替身缺少新绘入口，接入实际入口后定向复测全部通过。目录剩余失败与前序基线一致，涉及属性测试替身、Windows 路径断言、属性面板上传和 Windows 重开临时视频文件。[前序标注基线](../label_manager_responsive_init_20261130/README.md)
 
 工具栏布局、点云和两份真实图片的人工验收未运行。[前序控件基线](../detached_companion_bar_20261201/REPORT.md)
+
+## 批次 3
+
+对照起点为 `84c4b50c`。自动化使用 Windows、Python 3.12.12 和 PyQt6 offscreen，配置与 QSettings 按用例隔离。各测试批次有外层硬超时与 `faulthandler_timeout=30`。
+
+| 检查 | 结果 |
+| --- | --- |
+| 定向复测 | 四角长度、几何命中、背景隐藏、悬停重绘、轮切、锁定、直接删除及主窗口撤销共 13 项通过。数字提示菜单位置与双入口 QSettings 恢复另有 2 项通过。 |
+| `tests/test_canvas/` | 797 个用例与 83 个子用例通过。 |
+| `tests/test_labeling/` | 分批并补测后 340 个用例、49 个子用例通过。6 个用例和 2 个子用例的失败与批次 2 相同。新增菜单位置一度打断原有入口相邻顺序，调整后定向复测通过。 |
+| `tests/test_widgets/`，排除工具栏布局 | 70 个用例、2 个子用例通过，另有批次 2 已记录的两项失败。 |
+| Black 与 flake8 | 五个改动的 Python 源码文件通过 Black。仓库级 Black 检查报告 69 个其他文件的既有格式差异及 3 个历史报告快照语法错误。仓库级 flake8 报告既有问题。改动源码仍有开工时的 8 条告警，`Shape.paint` 复杂度从 54 增为 55。 |
+| Qt 简体中文资源 | 通过应用的内嵌路径加载，核对两个开关及轮切状态文案。 |
+| OpenSpec | 严格校验通过，进度 12/13。 |
+
+只读加载一份已有记录的课堂重叠样本，包含 19 框、5 类，指针处命中 4 个候选。分别渲染并检查完整框、四角括号、聚光灯和 Tab 轮切。四角模式释放边中段的画面空间，聚光灯仅显示焦点标签，轮切后焦点和类别随即切换。本地对照图保存在忽略目录 `.tmp/`。
+
+### 批次 3 Code Review 修复复验
+
+- 修复 2 项 P1 问题：
+  1. 同时开启「四角括号框 + 悬停聚光灯」（或筛选退隐态）时，`_paint_dimmed` 同步尊重 `corner_brackets` 标志，退隐矩形保持淡色四角括号，消除悬停进出时周围框跳变为完整闭合矩形的闪烁。
+  2. `_exempt_new_shape_from_filter` 移除多余的前置标签短路，统一交由 `resolve_shape_display` 判定，修复反选筛选（`invert=True`）及仅 Group ID 筛选下新绘制对象未能临时豁免可见的缺陷。
+- 同步对齐 `proposal.md` 中 `locked` 框表述，并补充 2 项回归用例：
+  - `tests/test_canvas/test_dimmed_shapes.py::test_corner_brackets_stay_bracketed_when_dimmed_by_filter_or_spotlight`
+  - `tests/test_widgets/test_companion_bar.py::test_new_drawing_is_exempt_under_inverted_label_and_group_filters`
+- 复测结果：`pytest tests/test_canvas/test_dimmed_shapes.py tests/test_widgets/test_companion_bar.py tests/test_labeling/test_shape_filter.py -vv -o faulthandler_timeout=30` 共 **48 passed, 4 subtests passed**；5 个改动源码文件 `black --check` 通过，`flake8` 零新增告警，`openspec validate add-dense-visual-inspection --strict` 通过。
+
+指定的 91 框围坐图与 28 框、5 类课桌图（`c:\Users\20441\Desktop\多目标遮挡案例\`）仍待真实窗口人工视觉验收后勾选任务 `3.4`。工具栏布局和点云用例未运行。
