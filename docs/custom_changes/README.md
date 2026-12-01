@@ -20,6 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-136 | 多目标视觉降噪与矩形命中预选边优化（3 批次路线） | 方案，未实施代码；OpenSpec strict 校验通过 | [方案记录](2026-12-01-dense-visual-inspection.md) · [OpenSpec 提案](../../openspec/changes/add-dense-visual-inspection/proposal.md) · [任务清单](../../openspec/changes/add-dense-visual-inspection/tasks.md) |
 | CUSTOM-135 | 独立工具栏窗口（双屏弹出/归还、多列布局与筛选栏） | 已验证，定向 13 项通过，真实双屏人工验收通过 | [实现记录](2026-12-01-detached-companion-bar.md) · [OpenSpec 提案](../../openspec/changes/add-detached-companion-bar/proposal.md) · [任务清单](../../openspec/changes/add-detached-companion-bar/tasks.md) |
 | CUSTOM-134 | 标签管理器扫描进度与取消 | 已验证，专项通过，标注目录无新增失败 | [定制记录](2026-11-30-label-manager-responsive-init.md) |
 | CUSTOM-133 | 精简标注加载时的 Shape ID 日志 | 已验证，定向 23 项通过 | [定制记录](2026-11-26-shape-id-load-log.md) |
