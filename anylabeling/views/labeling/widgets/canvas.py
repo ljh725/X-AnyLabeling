@@ -216,6 +216,11 @@ class Canvas(
         self._rectangle_edge_enabled = False
         self._rectangle_edge_hover = None
         self._rectangle_edge_drag = None
+        self._hover_rect_edge: tuple[Shape, str] | None = None
+        self._pending_hover_edge: tuple[Shape, str, QtCore.QPointF] | None = (
+            None
+        )
+        self._rectangle_edge_release_pending = False
         # self.line represents:
         #   - create_mode == 'polygon': edge from last point to current
         #   - create_mode == 'rectangle': diagonal line of the rectangle
@@ -447,6 +452,7 @@ class Canvas(
         """Set loading state"""
         if is_loading:
             self._cancel_marquee_selection()
+            self._rectangle_edge_cancel()
             # A round cannot survive a new image loading: cancel it now and
             # keep consuming the left release the fit already owns, so that
             # release can never write geometry back.
@@ -772,7 +778,10 @@ class Canvas(
     def leaveEvent(self, _):
         """Mouse leave event"""
         self._clear_crosshair_cursor()
-        if self._rectangle_edge_drag is None:
+        if (
+            self._rectangle_edge_drag is None
+            and self._pending_hover_edge is None
+        ):
             self._rectangle_edge_cancel()
         self._clear_space_pan_state()
         self.store_moving_shape()
@@ -1150,6 +1159,19 @@ class Canvas(
             self._size_overlay_viewport(),
         )
 
+    def _shape_hit_vertex_distance(self, shape, point, epsilon):
+        if shape.shape_type == "cuboid" and len(shape.points) == 8:
+            index = self.nearest_cuboid_control(shape, point, epsilon)
+            if index is None:
+                return None
+            vertex = self.cuboid_control_point(shape, index)
+        else:
+            index = shape.nearest_vertex(point, epsilon)
+            if index is None:
+                return None
+            vertex = shape.points[index]
+        return utils.distance(vertex - point)
+
     def _shape_hit_candidates(self, point):
         """Return shapes under a point in interaction priority order."""
         candidates = []
@@ -1178,30 +1200,27 @@ class Canvas(
             rect = shape.bounding_rect()
             area = max(0.0, rect.width()) * max(0.0, rect.height())
             vertex_distance = None
-            if not shape.locked:
-                if shape.shape_type == "cuboid" and len(shape.points) == 8:
-                    vertex_index = self.nearest_cuboid_control(
-                        shape, point, epsilon
-                    )
-                    vertex = (
-                        self.cuboid_control_point(shape, vertex_index)
-                        if vertex_index is not None
-                        else None
-                    )
-                else:
-                    vertex_index = shape.nearest_vertex(point, epsilon)
-                    vertex = (
-                        shape.points[vertex_index]
-                        if vertex_index is not None
-                        else None
-                    )
-                if vertex is not None:
-                    vertex_distance = utils.distance(vertex - point)
+            if not shape.locked and (
+                shape.selected
+                or shape.shape_type in ("point", "line", "linestrip")
+            ):
+                vertex_distance = self._shape_hit_vertex_distance(
+                    shape, point, epsilon
+                )
 
             if vertex_distance is not None:
                 priority = (0, vertex_distance, area, -stack_index)
                 candidates.append((priority, shape))
                 continue
+
+            if not shape.selected and not shape.locked:
+                rectangle_edge = self._rectangle_edge_hit_for_shape(
+                    shape, point
+                )
+                if rectangle_edge is not None:
+                    priority = (1, rectangle_edge[0], area, -stack_index)
+                    candidates.append((priority, shape))
+                    continue
 
             if (
                 not shape.locked
@@ -2195,6 +2214,7 @@ class Canvas(
 
     def un_highlight(self):
         """Unhighlight shape/vertex/edge"""
+        self._hover_rect_edge = None
         if self.h_shape:
             self.h_shape.highlight_clear()
             self.update()
@@ -2772,7 +2792,10 @@ class Canvas(
         if (
             self._point_fit_pressed or not ev.buttons()
         ) and self._point_fit_move(pos, ev.modifiers()):
-            if self._rectangle_edge_hover is not None:
+            if (
+                self._rectangle_edge_hover is not None
+                or self._hover_rect_edge is not None
+            ):
                 self._rectangle_edge_cancel()
             ev.accept()
             return
@@ -2780,6 +2803,7 @@ class Canvas(
             ev.accept()
             return
 
+        self._hover_rect_edge = None
         if self.is_brush_mode and self.editing():
             self._brush_mouse_move(ev, pos)
             return
@@ -3085,7 +3109,12 @@ class Canvas(
         # - Highlight vertex
         # Update shape/vertex fill and tooltip value accordingly.
         # self.setToolTip(self.tr("Image"))
-        for shape in self._shape_hit_candidates(pos):
+        hits = self._shape_hit_candidates(pos)
+        if hits and ev.modifiers() == QtCore.Qt.KeyboardModifier.NoModifier:
+            self._hover_rect_edge = self._preselected_rectangle_edge(
+                hits[0], pos
+            )
+        for shape in hits:
             if self.keypoint_markers.applies(shape):
                 self._set_keypoint_hover(shape)
                 break
@@ -3220,7 +3249,12 @@ class Canvas(
                 self.setStatusTip(self.toolTip())
                 self.update()
                 break
-            shape_hit = index_edge is not None
+            preselected_edge = (
+                self._hover_rect_edge[1]
+                if self._hover_rect_edge and self._hover_rect_edge[0] is shape
+                else None
+            )
+            shape_hit = index_edge is not None or preselected_edge is not None
             if shape.shape_type in ["point", "line", "linestrip"]:
                 nearest_index = shape.nearest_vertex(
                     pos, self.epsilon * 3 / self.scale
@@ -3244,9 +3278,14 @@ class Canvas(
                 self.prev_h_cuboid_face = self.h_cuboid_face
                 self.h_cuboid_face = None
                 self._set_shape_hover_tip(shape)
-                self.override_cursor(
-                    CURSOR_DEFAULT if shape.locked else CURSOR_GRAB
-                )
+                if preselected_edge is not None:
+                    self.override_cursor(
+                        self._rectangle_edge_cursor(preselected_edge)
+                    )
+                else:
+                    self.override_cursor(
+                        CURSOR_DEFAULT if shape.locked else CURSOR_GRAB
+                    )
                 # [Feature] Automatically highlight shape when the mouse is moved inside it
                 self.update()
 
@@ -3413,6 +3452,7 @@ class Canvas(
     def _begin_left_press(self):
         """Start left-button ownership for a press or double click."""
         self._pointer_down = True
+        self._rectangle_edge_release_pending = False
         self._point_fit_abandon_pending_release()
         self._clear_marquee_selection()
 
@@ -3487,6 +3527,7 @@ class Canvas(
             if self._rectangle_edge_press(pos, ev):
                 ev.accept()
                 return
+            self._hover_rect_edge = None
             if self.is_magic_wand_mode and self.drawing():
                 if self._start_magic_wand(pos, ev.position()):
                     ev.accept()
@@ -3725,8 +3766,8 @@ class Canvas(
         # is still loading.
         if (
             self._point_fit_handle_release_event(ev)
-            or self.is_loading
             or self._rectangle_edge_release_event(ev)
+            or self.is_loading
         ):
             return
         right_click = False
@@ -5988,6 +6029,7 @@ class Canvas(
             )
             or self._point_fit_locked_target is not None
             or self._rectangle_edge_drag is not None
+            or self._pending_hover_edge is not None
             or self._marquee_start is not None
             or self._vertex_erasing
             or self._magic_wand_active
@@ -6272,11 +6314,16 @@ class Canvas(
                 self._cancel_marquee_selection()
             ev.accept()
             return
-        if key == Qt.Key.Key_Escape and self._rectangle_edge_drag is not None:
+        if key == Qt.Key.Key_Escape and (
+            self._rectangle_edge_drag is not None
+            or self._pending_hover_edge is not None
+        ):
             self._rectangle_edge_cancel()
             ev.accept()
             return
         if key == QtCore.Qt.Key.Key_Space and not ev.isAutoRepeat():
+            if self._pending_hover_edge is not None:
+                self._rectangle_edge_cancel()
             self._space_pressed = True
             self._clear_space_pan_hover_state()
             if self._space_panning:
@@ -6491,6 +6538,7 @@ class Canvas(
     def load_shapes(self, shapes, replace=True, record_history=True):
         """Load shapes"""
         self._cancel_marquee_selection()
+        self._rectangle_edge_cancel()
         shapes = self._normalize_incoming_shape_ids(shapes, replace)
         self.cancel_brush_mode()
         self._clear_magic_wand_preview()

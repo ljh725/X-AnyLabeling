@@ -1,10 +1,10 @@
-# CUSTOM-136：多目标视觉降噪与矩形命中预选边优化（方案）
+# CUSTOM-136：多目标视觉降噪与矩形命中预选边优化
 
-- 状态：**方案（未实施代码）**
+- 状态：**实施中，批次 1 已通过自动化验证**
 - 功能分类：现有画布命中/矩形边编辑增强 + 新增多标签退隐筛选与视觉降噪模式
 - 创建日期、最后更新日期：2026-12-01（Asia/Shanghai）
 - 原始版本与基线提交：X-AnyLabeling 4.2.1，工作分支 `codex/4.2.1/dense-visual-inspection` 从已验收的 `codex/4.2.1/detached-companion-bar`（`25713ec6`，含前置依赖 `companion_bar.py`）建立，最终集成目标为 `codex/4.2.1-baseline-organization`。
-- 实现提交 / PR：尚未实施代码（仅方案与台账登记）。
+- 实现提交 / PR：批次 1 从方案提交 `083894d0` 开始实施，在当前工作分支本地交付。
 - 工作区已有修改、前置依赖：
   - 前置依赖：`CUSTOM-130`（重叠矩形拖边优先级，`rectangle_edge.py`）与 `CUSTOM-135`（独立工具栏 `companion_bar.py` 及其 `FilterBar`）。
   - 工作区开工时存在其他未提交文件（`.gitignore`、`AGENTS.md`、`docs/development/README.md`、`docs/development/understand-20261112/`、`reports/openspec_audit_20261117/`、`reports/static_audit_20261201.md`、`x-anyling长期开发任务.md`），均不属于本项，保持原样未改动。
@@ -23,11 +23,18 @@
   - 不新增“矩形边”底层持久化图元对象，不修改 `Shape` 数据结构与标注 JSON 文件格式。
   - 不重启已退役的 Dense Review 独立工作区，不引入自动删重检阈值或强制分轮状态机。
 
-## 计划改动位置
+## 实施与计划
+
+| 文件 | 批次 1 改动 |
+| --- | --- |
+| `widgets/rectangle_edge.py` | 抽出单框几何边命中，复用图像边界容差与小框带宽。已选中的单框先处理原有边和中点把手。 |
+| `widgets/canvas.py` | 按到边距离、面积和绘制顺序排列未选中矩形边。开启矩形边编辑后，悬停显示边线与调整光标，轻点选中，移动达到 3.5 屏幕像素时进入拖边，释放时提交一次撤销记录。 |
+
+矩形边预选状态只存在于画布内存中。Ctrl 框选、Shift 单点拟合和锁定保护继续走原有入口。
 
 详见 OpenSpec 变更：[proposal.md](../../openspec/changes/add-dense-visual-inspection/proposal.md) · [design.md](../../openspec/changes/add-dense-visual-inspection/design.md) · [tasks.md](../../openspec/changes/add-dense-visual-inspection/tasks.md) · [dense-visual-inspection spec](../../openspec/changes/add-dense-visual-inspection/specs/dense-visual-inspection/spec.md) · [rectangle-edge-adjustment delta spec](../../openspec/changes/add-dense-visual-inspection/specs/rectangle-edge-adjustment/spec.md)。
 
 ## 验证状态
 
-- 仅完成 OpenSpec 方案起草与校验：`openspec validate add-dense-visual-inspection --strict` 通过。
-- 未改动任何产品代码，未运行产品测试；待方案审定后按批次 1 → 2 → 3 实施并补充自动化与真实样本验收证据。
+- 批次 1 在 Windows、Python 3.12、PyQt6 offscreen 环境运行完整画布回归，785 个用例和 83 个子用例通过。源码通过 Black 检查。flake8 报告的 `mouseReleaseEvent` 复杂度 22 已在起点提交复现。[验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md)
+- 批次 2–3 和两份真实图的人工视觉验收待完成。

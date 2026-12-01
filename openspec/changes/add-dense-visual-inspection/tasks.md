@@ -2,10 +2,10 @@
 
 ## 批次 1：底层命中权重重构与悬停预选中矩形边
 
-- [ ] 1.1 在 `anylabeling/views/labeling/widgets/rectangle_edge.py` 抽离单矩形无状态边判定辅助函数 `_rectangle_edge_hit_for_shape(shape, pos, *, include_handles=False)`，复用既有边界对称容差与小框向内 1/4 收缩逻辑，保持已选中单框 `CUSTOM-130` 路径不变。
-- [ ] 1.2 在 `anylabeling/views/labeling/widgets/canvas.py` 重构 `_shape_hit_candidates`：取消未选中框 Tier 0 顶点抢权；为未选中可交互矩形新增 Tier 1 边命中权重 `(1, edge_distance, area, -stack_index)`；确保小目标中心区保留至少 50% 内部命中区。
-- [ ] 1.3 在 `Canvas` 增加悬停预选中边临时状态 `_hover_rect_edge: tuple[Shape, str] | None` 与按压死区分流：悬停命中未选中矩形边时高亮对应边并切换调整光标；无修饰键左键 `< 3.5px` 单击选中、`≥ 3.5px` 且未锁定时无缝接管进 `EdgeDrag` 拖边（单次 Undo）；`Ctrl`/`Shift` 与 `locked` 保持原保护边界。
-- [ ] 1.4 补充并运行批次 1 隔离 Qt 单测（覆盖嵌套外框靠边优先、小框中心防吞没、悬停高亮边、轻点选中不脏历史、拖动直调单次 Undo 与 `CUSTOM-130` 既有回归），全量回归 `tests/test_canvas/`。
+- [x] 1.1 在 `anylabeling/views/labeling/widgets/rectangle_edge.py` 抽离单矩形无状态边判定辅助函数 `_rectangle_edge_hit_for_shape(shape, pos, *, include_handles=False)`，复用既有边界对称容差与小框向内 1/4 收缩逻辑，保持已选中单框 `CUSTOM-130` 路径不变。
+- [x] 1.2 在 `anylabeling/views/labeling/widgets/canvas.py` 重构 `_shape_hit_candidates`：取消未选中框 Tier 0 顶点抢权；为未选中可交互矩形新增 Tier 1 边命中权重 `(1, edge_distance, area, -stack_index)`；确保小目标中心区保留至少 50% 内部命中区。
+- [x] 1.3 在 `Canvas` 增加悬停预选中边临时状态 `_hover_rect_edge: tuple[Shape, str] | None` 与按压死区分流：悬停命中未选中矩形边时高亮对应边并切换调整光标；无修饰键左键 `< 3.5px` 单击选中、`≥ 3.5px` 且未锁定时无缝接管进 `EdgeDrag` 拖边（单次 Undo）；`Ctrl`/`Shift` 与 `locked` 保持原保护边界。
+- [x] 1.4 补充并运行批次 1 隔离 Qt 单测（覆盖嵌套外框靠边优先、小框中心防吞没、悬停高亮边、轻点选中不脏历史、拖动直调单次 Undo 与 `CUSTOM-130` 既有回归），全量回归 `tests/test_canvas/`。
 
 ## 批次 2：多标签筛选、跨文件保持与视觉退隐态（Dimming）
 

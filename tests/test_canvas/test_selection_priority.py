@@ -117,3 +117,45 @@ def test_locked_shape_can_still_be_selected_by_interior(canvas):
     canvas.load_shapes([locked])
 
     assert candidates(canvas, (100, 100)) == [locked]
+
+
+def test_unselected_outer_edge_beats_smaller_rectangle_interior(canvas):
+    outer = make_rectangle("outer", 40, 30, 180, 170)
+    inner = make_rectangle("inner", 25, 70, 75, 130)
+    canvas.load_shapes([outer, inner])
+
+    assert candidates(canvas, (41, 100)) == [outer, inner]
+
+
+def test_unselected_corner_does_not_steal_small_rectangle_center(canvas):
+    outer = make_rectangle("outer", 83, 83, 180, 180)
+    small = make_rectangle("small", 78, 78, 90, 90)
+    canvas.load_shapes([small, outer])
+
+    point = QtCore.QPointF(84, 84)
+    assert outer.nearest_vertex(point, canvas.epsilon) is not None
+    assert canvas._rectangle_edge_hit_for_shape(small, point) is None
+    assert candidates(canvas, (84, 84)) == [small, outer]
+
+
+def test_small_unselected_rectangle_at_image_boundary_keeps_inner_band(canvas):
+    small = make_rectangle("small", 0, 80, 12, 120)
+    canvas.load_shapes([small])
+
+    assert canvas._rectangle_edge_hit_for_shape(
+        small, QtCore.QPointF(3, 100)
+    ) == (3, "left")
+    assert canvas._rectangle_edge_hit_for_shape(
+        small, QtCore.QPointF(3.5, 100)
+    ) is None
+    assert candidates(canvas, (3.5, 100)) == [small]
+
+
+def test_unselected_edges_order_by_distance_area_and_stack(canvas):
+    farther = make_rectangle("farther", 42, 80, 62, 120)
+    large = make_rectangle("large", 40, 20, 180, 180)
+    lower = make_rectangle("lower", 40, 80, 60, 120)
+    upper = make_rectangle("upper", 40, 80, 60, 120)
+    canvas.load_shapes([lower, upper, large, farther])
+
+    assert candidates(canvas, (40, 100)) == [upper, lower, large, farther]

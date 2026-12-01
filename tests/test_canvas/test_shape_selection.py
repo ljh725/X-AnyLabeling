@@ -257,6 +257,7 @@ class TestCanvasShapeSelection(unittest.TestCase):
         outer = self.make_rectangle("outer", 10, 10, 150, 150)
         overlapping = self.make_rectangle("overlapping", -20, -20, 30, 30)
         self.canvas.shapes = [outer, overlapping]
+        self._set_selection([outer])
 
         candidates = self.canvas._shape_hit_candidates(QtCore.QPointF(12, 12))
 
