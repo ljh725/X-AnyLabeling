@@ -245,6 +245,7 @@ class Canvas(
         self.scale = 1.0
         self.pixmap = QtGui.QPixmap()
         self.visible = {}
+        self.dimmed_shapes: set[Shape] = set()
         self._hide_backround = False
         self.hide_backround = False
         self.h_shape = None
@@ -803,8 +804,48 @@ class Canvas(
         self.restore_cursor()
 
     def is_visible(self, shape):
-        """Return whether the canvas visibility map shows this shape."""
-        return self.visible.get(shape, True)
+        """Return whether a shape is displayed at full visibility."""
+        return not self.is_dimmed(shape) and self.visible.get(shape, True)
+
+    def is_dimmed(self, shape):
+        """Return whether a shape is shown as a non-interactive outline."""
+        return shape in self.dimmed_shapes
+
+    def set_dimmed_shapes(self, shapes):
+        """Apply the filter's dimmed shapes and release unavailable targets."""
+        self.dimmed_shapes = set(shapes).intersection(self.shapes)
+        if self.h_shape is not None and not self._overlay_visible(
+            self.h_shape
+        ):
+            self._clear_keypoint_hover()
+            self.h_shape_is_selected = False
+            self.is_move_editing = False
+        edge_targets = (
+            self._rectangle_edge_hover,
+            self._hover_rect_edge,
+            self._pending_hover_edge,
+        )
+        if any(
+            target and not self._overlay_visible(target[0])
+            for target in edge_targets
+        ):
+            self._rectangle_edge_cancel()
+        if self._brush_target_shape is not None and not self._overlay_visible(
+            self._brush_target_shape
+        ):
+            self.cancel_brush_mode()
+        selected = [
+            shape
+            for shape in self.selected_shapes
+            if self._overlay_visible(shape)
+        ]
+        if len(selected) != len(self.selected_shapes):
+            self._point_fit_cancel_round()
+            if selected:
+                self.select_shapes(selected)
+            else:
+                self.deselect_shape()
+        self.update()
 
     def label_text_visible(self, shape):
         """Return whether this shape may paint its label text.
@@ -3977,8 +4018,9 @@ class Canvas(
 
     def select_shapes(self, shapes):
         """Select some shapes"""
+        shapes = [shape for shape in shapes if not self.is_dimmed(shape)]
         self._selected_group_id = None
-        self.set_hiding()
+        self.set_hiding(bool(shapes))
         self.selection_changed.emit(shapes)
         self.update()
 
@@ -4086,7 +4128,11 @@ class Canvas(
 
     def _group_visible_shapes(self, group_shapes):
         """Return visible members for group geometry and hit testing."""
-        return [shape for shape in group_shapes if shape.visible]
+        return [
+            shape
+            for shape in group_shapes
+            if shape.visible and not self.is_dimmed(shape)
+        ]
 
     def _group_rect(self, shapes):
         min_x = float("inf")
@@ -4160,7 +4206,11 @@ class Canvas(
     def _active_group_shapes(self):
         if not self.show_groups or self._selected_group_id is None:
             return []
-        shapes = self._group_shapes(self._selected_group_id)
+        shapes = [
+            shape
+            for shape in self._group_shapes(self._selected_group_id)
+            if not self.is_dimmed(shape)
+        ]
         if not shapes:
             return []
         if len(shapes) != len(self.selected_shapes):
@@ -4177,7 +4227,7 @@ class Canvas(
         # copy), so restrict it to the effective editable members.  The formal
         # grouping, the reported count and ordinary canvas behaviour stay
         # untouched.
-        shapes = members
+        shapes = [shape for shape in members if not self.is_dimmed(shape)]
         if not shapes:
             return
         self._selected_group_id = group_id
@@ -4808,7 +4858,11 @@ class Canvas(
         deleted_shapes = []
         if self.selected_shapes:
             for shape in self.selected_shapes:
-                if not shape.locked and shape in self.shapes:
+                if (
+                    not shape.locked
+                    and shape in self.shapes
+                    and not self.is_dimmed(shape)
+                ):
                     self.shapes.remove(shape)
                     deleted_shapes.append(shape)
             if deleted_shapes:
@@ -4964,6 +5018,17 @@ class Canvas(
             self.update()
 
     # QT Overload
+    def _paint_dimmed_shapes(self, painter):
+        if not self.dimmed_shapes or self._hide_backround:
+            return
+        for shape in self.shapes:
+            if (
+                self.is_dimmed(shape)
+                and shape.visible
+                and self.visible.get(shape, True)
+            ):
+                shape.paint(painter, dimmed=True)
+
     def paintEvent(self, event):  # noqa: C901
         """Paint event for canvas"""
         if (
@@ -5042,6 +5107,7 @@ class Canvas(
         preview = self._point_fit_preview
         preview_target = preview.target if preview is not None else None
         preview_outline = preview.outline_path if preview is not None else None
+        self._paint_dimmed_shapes(p)
 
         # Draw KIE linking
         if self.show_linking:
@@ -6544,6 +6610,7 @@ class Canvas(
         self._clear_magic_wand_preview()
         if replace:
             self.shapes = list(shapes)
+            self.dimmed_shapes.clear()
         else:
             self.shapes.extend(shapes)
         if record_history:
@@ -6624,6 +6691,7 @@ class Canvas(
         self._right_panning = False
         self.restore_cursor()
         self.pixmap = None
+        self.dimmed_shapes.clear()
         self.shapes_backups = []
         self.shapes_redo = []
         self.is_move_editing = False

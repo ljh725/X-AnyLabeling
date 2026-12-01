@@ -139,7 +139,11 @@ def _shape(label, group):
     return shape
 
 
-def test_filters_share_canvas_menu_state(open_window):
+def _filter_action(menu, value):
+    return next(action for action in menu.actions() if action.data() == value)
+
+
+def test_filters_share_canvas_menu_state(open_window, qt_application):
     _, view = open_window()
     cat = _shape("cat", 1)
     dog = _shape("dog", 2)
@@ -149,14 +153,32 @@ def test_filters_share_canvas_menu_state(open_window):
     assert not filters.invert.isEnabled()
     assert not filters.clear.isEnabled()
 
-    filters.label.activated.emit(filters.label.findData("cat"))
-    assert cat.visible and not dog.visible
-    assert filters.label.currentData() == "cat"
+    label_menu = filters.label.menu()
+    label_menu.popup(filters.label.mapToGlobal(filters.label.rect().bottomLeft()))
+    qt_application.processEvents()
+    cat_action = _filter_action(label_menu, "cat")
+    label_menu.setActiveAction(cat_action)
+    QtTest.QTest.mouseClick(
+        label_menu, Qt.MouseButton.LeftButton,
+        pos=label_menu.actionGeometry(cat_action).center(),
+    )
+    assert label_menu.isVisible()
+    label_menu.hide()
+    assert cat.visible and view.canvas.is_dimmed(dog)
+    assert filters.filter_status.text() == "Dimmed objects: 1"
+    assert view.shape_filter_status.text() == filters.filter_status.text()
     view.refresh_filter_menus()
-    labels = view.canvas_label_filter_menu_0.actions()
-    assert next(
-        action for action in labels if action.text() == "cat"
-    ).isChecked()
+    assert _filter_action(view.canvas_label_filter_menu_0, "cat").isChecked()
+    _filter_action(view.view_label_filter_menu, "dog").trigger()
+    assert view._active_label_filters == {"cat", "dog"}
+    assert _filter_action(filters.label.menu(), "dog").isChecked()
+    assert not view.canvas.dimmed_shapes
+    _filter_action(view.canvas_label_filter_menu_0, "dog").trigger()
+    assert view._active_label_filters == {"cat"}
+
+    filters.mode.activated.emit(filters.mode.findData("hide"))
+    assert not dog.visible and not view.canvas.dimmed_shapes
+    assert view._shape_filter_mode_actions.checkedAction().data() == "hide"
 
     group = view.canvas_gid_filter_menu_0.actions()
     next(action for action in group if action.text() == "2").trigger()
@@ -176,12 +198,85 @@ def test_filters_share_canvas_menu_state(open_window):
     assert not cat.visible and dog.visible
     view.reset_state()
     view.load_shapes([_shape("bird", 9)])
-    assert filters.label.findData("cat") == -1
-    assert filters.label.findData("bird") >= 0
+    assert _filter_action(filters.label.menu(), "bird").text() == "bird (1)"
+    assert all(action.data() != "cat" for action in filters.label.menu().actions())
     assert filters.group_id.currentData() == "-1"
     assert filters.group_id.findData("9") >= 0
     assert not filters.clear.isEnabled()
 
+
+def test_absent_label_counts_and_filter_settings_survive_reopen(open_window):
+    window, view = open_window()
+    view.load_shapes([_shape("cat", 1), _shape("dog", 2)])
+    _filter_action(view.view_label_filter_menu, "cat").trigger()
+    _filter_action(view.view_label_filter_menu, "dog").trigger()
+
+    view.reset_state()
+    bird = _shape("bird", 3)
+    view.load_shapes([bird])
+    label_menu = view.view_label_filter_menu
+    assert _filter_action(label_menu, "cat").text() == "cat (0)"
+    assert _filter_action(label_menu, "dog").isChecked()
+    assert view.canvas.is_dimmed(bird)
+    mode_menu_action = view._shape_filter_mode_actions.actions()[1]
+    mode_menu_action.trigger()
+    assert not bird.visible
+    assert window.close()
+
+    _, reopened = open_window()
+    cat, bird = _shape("cat", 1), _shape("bird", 3)
+    reopened.load_shapes([cat, bird])
+    assert reopened._active_label_filters == {"cat", "dog"}
+    assert reopened._shape_filter_mode == "hide"
+    assert cat.visible and not bird.visible
+    assert _filter_action(reopened.view_label_filter_menu, "dog").text() == "dog (0)"
+
+
+def test_manual_hide_and_class_visibility_override_filter_modes(open_window):
+    _, view = open_window()
+    cat, dog = _shape("cat", 1), _shape("dog", 2)
+    view.load_shapes([cat, dog])
+    view.canvas.select_shapes([dog])
+    view.hide_selected_polygons()
+    view.set_label_filter_value("cat")
+    view.set_shape_filter_mode("hide")
+    view.set_invert_shape_filter(True)
+    assert not dog.visible
+
+    view.set_invert_shape_filter(False)
+    view.show_hidden_polygons()
+    assert not dog.visible
+    item = view.label_list.find_item_by_shape(dog)
+    assert item.checkState() == Qt.CheckState.Unchecked
+    view.set_shape_filter_mode("dim")
+    assert view.canvas.is_dimmed(dog)
+    view.set_label_visibility("dog", False)
+    assert not dog.visible and not view.canvas.is_dimmed(dog)
+
+
+def test_new_drawing_is_exempt_until_image_changes(open_window):
+    _, view = open_window()
+    view.load_shapes([_shape("cat", 1)])
+    view.set_label_filter_value("cat")
+    view.canvas.pixmap = QtGui.QPixmap(100, 100)
+    view.digit_to_label = "dog"
+    view.canvas.current = _shape("", None)
+    view.canvas.finalise()
+
+    dog = view.canvas.shapes[-1]
+    assert dog.label == "dog" and view.canvas.is_visible(dog)
+    assert "visible until you change images" in view.statusBar().currentMessage()
+    item = view.label_list.find_item_by_shape(dog)
+    item.setCheckState(Qt.CheckState.Unchecked)
+    assert not dog.visible
+    item.setCheckState(Qt.CheckState.Checked)
+    assert view.canvas.is_visible(dog)
+    assert not view.canvas.is_dimmed(dog)
+
+    view.set_clean()
+    view.reset_state()
+    view.load_shapes([dog.copy()])
+    assert view.canvas.is_dimmed(view.canvas.shapes[0])
 
 def _weights(splitter):
     sizes = splitter.sizes()

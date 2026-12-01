@@ -5354,6 +5354,30 @@ Reset the label as {}.</source>
         <translation>按标签筛选</translation>
     </message>
     <message>
+        <source>Filter Display</source>
+        <translation>筛选显示方式</translation>
+    </message>
+    <message>
+        <source>Dim Unmatched</source>
+        <translation>退隐未匹配对象</translation>
+    </message>
+    <message>
+        <source>Hide Unmatched</source>
+        <translation>隐藏未匹配对象</translation>
+    </message>
+    <message numerus="yes">
+        <source>Dimmed objects: %n</source>
+        <translation><numerusform>已退隐 %n 个对象</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>Filtered-out objects: %n</source>
+        <translation><numerusform>已筛除 %n 个对象</numerusform></translation>
+    </message>
+    <message>
+        <source>New object is visible until you change images.</source>
+        <translation>新建对象将在切换图片前保持可见。</translation>
+    </message>
+    <message>
         <location filename="..\..\views\labeling\label_widget.py" line="5777" />
         <source>Filter by Group ID</source>
         <translation>按组 ID 筛选</translation>
@@ -12031,6 +12055,13 @@ Response preview:
     <message>
         <source>Right ankle</source>
         <translation>右踝</translation>
+    </message>
+</context>
+<context>
+    <name>FilterBar</name>
+    <message numerus="yes">
+        <source>%n selected</source>
+        <translation><numerusform>已选 %n 类</numerusform></translation>
     </message>
 </context>
 </TS>

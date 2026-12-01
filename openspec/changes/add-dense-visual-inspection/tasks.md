@@ -9,11 +9,11 @@
 
 ## 批次 2：多标签筛选、跨文件保持与视觉退隐态（Dimming）
 
-- [ ] 2.1 在 `anylabeling/views/labeling/shape_filter.py` 新增三态解析函数 `resolve_shape_display`（`visible` / `dimmed` / `hidden`）与多标签集合匹配，兼容保留既有 `desired_visibility` 函数与单测。
-- [ ] 2.2 在 `anylabeling/views/labeling/label_widget.py` 将筛选状态升级为独立于当前图的 `_active_label_filters: set[str]` 与 `_shape_filter_mode`（默认 `dim`），修复 `update_combo_box` 切图重置问题，实现缺失标签保留勾选 `(0)`、新建非筛选类框临时豁免、状态栏隐蔽计数提示及 `QSettings` 持久化。
-- [ ] 2.3 在 `anylabeling/views/labeling/widgets/companion_bar.py`（`FilterBar`）及主界面筛选入口接入多选标签芯片/勾选控件与“退隐 / 隐藏”切换，并与右键筛选菜单保持单一状态源双向同步。
-- [ ] 2.4 在 `Canvas` 与 `Shape.paint` 实现退隐态渲染（约 15%~20% 透明度细线、无填充、无标签、置于前景框下层）并在 `_shape_hit_candidates`、预选边与 `_finish_marquee_selection` 中实现退隐框点击穿透。
-- [ ] 2.5 补充并运行批次 2 隔离单测（`tests/test_labeling/test_shape_filter.py`、`tests/test_widgets/test_companion_bar.py` 及画布退隐穿透测试）。
+- [x] 2.1 在 `anylabeling/views/labeling/shape_filter.py` 新增三态解析函数 `resolve_shape_display`（`visible` / `dimmed` / `hidden`）与多标签集合匹配，兼容保留既有 `desired_visibility` 函数与单测。
+- [x] 2.2 在 `anylabeling/views/labeling/label_widget.py` 将筛选状态升级为独立于当前图的 `_active_label_filters: set[str]` 与 `_shape_filter_mode`（默认 `dim`），修复 `update_combo_box` 切图重置问题，实现缺失标签保留勾选 `(0)`、新建非筛选类框临时豁免、状态栏隐蔽计数提示及 `QSettings` 持久化。
+- [x] 2.3 在 `anylabeling/views/labeling/widgets/companion_bar.py`（`FilterBar`）及主界面筛选入口接入多选标签芯片/勾选控件与“退隐 / 隐藏”切换，并与右键筛选菜单保持单一状态源双向同步。
+- [x] 2.4 在 `Canvas` 与 `Shape.paint` 实现退隐态渲染（约 15%~20% 透明度细线、无填充、无标签、置于前景框下层）并在 `_shape_hit_candidates`、预选边与 `_finish_marquee_selection` 中实现退隐框点击穿透。
+- [x] 2.5 补充并运行批次 2 隔离单测（`tests/test_labeling/test_shape_filter.py`、`tests/test_widgets/test_companion_bar.py` 及画布退隐穿透测试）。
 
 ## 批次 3：四角括号框与悬停聚光灯（含完全共线兜底轮切）
 

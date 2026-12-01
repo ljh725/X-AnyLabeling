@@ -8,7 +8,7 @@ import os.path as osp
 import re
 import shutil
 import zlib
-from collections import deque
+from collections import Counter, deque
 from dataclasses import replace
 from typing import Callable, Optional
 
@@ -72,7 +72,15 @@ from .settings.schema import (
     load_template_config,
 )
 from .shape import Shape
-from .shape_filter import desired_visibility
+from .shape_filter import (
+    FILTER_MODE_DIM,
+    FILTER_MODE_HIDE,
+    NO_GROUP_FILTER,
+    VISIBILITY_DIMMED,
+    VISIBILITY_HIDDEN,
+    VISIBILITY_VISIBLE,
+    resolve_shape_display,
+)
 from .shared_view_state import SharedViewState, SharedViewStateStore
 from .keypoint_display import (
     PREFERENCE as KEYPOINT_DISPLAY_PREFERENCE,
@@ -135,7 +143,6 @@ from .widgets import (
     GroupIDFilterComboBox,
     ImageTagsWidget,
     LabelDialog,
-    LabelFilterComboBox,
     LabelListWidget,
     LabelListWidgetItem,
     DigitShortcutDialog,
@@ -387,7 +394,36 @@ class LabelingWidget(LabelDialog):
         self._copied_shapes = None
         self._copied_group_id = None
         self._batch_processing_active = False
-        self._invert_shape_filter = False
+        self.settings = QtCore.QSettings("anylabeling", "anylabeling")
+        self._persist_label_filter_across_files = self.settings.value(
+            "shape_filter/keep_labels", True, type=bool
+        )
+        self._active_label_filters = (
+            set(self.settings.value("shape_filter/labels", [], type=list))
+            if self._persist_label_filter_across_files
+            else set()
+        )
+        self._shape_filter_mode = self.settings.value(
+            "shape_filter/mode", FILTER_MODE_DIM, type=str
+        )
+        if self._shape_filter_mode not in (FILTER_MODE_DIM, FILTER_MODE_HIDE):
+            self._shape_filter_mode = FILTER_MODE_DIM
+        self._invert_shape_filter = bool(self._active_label_filters) and (
+            self.settings.value("shape_filter/invert", False, type=bool)
+        )
+        self._shape_filter_mode_actions = QtGui.QActionGroup(self)
+        self._shape_filter_mode_actions.setExclusive(True)
+        for mode, title in self.shape_filter_modes():
+            mode_action = QtGui.QAction(title, self)
+            mode_action.setData(mode)
+            mode_action.setCheckable(True)
+            mode_action.setChecked(mode == self._shape_filter_mode)
+            self._shape_filter_mode_actions.addAction(mode_action)
+        self._shape_filter_mode_actions.triggered.connect(
+            lambda action: self.set_shape_filter_mode(action.data())
+        )
+        self._label_filter_counts = {}
+        self._temp_exempt_shapes = set()
         self._manually_hidden_shapes = set()
         self._invert_filter_actions = []
         self._companion_bar = None
@@ -422,9 +458,7 @@ class LabelingWidget(LabelDialog):
         self.flag_widget.itemChanged.connect(self.set_dirty)
         self.flag_dock.setStyleSheet(get_dock_style())
 
-        self.label_filter_combobox = LabelFilterComboBox(self)
         self.gid_filter_combobox = GroupIDFilterComboBox(self)
-        self.label_filter_combobox.hide()
         self.gid_filter_combobox.hide()
         self.select_toggle_action = None
 
@@ -734,6 +768,9 @@ class LabelingWidget(LabelDialog):
         self.keypoint_legend = KeypointLegend(self)
         self.canvas.image_changed.connect(self._reset_keypoint_image_status)
         self.statusBar().messageChanged.connect(self._restore_keypoint_status)
+        self.shape_filter_status = QLabel()
+        self.statusBar().addPermanentWidget(self.shape_filter_status)
+        self.shape_filter_status.hide()
         self.parent.parent.installEventFilter(self)
 
         features = QtWidgets.QDockWidget.DockWidgetFeature(0)
@@ -2463,6 +2500,10 @@ class LabelingWidget(LabelDialog):
         self.canvas_gid_filter_menu_0 = None
         self.canvas_label_filter_menu_1 = None
         self.canvas_gid_filter_menu_1 = None
+        self.view_label_filter_menu, self.view_gid_filter_menu = (
+            self._append_filter_submenus(self.menus.view)
+        )
+        self.menus.view.aboutToShow.connect(self.refresh_filter_menus)
 
         utils.add_actions(
             self.menus.file,
@@ -3223,7 +3264,6 @@ class LabelingWidget(LabelDialog):
 
         # XXX: Could be completely declarative.
         # Restore application settings.
-        self.settings = QtCore.QSettings("anylabeling", "anylabeling")
         self.recent_files = self.settings.value("recent_files", []) or []
         if not startup_directory:
             self.last_open_dir = (
@@ -4130,8 +4170,16 @@ class LabelingWidget(LabelDialog):
             self.canvas_adjustment.hide()
             self.canvas_adjustment.set_status_enabled(False)
         self.compare_view_manager.reset()
-        self.label_filter_combobox.text_box.clear()
-        self.gid_filter_combobox.gid_box.clear()
+        self._temp_exempt_shapes.clear()
+        self.selected_polygon_stack.clear()
+        if not self._persist_label_filter_across_files:
+            self._active_label_filters.clear()
+        with QtCore.QSignalBlocker(self.gid_filter_combobox.gid_box):
+            self.gid_filter_combobox.gid_box.clear()
+        self.shape_filter_status.hide()
+        self.shape_filter_status.clear()
+        self._sync_invert_filter_actions()
+        self.refresh_filter_menus()
         self._update_select_toggle_button_tooltip()
 
     def toggle_select_all(self):
@@ -4149,9 +4197,11 @@ class LabelingWidget(LabelDialog):
         self._update_select_toggle_button_tooltip()
 
     def _has_active_shape_filter(self):
-        current_label = self.label_filter_combobox.text_box.currentText()
         current_gid = self.gid_filter_combobox.gid_box.currentText()
-        return bool(current_label) or current_gid not in ["", "-1"]
+        return bool(self._active_label_filters) or current_gid not in (
+            "",
+            NO_GROUP_FILTER,
+        )
 
     def _update_select_toggle_button_tooltip(self):
         self.refresh_panel_controls()
@@ -4194,7 +4244,7 @@ class LabelingWidget(LabelDialog):
             label = item.shape().label
             if label in self.label_info:
                 self.label_info[label]["visible"] = visible
-        self._sync_label_list_visibility(lambda _item: visible)
+        self._apply_shape_filter_visibility()
 
     def reset_attribute(self, text, shape):
         # Skip validation for auto-labeling special constants
@@ -5603,12 +5653,15 @@ class LabelingWidget(LabelDialog):
     def _append_filter_submenus(
         self, parent_menu, prepend=False, after_filter_actions=None
     ):
-        label_menu = QtWidgets.QMenu(self.tr("Filter by Label"), parent_menu)
+        label_menu = self.create_label_filter_menu(parent_menu)
         gid_menu = QtWidgets.QMenu(self.tr("Filter by Group ID"), parent_menu)
+        display_menu = QtWidgets.QMenu(self.tr("Filter Display"), parent_menu)
+        display_menu.addActions(self._shape_filter_mode_actions.actions())
         if prepend and parent_menu.actions():
             first_action = parent_menu.actions()[0]
             parent_menu.insertMenu(first_action, label_menu)
             parent_menu.insertMenu(first_action, gid_menu)
+            parent_menu.insertMenu(first_action, display_menu)
             parent_menu.insertSeparator(first_action)
             if after_filter_actions:
                 for action in after_filter_actions:
@@ -5618,6 +5671,7 @@ class LabelingWidget(LabelDialog):
             parent_menu.addSeparator()
             parent_menu.addMenu(label_menu)
             parent_menu.addMenu(gid_menu)
+            parent_menu.addMenu(display_menu)
             if after_filter_actions:
                 parent_menu.addSeparator()
                 utils.add_actions(parent_menu, after_filter_actions)
@@ -5632,20 +5686,47 @@ class LabelingWidget(LabelDialog):
         self._invert_filter_actions.append(invert_action)
         return label_menu, gid_menu
 
+    def shape_filter_modes(self):
+        """Return the filter display modes and their labels."""
+        return (
+            (FILTER_MODE_DIM, self.tr("Dim Unmatched")),
+            (FILTER_MODE_HIDE, self.tr("Hide Unmatched")),
+        )
+
+    def create_label_filter_menu(self, parent):
+        """Create a checkable label menu backed by the active filter set."""
+        menu = QtWidgets.QMenu(self.tr("Filter by Label"), parent)
+        menu.installEventFilter(utils.StayOpenMenuFilter(menu))
+        menu.aboutToShow.connect(
+            lambda: self._populate_label_filter_menu(menu)
+        )
+        return menu
+
     def _populate_label_filter_menu(self, menu):
-        menu.clear()
-        action_group = QtGui.QActionGroup(menu)
-        action_group.setExclusive(True)
-        current_label = self.label_filter_combobox.text_box.currentText()
-        for label in self.label_filter_combobox.items:
-            text = self.tr("All Labels") if label == "" else label
-            action = menu.addAction(text)
-            action.setCheckable(True)
-            action.setChecked(label == current_label)
-            action.triggered.connect(
-                functools.partial(self.set_label_filter_value, label)
+        labels = ["", *sorted(self._label_filter_counts)]
+        actions = menu.actions()
+        if [action.data() for action in actions] != labels:
+            menu.clear()
+            actions = []
+            for label in labels:
+                action = menu.addAction("")
+                action.setData(label)
+                action.setCheckable(True)
+                action.triggered.connect(
+                    functools.partial(self._toggle_label_filter, label)
+                )
+                actions.append(action)
+        for label, action in zip(labels, actions):
+            action.setText(
+                f"{label} ({self._label_filter_counts[label]})"
+                if label
+                else self.tr("All Labels")
             )
-            action_group.addAction(action)
+            action.setChecked(
+                label in self._active_label_filters
+                if label
+                else not self._active_label_filters
+            )
 
     def _populate_gid_filter_menu(self, menu):
         menu.clear()
@@ -5663,14 +5744,16 @@ class LabelingWidget(LabelDialog):
             action_group.addAction(action)
 
     def refresh_filter_menus(self):
-        self.update_combo_box(block_signal=True)
+        self.update_combo_box()
         self.update_gid_box(block_signal=True)
+        self._sync_filter_menus()
 
-        menus = [
+    def _sync_filter_menus(self):
+        for label_menu, gid_menu in (
+            (self.view_label_filter_menu, self.view_gid_filter_menu),
             (self.canvas_label_filter_menu_0, self.canvas_gid_filter_menu_0),
             (self.canvas_label_filter_menu_1, self.canvas_gid_filter_menu_1),
-        ]
-        for label_menu, gid_menu in menus:
+        ):
             if label_menu is not None:
                 self._populate_label_filter_menu(label_menu)
             if gid_menu is not None:
@@ -5681,17 +5764,42 @@ class LabelingWidget(LabelDialog):
     def set_label_filter_value(
         self, label, _checked=False, block_signal=False
     ):
-        index = self.label_filter_combobox.text_box.findText(str(label))
-        if index < 0:
-            index = self.label_filter_combobox.text_box.findText("")
-        if index >= 0:
-            blocker = None
-            if block_signal:
-                blocker = QtCore.QSignalBlocker(
-                    self.label_filter_combobox.text_box
-                )
-            self.label_filter_combobox.text_box.setCurrentIndex(index)
-            del blocker
+        """Replace the active labels with one label or clear the selection."""
+        self.set_active_label_filters(
+            {str(label)} if label else (), block_signal=block_signal
+        )
+
+    def _toggle_label_filter(self, label, checked):
+        labels = self._active_label_filters.copy()
+        if not label:
+            labels.clear()
+        elif checked:
+            labels.add(label)
+        else:
+            labels.discard(label)
+        self.set_active_label_filters(labels)
+
+    def set_active_label_filters(self, labels, *, block_signal=False):
+        """Replace the active label set and update all filter controls."""
+        self._active_label_filters = set(labels)
+        if self._persist_label_filter_across_files:
+            self.settings.setValue(
+                "shape_filter/labels", sorted(self._active_label_filters)
+            )
+        self.update_combo_box()
+        if not block_signal:
+            self._apply_shape_filter_visibility()
+        self._save_shape_filter_inversion()
+
+    def set_shape_filter_mode(self, mode):
+        """Apply and persist a filter display mode."""
+        if mode not in (FILTER_MODE_DIM, FILTER_MODE_HIDE):
+            return
+        self._shape_filter_mode = mode
+        self.settings.setValue("shape_filter/mode", mode)
+        for action in self._shape_filter_mode_actions.actions():
+            action.setChecked(action.data() == mode)
+        self._apply_shape_filter_visibility()
 
     def set_gid_filter_value(self, gid, _checked=False, block_signal=False):
         index = self.gid_filter_combobox.gid_box.findText(str(gid))
@@ -6730,7 +6838,10 @@ class LabelingWidget(LabelDialog):
             self.flag_widget.addItem(item)
 
     def _sync_label_list_visibility(
-        self, get_visible: Callable[[LabelListWidgetItem], bool]
+        self,
+        get_visible: Callable[[LabelListWidgetItem], bool],
+        *,
+        dimmed_shapes=(),
     ) -> None:
         """Apply object visibility and invalidate size warnings together."""
         with QtCore.QSignalBlocker(self.unique_label_list):
@@ -6763,6 +6874,7 @@ class LabelingWidget(LabelDialog):
         finally:
             self.label_list.setUpdatesEnabled(True)
             del blocker
+        self.canvas.set_dimmed_shapes(dimmed_shapes)
         self.canvas.invalidate_rectangle_size_issues()
         self.canvas.update()
         if hasattr(self, "keypoint_legend"):
@@ -6776,31 +6888,91 @@ class LabelingWidget(LabelDialog):
         ):
             self.update_navigator_shapes()
 
+    def _exempt_new_shape_from_filter(self, shape):
+        if (
+            not self._active_label_filters
+            or shape.label in self._active_label_filters
+            or self.canvas.is_auto_labeling
+        ):
+            return False
+        if (
+            resolve_shape_display(
+                shape,
+                labels=self._active_label_filters,
+                gid=self.gid_filter_combobox.gid_box.currentText(),
+                invert=self._invert_shape_filter,
+            )
+            == VISIBILITY_VISIBLE
+        ):
+            return False
+        self._temp_exempt_shapes.add(shape.xanylabeling_shape_id)
+        return True
+
+    def _add_drawn_shape(self, shape):
+        exempted = self._exempt_new_shape_from_filter(shape)
+        self.add_label(shape)
+        if exempted and shape.visible:
+            self.status(
+                self.tr("New object is visible until you change images.")
+            )
+
     def _refresh_shape_filters(self):
-        self.update_combo_box(block_signal=True)
+        self.update_combo_box()
         self.update_gid_box(block_signal=True)
         self._apply_shape_filter_visibility()
 
     def _apply_shape_filter_visibility(self):
         """Apply the combined label/group filter, invert and manual hides."""
-        label = self.label_filter_combobox.text_box.currentText()
-        gid = self.gid_filter_combobox.gid_box.currentText() or "-1"
-        label_info = self.label_info
-        manual_hidden = self._manually_hidden_shapes
-        invert = self._invert_shape_filter
-        self._sync_label_list_visibility(
-            lambda item: desired_visibility(
-                item.shape(),
-                label=label,
+        gid = self.gid_filter_combobox.gid_box.currentText()
+        show_shapes = self._config.get("show_shapes", True)
+        displays = {}
+        filtered_count = 0
+        for item in self.label_list:
+            shape = item.shape()
+            label_visible = show_shapes and self.label_info.get(
+                shape.label, {}
+            ).get("visible", True)
+            manually_hidden = shape in self._manually_hidden_shapes
+            display = resolve_shape_display(
+                shape,
+                labels=self._active_label_filters,
                 gid=gid,
-                label_visible=label_info.get(item.shape().label, {}).get(
-                    "visible", True
-                ),
-                invert=invert,
-                manually_hidden=item.shape() in manual_hidden,
+                label_visible=label_visible,
+                invert=self._invert_shape_filter,
+                manually_hidden=manually_hidden,
+                filter_mode=self._shape_filter_mode,
+                temp_exempt=shape.xanylabeling_shape_id
+                in self._temp_exempt_shapes,
             )
+            displays[shape] = display
+            if (
+                label_visible
+                and not manually_hidden
+                and display != VISIBILITY_VISIBLE
+            ):
+                filtered_count += 1
+        self._sync_label_list_visibility(
+            lambda item: displays[item.shape()] != VISIBILITY_HIDDEN,
+            dimmed_shapes={
+                shape
+                for shape, display in displays.items()
+                if display == VISIBILITY_DIMMED
+            },
         )
+        self._update_shape_filter_status(filtered_count)
         self._sync_invert_filter_actions()
+        self._sync_filter_menus()
+
+    def _update_shape_filter_status(self, count):
+        text = ""
+        if count:
+            text = (
+                self.tr("Dimmed objects: %n", None, count)
+                if self._shape_filter_mode == FILTER_MODE_DIM
+                else self.tr("Filtered-out objects: %n", None, count)
+            )
+        self.shape_filter_status.setText(text)
+        self.shape_filter_status.setVisible(bool(text))
 
     def _sync_invert_filter_actions(self):
         """Keep the invert menu entries in sync with the filter state."""
@@ -6819,13 +6991,18 @@ class LabelingWidget(LabelDialog):
             del blocker
             alive.append(action)
         self._invert_filter_actions = alive
-        if (bar := getattr(self, "_companion_bar", None)) is not None:
-            bar.filter_bar.sync()
+
+    def _save_shape_filter_inversion(self):
+        self.settings.setValue(
+            "shape_filter/invert",
+            self._invert_shape_filter and bool(self._active_label_filters),
+        )
 
     def set_invert_shape_filter(self, value):
         """Invert the combined filter result while a filter is active."""
         self._invert_shape_filter = bool(value)
         self._apply_shape_filter_visibility()
+        self._save_shape_filter_inversion()
 
     def set_label_visibility(self, label, visible):
         if label not in self.label_info:
@@ -6843,32 +7020,13 @@ class LabelingWidget(LabelDialog):
     def apply_label_visibility(self):
         self._apply_shape_filter_visibility()
 
-    def update_combo_box(self, block_signal=False):
-        current_label = self.label_filter_combobox.text_box.currentText()
-
-        # Get the unique labels and add them to the Combobox.
-        labels_list = []
-        for item in self.label_list:
-            label = item.shape().label
-            labels_list.append(str(label))
-        unique_labels_list = list(set(labels_list))
-
-        # Add a null row for showing all the labels
-        unique_labels_list.append("")
-        unique_labels_list.sort()
-        blocker = None
-        if block_signal:
-            blocker = QtCore.QSignalBlocker(
-                self.label_filter_combobox.text_box
-            )
-        self.label_filter_combobox.update_items(unique_labels_list)
-        if current_label in unique_labels_list:
-            self.set_label_filter_value(
-                current_label, block_signal=block_signal
-            )
-        else:
-            self.set_label_filter_value("", block_signal=block_signal)
-        del blocker
+    def update_combo_box(self):
+        """Update label counts while retaining checked labels across files."""
+        counts = Counter(str(item.shape().label) for item in self.label_list)
+        counts.pop("", None)
+        for label in self._active_label_filters:
+            counts.setdefault(label, 0)
+        self._label_filter_counts = counts
 
     def update_gid_box(self, block_signal=False):
         current_gid = self.gid_filter_combobox.gid_box.currentText()
@@ -7041,9 +7199,6 @@ class LabelingWidget(LabelDialog):
             ]
             self.actions.paste.setEnabled(len(self._copied_shapes) > 0)
 
-    def text_selection_changed(self, index):
-        self._apply_shape_filter_visibility()
-
     def gid_selection_changed(self, index):
         self._apply_shape_filter_visibility()
 
@@ -7063,20 +7218,14 @@ class LabelingWidget(LabelDialog):
 
     def label_item_changed(self, item):
         shape = item.shape()
-        shape.visible = item.checkState() == Qt.CheckState.Checked
-        self.canvas.set_shape_visible(
-            shape, item.checkState() == Qt.CheckState.Checked
-        )
-        if shape.visible:
+        visible = item.checkState() == Qt.CheckState.Checked
+        if visible == shape.visible:
+            return
+        if visible:
             self._manually_hidden_shapes.discard(shape)
         else:
             self._manually_hidden_shapes.add(shape)
-        self._update_select_toggle_button_tooltip()
-        if (
-            hasattr(self, "navigator_dialog")
-            and self.navigator_dialog.isVisible()
-        ):
-            self.update_navigator_shapes()
+        self._apply_shape_filter_visibility()
 
     def label_order_changed(self):
         self.set_dirty()
@@ -7170,7 +7319,7 @@ class LabelingWidget(LabelDialog):
             shape.difficult = difficult
             shape.kie_linking = kie_linking
             shape.other_data["review_status"] = review_status
-            self.add_label(shape)
+            self._add_drawn_shape(shape)
             self.actions.edit_mode.setEnabled(True)
             self.actions.undo_last_point.setEnabled(False)
             self.actions.undo.setEnabled(True)
@@ -8057,38 +8206,25 @@ class LabelingWidget(LabelDialog):
         return super().eventFilter(obj, event)
 
     def hide_selected_polygons(self):
-        shapes_to_hide = []
-        for item in self.label_list:
-            if item.shape().selected:
-                item.setCheckState(Qt.CheckState.Unchecked)
-                item.shape().visible = False
-                shapes_to_hide.append(item.shape())
-
+        shapes_to_hide = [
+            item.shape()
+            for item in self.label_list
+            if item.shape().selected
+            and item.shape() not in self._manually_hidden_shapes
+        ]
+        self._manually_hidden_shapes.update(shapes_to_hide)
         self.selected_polygon_stack.extend(shapes_to_hide)
-        self.canvas.update()
-        if (
-            hasattr(self, "navigator_dialog")
-            and self.navigator_dialog.isVisible()
-        ):
-            self.update_navigator_shapes()
+        self._apply_shape_filter_visibility()
 
     def show_hidden_polygons(self):
-        if self.selected_polygon_stack:
-            shape_to_show = self.selected_polygon_stack.pop()
-            item = self.label_list.find_item_by_shape(shape_to_show)
-            if item:
-                item.setCheckState(Qt.CheckState.Checked)
-                shape_to_show.visible = True
-                self.canvas.update()
-                if (
-                    hasattr(self, "navigator_dialog")
-                    and self.navigator_dialog.isVisible()
-                ):
-                    self.update_navigator_shapes()
-            else:
-                logger.warning(
-                    f"Shape associated with the hidden item was not found in label list, could not show."
-                )
+        if not self.selected_polygon_stack:
+            return
+        shape_to_show = self.selected_polygon_stack.pop()
+        self._manually_hidden_shapes.discard(shape_to_show)
+        if self.label_list.find_item_by_shape(shape_to_show) is None:
+            logger.warning("The hidden shape was not found in the label list.")
+            return
+        self._apply_shape_filter_visibility()
 
     def get_next_files(self, filename, num_files):
         """Get the next files in the list."""
@@ -9253,7 +9389,7 @@ class LabelingWidget(LabelDialog):
         """Apply the global annotation switch as one batch operation."""
         self.update_user_preference("show_shapes", bool(value))
         self._manually_hidden_shapes.clear()
-        self._sync_label_list_visibility(lambda item: value)
+        self._apply_shape_filter_visibility()
 
     def remove_selected_point(self):
         self.canvas.remove_selected_point()

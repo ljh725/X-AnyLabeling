@@ -12,9 +12,14 @@ from PyQt6 import QtCore, QtGui, QtWidgets
 from anylabeling.views.labeling.label_widget import LabelingWidget
 from anylabeling.views.labeling.shape import Shape
 from anylabeling.views.labeling.shape_filter import (
+    FILTER_MODE_HIDE,
+    VISIBILITY_DIMMED,
+    VISIBILITY_HIDDEN,
+    VISIBILITY_VISIBLE,
     desired_visibility,
     has_active_filter,
     matches_filter,
+    resolve_shape_display,
 )
 
 
@@ -93,6 +98,30 @@ class TestFilterRules(unittest.TestCase):
             desired_visibility(cat, label="cat", label_visible=False)
         )
 
+    def test_multi_label_membership_combines_with_group_and_invert(self):
+        labels = {"cat", "dog"}
+        cat = make_shape("cat", group_id=2)
+        dog = make_shape("dog", group_id=1)
+        bird = make_shape("bird", group_id=2)
+        self.assertEqual(resolve_shape_display(cat, labels, "2"), VISIBILITY_VISIBLE)
+        self.assertEqual(resolve_shape_display(dog, labels, "2"), VISIBILITY_DIMMED)
+        self.assertEqual(resolve_shape_display(bird, labels, "2"), VISIBILITY_DIMMED)
+        self.assertEqual(
+            resolve_shape_display(cat, labels, "2", invert=True, filter_mode=FILTER_MODE_HIDE),
+            VISIBILITY_HIDDEN,
+        )
+
+    def test_exemption_is_overridden_by_manual_and_class_hides(self):
+        dog = make_shape("dog")
+        for flags, expected in (
+            ({"temp_exempt": True}, VISIBILITY_VISIBLE),
+            ({"temp_exempt": True, "label_visible": False}, VISIBILITY_HIDDEN),
+            ({"temp_exempt": True, "manually_hidden": True}, VISIBILITY_HIDDEN),
+            ({"filter_mode": FILTER_MODE_HIDE}, VISIBILITY_HIDDEN),
+        ):
+            with self.subTest(flags=flags):
+                self.assertEqual(resolve_shape_display(dog, {"cat"}, **flags), expected)
+
 
 class TestFilterApplication(unittest.TestCase):
     @classmethod
@@ -101,11 +130,13 @@ class TestFilterApplication(unittest.TestCase):
         if cls.app is None:
             cls.app = QtWidgets.QApplication([])
 
-    def make_host(self, label="", gid="-1", invert=False, manual=()):
+    def make_host(self, items, label="", gid="-1", invert=False, manual=()):
         host = SimpleNamespace(
-            label_filter_combobox=SimpleNamespace(
-                text_box=SimpleNamespace(currentText=lambda: label)
-            ),
+            _active_label_filters={label} if label else set(),
+            _shape_filter_mode=FILTER_MODE_HIDE,
+            _temp_exempt_shapes=set(),
+            _config={},
+            label_list=items,
             gid_filter_combobox=SimpleNamespace(
                 gid_box=SimpleNamespace(currentText=lambda: gid)
             ),
@@ -116,9 +147,11 @@ class TestFilterApplication(unittest.TestCase):
             canvas=SimpleNamespace(shapes=[]),
         )
         host._sync_invert_filter_actions = Mock()
+        host._sync_filter_menus = Mock()
+        host._update_shape_filter_status = Mock()
         host.sync_calls = []
         host._sync_label_list_visibility = (
-            lambda predicate: host.sync_calls.append(predicate)
+            lambda predicate, **kwargs: host.sync_calls.append(predicate)
         )
         return host
 
@@ -128,44 +161,45 @@ class TestFilterApplication(unittest.TestCase):
         return host.sync_calls[0]
 
     def test_combined_filter_drives_visibility(self):
-        host = self.make_host(label="cat", gid="2")
-        predicate = self.predicate_for(host)
-
         match = make_item(make_shape("cat", group_id=2))
         wrong_label = make_item(make_shape("dog", group_id=2))
         wrong_group = make_item(make_shape("cat", group_id=5))
+        host = self.make_host([match, wrong_label, wrong_group], label="cat", gid="2")
+        predicate = self.predicate_for(host)
 
         self.assertTrue(predicate(match))
         self.assertFalse(predicate(wrong_label))
         self.assertFalse(predicate(wrong_group))
 
     def test_invert_flag_is_forwarded(self):
-        host = self.make_host(label="cat", invert=True)
+        cat, dog = make_item(make_shape("cat")), make_item(make_shape("dog"))
+        host = self.make_host([cat, dog], label="cat", invert=True)
         predicate = self.predicate_for(host)
 
-        self.assertFalse(predicate(make_item(make_shape("cat"))))
-        self.assertTrue(predicate(make_item(make_shape("dog"))))
+        self.assertFalse(predicate(cat))
+        self.assertTrue(predicate(dog))
 
     def test_manual_hidden_shapes_stay_hidden(self):
         cat = make_shape("cat")
-        host = self.make_host(label="cat", manual={cat})
+        item = make_item(cat)
+        host = self.make_host([item], label="cat", manual={cat})
         predicate = self.predicate_for(host)
 
-        self.assertFalse(predicate(make_item(cat)))
+        self.assertFalse(predicate(item))
 
     def test_manual_hide_is_recorded_from_the_item_checkbox(self):
         shape = make_shape("cat")
         item = make_item(shape, checked=False)
         host = SimpleNamespace(
-            canvas=SimpleNamespace(set_shape_visible=Mock()),
             _manually_hidden_shapes=set(),
-            _update_select_toggle_button_tooltip=Mock(),
+            _apply_shape_filter_visibility=Mock(),
         )
 
         LabelingWidget.label_item_changed(host, item)
 
         self.assertIn(shape, host._manually_hidden_shapes)
-        host.canvas.set_shape_visible.assert_called_once_with(shape, False)
+        host._apply_shape_filter_visibility.assert_called_once()
+        shape.visible = False
 
         item = make_item(shape, checked=True)
         LabelingWidget.label_item_changed(host, item)
@@ -177,13 +211,13 @@ class TestFilterApplication(unittest.TestCase):
             label_list=[],
             label_info={},
             _manually_hidden_shapes={hidden},
-            _sync_label_list_visibility=Mock(),
+            _apply_shape_filter_visibility=Mock(),
         )
 
         LabelingWidget._set_all_objects_visibility(host, True)
 
         self.assertEqual(host._manually_hidden_shapes, set())
-        host._sync_label_list_visibility.assert_called_once()
+        host._apply_shape_filter_visibility.assert_called_once()
 
     def test_invert_action_is_disabled_and_cleared_without_filter(self):
         action = QtGui.QAction("invert")

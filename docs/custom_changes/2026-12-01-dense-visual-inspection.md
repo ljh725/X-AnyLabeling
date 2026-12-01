@@ -1,10 +1,10 @@
 # CUSTOM-136：多目标视觉降噪与矩形命中预选边优化
 
-- 状态：**实施中，批次 1 已通过自动化验证**
+- 状态：**实施中，批次 1 和批次 2 已实现**
 - 功能分类：现有画布命中/矩形边编辑增强 + 新增多标签退隐筛选与视觉降噪模式
 - 创建日期、最后更新日期：2026-12-01（Asia/Shanghai）
 - 原始版本与基线提交：X-AnyLabeling 4.2.1，工作分支 `codex/4.2.1/dense-visual-inspection` 从已验收的 `codex/4.2.1/detached-companion-bar`（`25713ec6`，含前置依赖 `companion_bar.py`）建立，最终集成目标为 `codex/4.2.1-baseline-organization`。
-- 实现提交 / PR：批次 1 从方案提交 `083894d0` 开始实施，在当前工作分支本地交付。
+- 实现提交 / PR：批次 1 为 `ae9c6071`，批次 2 从该提交继续在当前工作分支本地交付。
 - 工作区已有修改、前置依赖：
   - 前置依赖：`CUSTOM-130`（重叠矩形拖边优先级，`rectangle_edge.py`）与 `CUSTOM-135`（独立工具栏 `companion_bar.py` 及其 `FilterBar`）。
   - 工作区开工时存在其他未提交文件（`.gitignore`、`AGENTS.md`、`docs/development/README.md`、`docs/development/understand-20261112/`、`reports/openspec_audit_20261117/`、`reports/static_audit_20261201.md`、`x-anyling长期开发任务.md`），均不属于本项，保持原样未改动。
@@ -32,9 +32,18 @@
 
 矩形边预选状态只存在于画布内存中。Ctrl 框选、Shift 单点拟合和锁定保护继续走原有入口。
 
+| 文件 | 批次 2 改动 |
+| --- | --- |
+| `shape_filter.py` | 用多标签集合、组 ID 和反选解析正常显示、退隐或隐藏。手动隐藏和按类隐藏优先。 |
+| `label_widget.py`、`widgets/companion_bar.py` | 在 View 菜单、右键菜单和独立工具栏勾选多个标签。切图时保留当前图缺失的标签并显示 `(0)`。状态栏显示受筛选影响的对象数。标签、显示模式与标签反选通过 QSettings 保存。 |
+| `widgets/canvas.py`、`shape.py` | 以约 18% 不透明度、1 像素轮廓在前景标注下绘制退隐对象。点选、预选边、框选和组编辑跳过退隐对象。 |
+
+筛选时手绘的新对象如果会被筛除，可在当前图片中临时显示。切图清除例外，手动隐藏与按类隐藏仍生效。组 ID 筛选沿用当前图片的范围。简体中文资源由 `scripts/compile_languages.py` 编译。
+
 详见 OpenSpec 变更：[proposal.md](../../openspec/changes/add-dense-visual-inspection/proposal.md) · [design.md](../../openspec/changes/add-dense-visual-inspection/design.md) · [tasks.md](../../openspec/changes/add-dense-visual-inspection/tasks.md) · [dense-visual-inspection spec](../../openspec/changes/add-dense-visual-inspection/specs/dense-visual-inspection/spec.md) · [rectangle-edge-adjustment delta spec](../../openspec/changes/add-dense-visual-inspection/specs/rectangle-edge-adjustment/spec.md)。
 
 ## 验证状态
 
 - 批次 1 在 Windows、Python 3.12、PyQt6 offscreen 环境运行完整画布回归，785 个用例和 83 个子用例通过。源码通过 Black 检查。flake8 报告的 `mouseReleaseEvent` 复杂度 22 已在起点提交复现。[验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md)
-- 批次 2–3 和两份真实图的人工视觉验收待完成。
+- 批次 2 的定向验证、完整画布及相关目录回归见 [验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md#批次-2)。
+- 批次 3 和两份真实图的人工视觉验收待完成。

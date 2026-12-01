@@ -106,38 +106,53 @@ class FilterBar(QtWidgets.QWidget):
     def __init__(self, view, parent):
         super().__init__(parent)
         self._view = view
-        self.label = QtWidgets.QComboBox()
+        self.label = QtWidgets.QToolButton()
+        self.label.setPopupMode(
+            QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
+        )
+        self.label.setMenu(view.create_label_filter_menu(self.label))
+        self.label.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Expanding,
+            QtWidgets.QSizePolicy.Policy.Fixed,
+        )
         self.group_id = QtWidgets.QComboBox()
+        self.mode = QtWidgets.QComboBox()
+        self.mode.setAccessibleName(view.tr("Filter Display"))
+        for mode, title in view.shape_filter_modes():
+            self.mode.addItem(title, mode)
         self.invert = QtWidgets.QCheckBox(self.tr("Invert Filter Result"))
         self.clear = QtWidgets.QPushButton(self.tr("Clear Filters"))
+        self.filter_status = QtWidgets.QLabel()
         self.columns = QtWidgets.QComboBox()
         self.columns.setAccessibleName(self.tr("Number of columns"))
 
         layout = QtWidgets.QGridLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         adjust_policy = QtWidgets.QComboBox.SizeAdjustPolicy
-        for column, (title, combo) in enumerate(
+        for column, (title, control) in enumerate(
             (
                 (self.tr("Label"), self.label),
                 (self.tr("Group ID"), self.group_id),
             )
         ):
             caption = QtWidgets.QLabel(title)
-            caption.setBuddy(combo)
-            combo.setAccessibleName(title)
-            combo.setMinimumContentsLength(6)
-            combo.setSizeAdjustPolicy(
-                adjust_policy.AdjustToMinimumContentsLengthWithIcon
-            )
+            caption.setBuddy(control)
+            control.setAccessibleName(title)
             layout.addWidget(caption, 0, column * 2)
-            layout.addWidget(combo, 0, column * 2 + 1)
+            layout.addWidget(control, 0, column * 2 + 1)
             layout.setColumnStretch(column * 2 + 1, 1)
+        self.group_id.setMinimumContentsLength(6)
+        self.group_id.setSizeAdjustPolicy(
+            adjust_policy.AdjustToMinimumContentsLengthWithIcon
+        )
         buttons = QtWidgets.QHBoxLayout()
         buttons.addWidget(self.invert)
         buttons.addWidget(self.clear)
         buttons.addStretch(1)
         buttons.addWidget(self.columns)
         layout.addLayout(buttons, 1, 0, 1, 4)
+        layout.addWidget(self.mode, 2, 0, 1, 2)
+        layout.addWidget(self.filter_status, 2, 2, 1, 2)
 
         for count in _PANEL_COLUMNS:
             self.columns.addItem(
@@ -148,15 +163,13 @@ class FilterBar(QtWidgets.QWidget):
                 ),
                 count,
             )
-        self.label.activated.connect(
-            lambda index: view.set_label_filter_value(
-                self.label.itemData(index)
-            )
-        )
         self.group_id.activated.connect(
             lambda index: view.set_gid_filter_value(
                 self.group_id.itemData(index)
             )
+        )
+        self.mode.activated.connect(
+            lambda index: view.set_shape_filter_mode(self.mode.itemData(index))
         )
         self.invert.toggled.connect(view.set_invert_shape_filter)
         self.clear.clicked.connect(view.clear_shape_filters)
@@ -165,23 +178,31 @@ class FilterBar(QtWidgets.QWidget):
     def sync(self):
         """Mirror the source options and selections without driving filters."""
         view = self._view
-        for combo, source, empty in (
-            (self.label, view.label_filter_combobox.text_box, ""),
-            (self.group_id, view.gid_filter_combobox.gid_box, "-1"),
-        ):
-            values = [source.itemText(i) for i in range(source.count())]
-            if not values:
-                values = [empty]
-            with QtCore.QSignalBlocker(combo):
-                if values != [combo.itemData(i) for i in range(combo.count())]:
-                    combo.clear()
-                    for value in values:
-                        combo.addItem(
-                            self.tr("All") if value == empty else value, value
-                        )
-                combo.setCurrentIndex(
-                    combo.findData(source.currentText() or empty)
-                )
+        view._populate_label_filter_menu(self.label.menu())
+        label_count = len(view._active_label_filters)
+        self.label.setText(
+            self.tr("%n selected", None, label_count)
+            if label_count
+            else self.tr("All")
+        )
+        combo = self.group_id
+        source = view.gid_filter_combobox.gid_box
+        values = [source.itemText(i) for i in range(source.count())] or ["-1"]
+        with QtCore.QSignalBlocker(combo):
+            if values != [combo.itemData(i) for i in range(combo.count())]:
+                combo.clear()
+                for value in values:
+                    combo.addItem(
+                        self.tr("All") if value == "-1" else value, value
+                    )
+            combo.setCurrentIndex(combo.findData(source.currentText() or "-1"))
+        with QtCore.QSignalBlocker(self.mode):
+            self.mode.setCurrentIndex(
+                self.mode.findData(view._shape_filter_mode)
+            )
+        status = view.shape_filter_status.text()
+        self.filter_status.setText(status)
+        self.filter_status.setVisible(bool(status))
         active = view._has_active_shape_filter()
         with QtCore.QSignalBlocker(self.invert):
             self.invert.setChecked(view._invert_shape_filter)

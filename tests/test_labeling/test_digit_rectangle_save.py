@@ -381,6 +381,9 @@ def test_last_label_reuse_cannot_override_digit_binding(window, tmp_path):
 class _NewShapeHost:
     """Minimal double that drives the real ``LabelingWidget.new_shape``."""
 
+    _add_drawn_shape = LabelingWidget._add_drawn_shape
+    _exempt_new_shape_from_filter = LabelingWidget._exempt_new_shape_from_filter
+
     def __init__(
         self,
         draft_label="",
@@ -410,6 +413,7 @@ class _NewShapeHost:
             side_effect=AssertionError("Unexpected label popup")
         )
         self.attributes = {}
+        self._active_label_filters = set()
         self.digit_to_label = digit_to_label
         self.actions = SimpleNamespace(
             edit_mode=Mock(),

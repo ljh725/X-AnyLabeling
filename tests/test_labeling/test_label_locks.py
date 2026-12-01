@@ -39,13 +39,15 @@ class TestLabelLocks(unittest.TestCase):
             canvas=SimpleNamespace(
                 shapes=self.shapes,
                 invalidate_rectangle_size_issues=Mock(),
+                set_dimmed_shapes=Mock(),
             ),
             _update_shapes_lock=Mock(),
             refresh_panel_controls=Mock(),
             _session_shape_locks={},
-            label_filter_combobox=SimpleNamespace(
-                text_box=SimpleNamespace(currentText=lambda: "")
-            ),
+            _active_label_filters=set(),
+            _shape_filter_mode="dim",
+            _temp_exempt_shapes=set(),
+            _config={},
             gid_filter_combobox=SimpleNamespace(
                 gid_box=SimpleNamespace(currentText=lambda: "-1")
             ),
@@ -54,6 +56,8 @@ class TestLabelLocks(unittest.TestCase):
             _invert_filter_actions=[],
         )
         self.widget._sync_invert_filter_actions = Mock()
+        self.widget._sync_filter_menus = Mock()
+        self.widget._update_shape_filter_status = Mock()
         self.widget._apply_shape_filter_visibility = partial(
             LabelingWidget._apply_shape_filter_visibility, self.widget
         )
