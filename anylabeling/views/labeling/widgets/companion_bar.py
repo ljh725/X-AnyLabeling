@@ -347,12 +347,31 @@ class CompanionBarWindow(QtWidgets.QWidget):
         self._panels["attributes"].setVisible(
             not self._view.scroll_area.isHidden()
         )
-        for column in self.columns:
-            column.setVisible(
-                any(
-                    not column.widget(index).isHidden()
-                    for index in range(column.count())
-                )
+        newly_visible = []
+        for index, column in enumerate(self.columns):
+            was_hidden = column.isHidden()
+            visible = any(
+                not column.widget(i).isHidden() for i in range(column.count())
+            )
+            column.setVisible(visible)
+            if was_hidden and visible:
+                newly_visible.append(index)
+        if not newly_visible:
+            return
+        sizes = self.splitter.sizes()
+        if any(
+            index < len(sizes) and sizes[index] == 0 for index in newly_visible
+        ):
+            visible_indices = [
+                i for i, col in enumerate(self.columns) if not col.isHidden()
+            ]
+            total = sum(sizes) or max(self.splitter.width(), 600)
+            share = max(120, total // max(len(visible_indices), 1))
+            self.splitter.setSizes(
+                [
+                    share if i in visible_indices else 0
+                    for i in range(len(self.columns))
+                ]
             )
 
     def _splitters(self):
@@ -368,7 +387,9 @@ class CompanionBarWindow(QtWidgets.QWidget):
     def save_layout(self):
         """Persist geometry and the current mode before returning the panels."""
         self._settings.setValue(f"{_SETTINGS}/geometry", self.saveGeometry())
-        self._settings.setValue(f"{_SETTINGS}/screen", self.screen().name())
+        screen = self.screen()
+        if screen is not None:
+            self._settings.setValue(f"{_SETTINGS}/screen", screen.name())
         self._settings.setValue(
             f"{_SETTINGS}/column_count", self._column_count
         )
@@ -491,15 +512,16 @@ class CompanionBarWindow(QtWidgets.QWidget):
                     partial = True
         if exact:
             self._shortcut_prefix.clear()
-            if len(exact) == 1 and (
-                exact[0].autoRepeat() or not event.isAutoRepeat()
-            ):
-                exact[0].trigger()
-        elif partial:
+            if len(exact) == 1:
+                if exact[0].autoRepeat() or not event.isAutoRepeat():
+                    exact[0].trigger()
+                return True
+            return False
+        if partial:
             self._shortcut_timer.start()
-        else:
-            self._shortcut_prefix.clear()
-        return bool(exact) or partial
+            return True
+        self._shortcut_prefix.clear()
+        return False
 
     def _in_main_shortcut_context(self, action, main):
         context = action.shortcutContext()
@@ -534,7 +556,14 @@ class CompanionBarWindow(QtWidgets.QWidget):
             event.isAutoRepeat(),
             event.count(),
         )
+        copy.setAccepted(False)
         QtWidgets.QApplication.sendEvent(self._view.canvas, copy)
+        if (
+            not copy.isAccepted()
+            and event.type() == QtCore.QEvent.Type.KeyPress
+            and event.key() == Qt.Key.Key_Escape
+        ):
+            QtWidgets.QApplication.sendEvent(self._view, copy)
 
     def _release_canvas_keys(self):
         for key in self._forwarded_keys:

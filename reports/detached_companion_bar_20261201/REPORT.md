@@ -22,6 +22,14 @@
 - 使用 Windows 原生 Qt 和两张合成图。主窗口留在主屏，工具栏移动到副屏。验证了文件搜索和列表可见，主窗口侧栏和状态栏隐藏。
 - 通过 QtTest 操作横向和纵向分隔条，两列与三列布局的尺寸均随拖动变化。从副屏控件输入默认快捷键 `D` 和 `R`，主窗口切换图片并进入矩形绘制。
 - 关闭主窗口并启动新进程后，工具栏自动回到同一副屏。重启前后窗口边界为 `(2660, 80, 1120, 781)`，三列宽度为 `[463, 262, 363]`，各列竖向尺寸一致。
-- 离屏用例模拟了启动时保存的屏幕缺失以及运行中的屏幕移除通知。桌面控制工具的 Windows 原生管道未连通，真实标题栏拖拽和物理断开仍待人工验收。
+- 离屏用例模拟了启动时保存的屏幕缺失以及运行中的屏幕移除通知。2026-12-01 用户确认真实标题栏拖拽及物理断开副屏人工验收已通过。
+
+## Code Review 修复与复验（2026-12-01）
+
+- 修复 `change_output_dir_dialog()` 在弹出态直接调用 `statusBar().show()` 导致主状态栏重新弹出的问题，改为弹出态下保持隐藏并记录 `_status_bar_was_visible = True`。
+- 修复 `CompanionBarWindow.save_layout()` 对 `self.screen()` 未判空的问题。
+- 修复 `_send_canvas_key()` 中 `Esc` 未冒泡至 `LabelingWidget.keyPressEvent` 以及 `_trigger_shortcut()` 多 `QAction` 命中时静默吞键的问题。
+- 修复 3 列模式下隐藏列首次变为可见时水平分隔条宽度仍为 `0` 的问题。
+- 补充 4 项回归用例后，重跑 `tests/test_widgets/test_companion_bar.py`：**13 passed**（48.36s），`black --check`、`flake8` 与 `openspec validate add-detached-companion-bar --strict` 均通过。
 
 CI 排除项 `tests/test_widgets/test_toolbar_layout.py` 和 `tests/test_pointcloud` 未运行。

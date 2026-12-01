@@ -8909,7 +8909,10 @@ class LabelingWidget(LabelDialog):
             self.tr("%s . Annotations will be saved/loaded in %s")
             % ("Change Annotations Dir", self.output_dir)
         )
-        self.statusBar().show()
+        if self._companion_bar is None:
+            self.statusBar().show()
+        else:
+            self._status_bar_was_visible = True
 
         self._pending_review_navigation = None
         self._last_review_error = None

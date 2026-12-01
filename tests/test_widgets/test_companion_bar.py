@@ -357,3 +357,80 @@ def test_screen_overlap_checks_title_bar_on_either_display():
     assert _usable_geometry(frame, [primary, secondary])
     assert not _usable_geometry(frame, [primary])
     assert not _usable_geometry(QtCore.QRect(200, -60, 450, 900), [primary])
+
+
+def test_change_output_dir_keeps_main_status_bar_hidden_while_detached(
+    open_window, monkeypatch, tmp_path
+):
+    window, view = open_window()
+    window.statusBar().hide()
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    out_dir = tmp_path / "annotations"
+    out_dir.mkdir()
+    view.filename = str(tmp_path / "sample.png")
+    monkeypatch.setattr(view, "load_file", lambda *args, **kwargs: True)
+    monkeypatch.setattr(
+        "PyQt6.QtWidgets.QFileDialog.getExistingDirectory",
+        lambda *args, **kwargs: str(out_dir),
+    )
+    view.change_output_dir_dialog()
+    assert window.statusBar().isHidden()
+    assert (
+        bar.status_bar.currentMessage() == window.statusBar().currentMessage()
+    )
+    assert bar.status_bar.currentMessage()
+    view.attach_from_companion_bar()
+    assert window.statusBar().isVisible()
+
+
+def test_save_layout_handles_missing_screen(open_window, monkeypatch):
+    _, view = open_window()
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    monkeypatch.setattr(bar, "screen", lambda: None)
+    bar.save_layout()
+    assert view.settings.value("companion_bar/column_count", type=int) == 2
+
+
+def test_escape_reaches_labeling_widget_and_ambiguous_shortcut_falls_through(
+    open_window, qt_application
+):
+    _, view = open_window()
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    bar.activateWindow()
+    bar.setFocus()
+    qt_application.processEvents()
+
+    view.actions.edit_brush_mode.setChecked(True)
+    QtTest.QTest.keyClick(bar, Qt.Key.Key_Escape)
+    assert not view.actions.edit_brush_mode.isChecked()
+
+    dup_a = QtGui.QAction("Dup A", view)
+    dup_b = QtGui.QAction("Dup B", view)
+    dup_a.setShortcut("Space")
+    dup_b.setShortcut("Space")
+    view.addAction(dup_a)
+    view.addAction(dup_b)
+    QtTest.QTest.keyPress(bar, Qt.Key.Key_Space)
+    assert view.canvas._space_pressed
+    QtTest.QTest.keyRelease(bar, Qt.Key.Key_Space)
+    assert not view.canvas._space_pressed
+
+
+def test_hidden_column_receives_width_when_shown_in_three_column_mode(
+    open_window, qt_application
+):
+    _, view = open_window()
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    bar.set_column_count(3)
+    qt_application.processEvents()
+    assert bar.columns[0].isHidden()
+    assert bar.splitter.sizes()[0] == 0
+
+    view.scroll_area.show()
+    qt_application.processEvents()
+    assert bar.columns[0].isVisible()
+    assert bar.splitter.sizes()[0] > 0
