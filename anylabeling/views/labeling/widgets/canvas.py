@@ -54,6 +54,10 @@ MOVE_SPEED = 1.0
 OVERLAP_RESET_DISTANCE = 4.0
 FREEHAND_SAMPLE_STEP = 3.0
 FREEHAND_SNAP_RADIUS = 14.0
+FREEHAND_LINE_WIDTH = 2.5
+FREEHAND_OUTLINE_WIDTH = 4.5
+FREEHAND_RING_WIDTH = 3.0
+FREEHAND_RING_OUTLINE_WIDTH = 5.0
 LARGE_ROTATION_INCREMENT = math.radians(1.0)
 SMALL_ROTATION_INCREMENT = math.radians(0.1)
 ROTATION_HANDLE_DISTANCE = 32.0
@@ -3147,6 +3151,15 @@ class Canvas(
         if len(selected) > len(self.selected_shapes):
             self.select_shapes(selected)
 
+    @staticmethod
+    def _make_freehand_pen(color, width):
+        pen = QtGui.QPen(color)
+        pen.setCosmetic(True)
+        pen.setWidthF(width)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        return pen
+
     def _paint_freehand_selection(self, painter):
         if not self._freehand_dragging:
             return
@@ -3154,24 +3167,53 @@ class Canvas(
         painter.save()
         painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
         painter.setOpacity(1.0)
-        pen = QtGui.QPen(QtGui.QColor("#3399ff"))
-        pen.setCosmetic(True)
-        pen.setWidthF(1.5)
-        painter.setPen(pen)
+        outline_pen = self._make_freehand_pen(
+            QtGui.QColor(255, 255, 255, 210), FREEHAND_OUTLINE_WIDTH
+        )
+        stroke_pen = self._make_freehand_pen(
+            QtGui.QColor("#3399ff"), FREEHAND_LINE_WIDTH
+        )
         if self._freehand_closed:
+            path = self._freehand_lasso_path(points)
+            painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QtGui.QColor(51, 153, 255, 45))
-            painter.drawPath(self._freehand_lasso_path(points))
+            painter.drawPath(path)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for pen in (outline_pen, stroke_pen):
+                painter.setPen(pen)
+                painter.drawPath(path)
         else:
-            painter.drawPolyline(QtGui.QPolygonF(points))
+            polyline = QtGui.QPolygonF(points)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for pen in (outline_pen, stroke_pen):
+                painter.setPen(pen)
+                painter.drawPolyline(polyline)
         if self._freehand_center_mode:
             if self._freehand_closed:
-                pen.setWidthF(2.0)
+                ring_pens = (
+                    self._make_freehand_pen(
+                        QtGui.QColor(255, 255, 255, 220),
+                        FREEHAND_RING_OUTLINE_WIDTH,
+                    ),
+                    self._make_freehand_pen(
+                        QtGui.QColor("#3399ff"), FREEHAND_RING_WIDTH
+                    ),
+                )
             else:
-                pen.setColor(QtGui.QColor(51, 153, 255, 100))
-            painter.setPen(pen)
+                ring_pens = (
+                    self._make_freehand_pen(
+                        QtGui.QColor(255, 255, 255, 140),
+                        FREEHAND_LINE_WIDTH + 1.0,
+                    ),
+                    self._make_freehand_pen(
+                        QtGui.QColor(51, 153, 255, 150), 2.0
+                    ),
+                )
             painter.setBrush(Qt.BrushStyle.NoBrush)
             radius = FREEHAND_SNAP_RADIUS / self.scale
-            painter.drawEllipse(points[0], radius, radius)
+            for pen in ring_pens:
+                painter.setPen(pen)
+                painter.drawEllipse(points[0], radius, radius)
         painter.restore()
 
     # QT Overload
