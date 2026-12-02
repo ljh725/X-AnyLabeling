@@ -39,7 +39,7 @@ if not shape.selected and not shape.locked:
 - 设 `current = self.h_shape`；若 `current` 是未选中矩形、处于 `ordered` 之中且其本身不是被严格更小的内框盖住：
   - 记首位候选 `top = ordered[0]`；
   - 若 `top is not current` 且 `top.shape_type == "rectangle"` 且 `top` 与 `current` 均来自 Tier 2 内部命中（非已选中顶点/关键点/多边形边）：
-    - 定义“严格更小的嵌套内框”阈值：`area(top) < area(current) * 0.7`（或 `top` 被 `current` 几何包含且面积更小）；
+    - 严格更小的嵌套内框须同时满足几何包含和 `area(top) < area(current) * 0.7`；
     - 当 `top` **不是**严格更小的嵌套内框（即两者为同量级交错重叠）时，将 `current` 提升回 `ordered[0]`。
 - **验证三条核心轨迹**：
   1. **同量级交错重叠（A 与 B 面积接近，从左往右划）**：

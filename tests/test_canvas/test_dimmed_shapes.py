@@ -153,7 +153,7 @@ def test_corner_brackets_leave_middle_blank_and_keep_full_edge_hit(canvas):
     assert image.pixelColor(90, 60) == QtGui.QColor("black")
     assert image.pixelColor(90, 90) == QtGui.QColor("black")
 
-    send(canvas, QtCore.QEvent.Type.MouseMove, (90, 60))
+    send(canvas, QtCore.QEvent.Type.MouseMove, (90, 61))
     assert canvas.h_shape is target
     assert canvas._hover_rect_edge == (target, "top")
     assert _render(canvas).pixelColor(90, 60) != QtGui.QColor("black")
@@ -218,35 +218,66 @@ def test_spotlight_follows_hover_locks_selection_and_preserves_filter(canvas):
     assert canvas.dimmed_shapes == {filtered}
 
 
+@pytest.mark.parametrize("right", [130, 162, 170])
+def test_overlap_crossing_keeps_hover_until_leaving_current_box(canvas, right):
+    first = rectangle("first", (20, 40, 120, 140), "red")
+    second = rectangle("second", (70, 40, right, 140), "lime")
+    canvas.load_shapes([first, second])
+    canvas.set_rectangle_edge_enabled(True)
+    canvas.set_hover_spotlight_enabled(True)
+    changes = []
+    canvas.shape_hover_changed.connect(lambda: changes.append(canvas.h_shape))
+
+    for x in range(50, right - 5):
+        send(canvas, QtCore.QEvent.Type.MouseMove, (x, 90))
+        if x == 119:
+            assert canvas._hover_rect_edge == (first, "right")
+
+    assert changes == [first, second]
+
+
+def test_hover_enters_much_smaller_contained_rectangle(canvas):
+    outer = rectangle("outer", (20, 20, 120, 120), "red")
+    inner = rectangle("inner", (30, 30, 110, 110), "lime")
+    canvas.load_shapes([outer, inner])
+    canvas.set_rectangle_edge_enabled(True)
+    move = QtCore.QEvent.Type.MouseMove
+
+    for x, expected in [(25, outer), (31, inner), (80, inner), (115, outer)]:
+        send(canvas, move, (x, 70))
+        assert canvas.h_shape is expected
+
+
 def test_overlap_cycles_with_tab_and_wheel_and_resets_after_movement(canvas):
     below = rectangle("below", (30, 50, 130, 150), "red")
-    above = rectangle("above", (30, 50, 130, 150), "lime")
+    above = rectangle("above", (60, 50, 150, 150), "lime")
     canvas.load_shapes([below, above])
     canvas.set_hover_spotlight_enabled(True)
     messages = []
     canvas.overlap_focus_changed.connect(messages.append)
-    pos = QtCore.QPointF(70, 90)
+    pos = QtCore.QPointF(85, 90)
     move = QtCore.QEvent.Type.MouseMove
-    send(canvas, move, (70, 90))
-    assert canvas.h_shape is above
-    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Tab)
+    send(canvas, move, (45, 90))
+    send(canvas, move, (85, 90))
     assert canvas.h_shape is below
-    assert messages[-1] == "Overlap focus 2/2: below"
+    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Tab)
+    assert canvas.h_shape is above
+    assert messages[-1] == "Overlap focus 1/2: above"
     wheel = QtGui.QWheelEvent(
         pos, pos, QtCore.QPoint(), QtCore.QPoint(0, -120),
         Qt.MouseButton.NoButton, Qt.KeyboardModifier.AltModifier,
         Qt.ScrollPhase.NoScrollPhase, False,
     )
     canvas.wheelEvent(wheel)
-    assert canvas.h_shape is above
-    QtTest.QTest.keyClick(canvas, Qt.Key.Key_Tab)
-    send(canvas, move, (73, 90))
     assert canvas.h_shape is below
-    send(canvas, move, (75, 90))
+    assert messages[-1] == "Overlap focus 2/2: below"
+    send(canvas, move, (88, 90))
+    assert canvas.h_shape is below
+    send(canvas, move, (90, 90))
     assert canvas.h_shape is above and messages[-1] == ""
     QtTest.QTest.keyClick(canvas, Qt.Key.Key_Tab)
-    send(canvas, QtCore.QEvent.Type.MouseButtonPress, (75, 90))
-    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, (75, 90))
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, (90, 90))
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, (90, 90))
     assert canvas.selected_shapes == [below]
     assert canvas._overlap_cycle_shape is None
 

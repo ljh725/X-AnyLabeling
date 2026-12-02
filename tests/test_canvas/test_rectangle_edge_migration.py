@@ -136,6 +136,18 @@ def test_preselected_edge_highlight(
     assert canvas.current_cursor() == QtCore.Qt.CursorShape.OpenHandCursor
 
 
+def test_unselected_rectangle_does_not_capture_from_outside(unselected_canvas):
+    canvas = unselected_canvas
+    point = (99, 150)
+
+    send(canvas, QtCore.QEvent.Type.MouseMove, point)
+    assert canvas.h_shape is None
+    assert canvas._hover_rect_edge is None
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, point)
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, point)
+    assert not canvas.selected_shapes
+
+
 def test_preselected_edge_click_does_not_change_geometry_or_history(
     unselected_canvas,
 ):
@@ -215,6 +227,44 @@ def test_preselected_edge_capture_is_cancelled_on_loading(unselected_canvas):
     assert bounds(canvas.shapes[0]) == original
     assert canvas._hover_rect_edge is None
     assert not canvas.interaction_in_progress()
+
+
+@pytest.mark.parametrize("delta", [2, 12])
+def test_hovered_edge_in_overlap_selects_or_resizes_only_hovered_box(
+    unselected_canvas, delta
+):
+    canvas = unselected_canvas
+    target = canvas.shapes[0]
+    neighbor = _make_rectangle("neighbor", 150, 100, 242, 200)
+    canvas.load_shapes([target, neighbor])
+    canvas.set_corner_brackets_enabled(True)
+    canvas.set_hover_spotlight_enabled(True)
+    original = bounds(target), bounds(neighbor)
+    undo_count = len(canvas.shapes_backups)
+    move = QtCore.QEvent.Type.MouseMove
+
+    send(canvas, move, (125, 150))
+    send(canvas, move, (151, 150))
+    assert canvas.h_shape is target
+    assert canvas._hover_rect_edge is None
+    start = (199, 150)
+    end = (199 + delta, 150)
+    send(canvas, move, start)
+    assert canvas._hover_rect_edge == (target, "right")
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, start)
+    send(canvas, move, end, held=True)
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, end)
+
+    assert canvas.selected_shapes == [target]
+    assert bounds(neighbor) == original[1]
+    if delta == 2:
+        assert bounds(target) == original[0]
+        assert len(canvas.shapes_backups) == undo_count
+    else:
+        assert bounds(target) == (100, 100, 200 + delta, 200)
+        assert len(canvas.shapes_backups) == undo_count + 1
+        canvas.restore_shape()
+        assert tuple(map(bounds, canvas.shapes)) == original
 
 
 @pytest.mark.parametrize(

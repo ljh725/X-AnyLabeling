@@ -1,8 +1,8 @@
 # CUSTOM-136：多目标视觉降噪与矩形命中预选边优化
 
-- 状态：**实施中，三个批次的代码已实现，指定真实案例待视觉验收**
+- 状态：**悬停稳定化修订已验证，原变更任务 3.4 待验收**
 - 功能分类：现有画布命中/矩形边编辑增强 + 新增多标签退隐筛选与视觉降噪模式
-- 创建日期、最后更新日期：2026-12-01（Asia/Shanghai）
+- 创建日期：2026-12-01。最后更新日期：2026-12-02（Asia/Shanghai）。
 - 原始版本与基线提交：X-AnyLabeling 4.2.1，工作分支 `codex/4.2.1/dense-visual-inspection` 从已验收的 `codex/4.2.1/detached-companion-bar`（`25713ec6`，含前置依赖 `companion_bar.py`）建立，最终集成目标为 `codex/4.2.1-baseline-organization`。
 - 实现提交 / PR：批次 1 为 `ae9c6071`，批次 2 为 `84c4b50c`，批次 3 从批次 2 提交继续在当前工作分支本地交付。
 - 工作区已有修改、前置依赖：
@@ -55,4 +55,9 @@
 - 批次 1 在 Windows、Python 3.12、PyQt6 offscreen 环境运行完整画布回归，785 个用例和 83 个子用例通过。源码通过 Black 检查。flake8 报告的 `mouseReleaseEvent` 复杂度 22 已在起点提交复现。[验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md)
 - 批次 2 的定向验证、完整画布及相关目录回归见 [验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md#批次-2)。
 - 批次 3 已通过定向验证、完整画布回归及 Code Review 2 项 P1 修复复验（退隐框保持四角括号防闪烁、反选及 Group ID 筛选新绘临时豁免，补 2 项回归用例，定向 48 项通过）。另以一份 19 框、5 类的真实课堂图片检查括号、聚光灯和轮切效果。指定的 91 框围坐图与 28 框、5 类课桌图待真实窗口人工视觉验收。[验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md#批次-3)
-- 2026-12-02 实测反馈补充：针对重叠区滑动鼠标时因未选中矩形 Tier 1 边抢权导致的 `A → B → A → B` 来回高亮问题，已起草路线 1 后续修订执行方案 [stabilize-rectangle-hover-selection](../../openspec/changes/stabilize-rectangle-hover-selection/proposal.md)（[tasks.md](../../openspec/changes/stabilize-rectangle-hover-selection/tasks.md)，状态：方案，未实施代码），待审定后实施。
+
+## 2026-12-02 重叠矩形悬停稳定化修订
+
+- 未选中矩形按框体参与命中排序。相交时保持当前悬停，直到光标离开当前框，或进入完全被当前框包含且面积小于其 70% 的内框。Tab 和 Alt + 滚轮优先使用显式轮切。轮切随指针移动失效时恢复常规排序。
+- 当前命中框的内侧边带保留边高亮、轻点选中和一步拖边。四角括号框在悬停时展开，已选中单框的边和中点把手继续优先处理。
+- 定向 139 项、完整画布 805 项及 83 个子用例通过。91 框样本的同一轨迹由三次焦点切换减为一次，25 框课桌样本补测也只切换一次。真实样本使用可见 Qt 窗口回放并检查实际渲染帧，验证范围为本次悬停修订。控件和静态检查的基线问题见报告。[修订任务](../../openspec/changes/stabilize-rectangle-hover-selection/tasks.md) · [验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md#重叠矩形悬停稳定化修订)

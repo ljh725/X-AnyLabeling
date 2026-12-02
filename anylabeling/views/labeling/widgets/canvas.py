@@ -1282,15 +1282,6 @@ class Canvas(
                 candidates.append((priority, shape))
                 continue
 
-            if not shape.selected and not shape.locked:
-                rectangle_edge = self._rectangle_edge_hit_for_shape(
-                    shape, point
-                )
-                if rectangle_edge is not None:
-                    priority = (1, rectangle_edge[0], area, -stack_index)
-                    candidates.append((priority, shape))
-                    continue
-
             if (
                 not shape.locked
                 and len(shape.points) > 1
@@ -1331,10 +1322,39 @@ class Canvas(
         candidates.sort(key=lambda item: item[0])
         ordered = [shape for _, shape in candidates]
         ordered = self._merge_keypoint_hits(point, ordered, keypoint_hits)
-        if prefer_overlap and self._overlap_cycle_at(point) in ordered:
-            ordered.remove(self._overlap_cycle_shape)
-            ordered.insert(0, self._overlap_cycle_shape)
+        if prefer_overlap:
+            overlap_shape = self._overlap_cycle_at(point)
+            if overlap_shape in ordered:
+                ordered.remove(overlap_shape)
+                ordered.insert(0, overlap_shape)
+            elif self._overlap_cycle_shape is None:
+                self._retain_rectangle_hover(ordered)
         return ordered
+
+    def _retain_rectangle_hover(self, ordered):
+        """Keep the hovered rectangle across a partial overlap."""
+        current = self.h_shape
+        if (
+            current is None
+            or current.selected
+            or current.shape_type != "rectangle"
+            or not ordered
+            or ordered[0] is current
+            or current not in ordered
+        ):
+            return
+        top = ordered[0]
+        if top.selected or top.shape_type != "rectangle":
+            return
+
+        current_rect = current.bounding_rect()
+        top_rect = top.bounding_rect()
+        current_area = current_rect.width() * current_rect.height()
+        top_area = top_rect.width() * top_rect.height()
+        if top_area < current_area * 0.7 and current_rect.contains(top_rect):
+            return
+        ordered.remove(current)
+        ordered.insert(0, current)
 
     def _merge_keypoint_hits(self, point, ordered, keypoint_hits):
         if not keypoint_hits:
@@ -3311,10 +3331,12 @@ class Canvas(
         old_state = self._shape_hover_state()
         if self._spotlight_active():
             self._overlap_pointer = QtCore.QPointF(pos)
-            if self._overlap_cycle_at(pos) is None:
-                self._clear_overlap_cycle()
+        # Resolve an expired cycle with the default order before clearing it.
         self._apply_shape_hover(pos, modifiers)
-        if self._overlap_cycle_shape is not self.h_shape:
+        if self._overlap_cycle_shape is not None and (
+            self._overlap_cycle_shape is not self.h_shape
+            or self._overlap_cycle_at(pos) is None
+        ):
             self._clear_overlap_cycle()
         if self._shape_hover_state() != old_state:
             self.update()

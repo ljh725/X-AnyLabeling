@@ -119,12 +119,12 @@ def test_locked_shape_can_still_be_selected_by_interior(canvas):
     assert candidates(canvas, (100, 100)) == [locked]
 
 
-def test_unselected_outer_edge_beats_smaller_rectangle_interior(canvas):
-    outer = make_rectangle("outer", 40, 30, 180, 170)
-    inner = make_rectangle("inner", 25, 70, 75, 130)
-    canvas.load_shapes([outer, inner])
+def test_unselected_edge_does_not_beat_smaller_rectangle_body(canvas):
+    large = make_rectangle("large", 40, 30, 180, 170)
+    small = make_rectangle("small", 25, 70, 75, 130)
+    canvas.load_shapes([large, small])
 
-    assert candidates(canvas, (41, 100)) == [outer, inner]
+    assert candidates(canvas, (41, 100)) == [small, large]
 
 
 def test_unselected_corner_does_not_steal_small_rectangle_center(canvas):
@@ -151,11 +151,12 @@ def test_small_unselected_rectangle_at_image_boundary_keeps_inner_band(canvas):
     assert candidates(canvas, (3.5, 100)) == [small]
 
 
-def test_unselected_edges_order_by_distance_area_and_stack(canvas):
+def test_unselected_rectangles_order_by_body_area_and_stack(canvas):
     farther = make_rectangle("farther", 42, 80, 62, 120)
     large = make_rectangle("large", 40, 20, 180, 180)
     lower = make_rectangle("lower", 40, 80, 60, 120)
     upper = make_rectangle("upper", 40, 80, 60, 120)
     canvas.load_shapes([lower, upper, large, farther])
 
-    assert candidates(canvas, (40, 100)) == [upper, lower, large, farther]
+    assert candidates(canvas, (41, 100)) == [upper, lower, large]
+    assert candidates(canvas, (43, 100)) == [farther, upper, lower, large]
