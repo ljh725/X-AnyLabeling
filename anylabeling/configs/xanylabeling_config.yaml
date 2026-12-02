@@ -247,3 +247,4 @@ remote_server_settings:
 # Digit shortcuts
 digit_shortcuts: null
 keypoint_display_presets: null
+rectangle_center_display: null

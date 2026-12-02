@@ -107,15 +107,57 @@ def draw_marker(painter, center, symbol, size, color, outline, selected=False):
     painter.restore()
 
 
+class BackdropSampler:
+    """Cached background luminance sampler for marker outline contrast."""
+
+    def __init__(self):
+        self._backdrop_key = None
+        self._backdrop = None
+        self._samples = {}
+
+    def outline(self, pixmap, compare, split, point, radius):
+        """Return a high-contrast outline color around ``point``."""
+        other_key = compare.cacheKey() if compare is not None else None
+        backdrop_key = (pixmap.cacheKey(), other_key)
+        if backdrop_key != self._backdrop_key:
+            self._backdrop_key = backdrop_key
+            self._backdrop = (
+                pixmap.toImage(),
+                compare.toImage() if compare is not None else None,
+            )
+            self._samples.clear()
+        x, y = round(point.x()), round(point.y())
+        key = (x, y, radius, split)
+        if key not in self._samples:
+            if len(self._samples) >= 8192:
+                self._samples.clear()
+            colors = []
+            main, other = self._backdrop
+            for dy in (-radius, 0, radius):
+                for dx in (-radius, 0, radius):
+                    sx = min(max(x + dx, 0), main.width() - 1)
+                    sy = min(max(y + dy, 0), main.height() - 1)
+                    image = (
+                        other
+                        if other is not None
+                        and sx < split
+                        and other.valid(sx, sy)
+                        else main
+                    )
+                    colors.append(QtGui.qGray(image.pixel(sx, sy)))
+            self._samples[key] = QtGui.QColor(
+                "#161a20" if sum(colors) >= 9 * 132 else "#f5f8fc"
+            )
+        return self._samples[key]
+
+
 class KeypointMarkers:
     """Canvas-local style, position tests and cached backdrop sampling."""
 
     def __init__(self):
         self.preferences = KeypointPreferences()
         self._definitions = self.preferences.by_label()
-        self._backdrop_key = None
-        self._backdrop = None
-        self._samples = {}
+        self._sampler = BackdropSampler()
 
     def configure(self, preferences):
         """Apply one set of validated user preferences to all marker paths."""
@@ -197,38 +239,7 @@ class KeypointMarkers:
         return tuple(entries.values())
 
     def _outline(self, pixmap, compare, split, point, radius):
-        other_key = compare.cacheKey() if compare is not None else None
-        backdrop_key = (pixmap.cacheKey(), other_key)
-        if backdrop_key != self._backdrop_key:
-            self._backdrop_key = backdrop_key
-            self._backdrop = (
-                pixmap.toImage(),
-                compare.toImage() if compare is not None else None,
-            )
-            self._samples.clear()
-        x, y = round(point.x()), round(point.y())
-        key = (x, y, radius, split)
-        if key not in self._samples:
-            if len(self._samples) >= 8192:
-                self._samples.clear()
-            colors = []
-            main, other = self._backdrop
-            for dy in (-radius, 0, radius):
-                for dx in (-radius, 0, radius):
-                    sx = min(max(x + dx, 0), main.width() - 1)
-                    sy = min(max(y + dy, 0), main.height() - 1)
-                    image = (
-                        other
-                        if other is not None
-                        and sx < split
-                        and other.valid(sx, sy)
-                        else main
-                    )
-                    colors.append(QtGui.qGray(image.pixel(sx, sy)))
-            self._samples[key] = QtGui.QColor(
-                "#161a20" if sum(colors) >= 9 * 132 else "#f5f8fc"
-            )
-        return self._samples[key]
+        return self._sampler.outline(pixmap, compare, split, point, radius)
 
     def paint(self, painter, shapes, context, pixmap, compare, split, scale):
         """Paint visible committed markers over the base image and shapes."""

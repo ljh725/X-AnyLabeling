@@ -88,6 +88,12 @@ from .keypoint_display import (
     KeypointPreferences,
     read_keypoint_preferences,
 )
+from .rectangle_center_display import (
+    PREFERENCE as RECTANGLE_CENTER_DISPLAY_PREFERENCE,
+    RectangleCenterConfigError,
+    RectangleCenterPreferences,
+    read_rectangle_center_preferences,
+)
 from .rectangle_size import (
     RectangleSizeConfigError,
     load_rectangle_size_rules,
@@ -634,6 +640,11 @@ class LabelingWidget(LabelDialog):
         self.canvas.set_keypoint_preferences(
             self._read_keypoint_preferences(
                 self._config.get(KEYPOINT_DISPLAY_PREFERENCE)
+            )
+        )
+        self.canvas.set_rectangle_center_preferences(
+            self._read_rectangle_center_preferences(
+                self._config.get(RECTANGLE_CENTER_DISPLAY_PREFERENCE)
             )
         )
         self.canvas.zoom_request.connect(self.zoom_request)
@@ -2721,6 +2732,7 @@ class LabelingWidget(LabelDialog):
         )
         self.menus.view.addAction(self.companion_bar_action)
         self._add_keypoint_display_actions()
+        self._add_rectangle_center_display_actions()
 
         self._view_menu_filter = utils.StayOpenMenuFilter(self.menus.view)
         self.menus.view.installEventFilter(self._view_menu_filter)
@@ -3853,6 +3865,71 @@ class LabelingWidget(LabelDialog):
             translate_keypoint("Keypoint Display Manager"),
             self.open_keypoint_display_manager,
         )
+
+    @staticmethod
+    def _read_rectangle_center_preferences(value):
+        try:
+            return read_rectangle_center_preferences(value)
+        except RectangleCenterConfigError as error:
+            logger.warning(
+                "Ignoring invalid rectangle center display settings: %s",
+                error,
+            )
+            return RectangleCenterPreferences()
+
+    def _add_rectangle_center_display_actions(self):
+        menu = self.menus.view
+        self._rectangle_center_enable_action = menu.addAction(
+            self.tr("Rectangle Center Icon Display")
+        )
+        preferences = self.canvas.rectangle_center_markers.preferences
+        self._rectangle_center_enable_action.setCheckable(True)
+        self._rectangle_center_enable_action.setChecked(preferences.enabled)
+        self._rectangle_center_enable_action.triggered.connect(
+            self._toggle_rectangle_center_display
+        )
+
+    def _rectangle_center_config_baseline(self):
+        from anylabeling import user_config
+
+        session = user_config.current_session()
+        if session is not None and session.effective is self._config:
+            return session.editing_baseline(
+                RECTANGLE_CENTER_DISPLAY_PREFERENCE
+            )
+        return self._config.get(
+            RECTANGLE_CENTER_DISPLAY_PREFERENCE, user_config.DELETE
+        )
+
+    def _commit_rectangle_center_preferences(self, preferences, baseline):
+        value = preferences.to_config()
+        if not self.persist_user_preferences(
+            {RECTANGLE_CENTER_DISPLAY_PREFERENCE: value},
+            baselines={RECTANGLE_CENTER_DISPLAY_PREFERENCE: baseline},
+        ):
+            return False
+        self._config[RECTANGLE_CENTER_DISPLAY_PREFERENCE] = value
+        self.apply_rectangle_center_display_config(value)
+        return True
+
+    def apply_rectangle_center_display_config(self, value):
+        """Refresh rectangle center display after settings commit."""
+        preferences = self._read_rectangle_center_preferences(value)
+        if preferences != self.canvas.rectangle_center_markers.preferences:
+            self.canvas.set_rectangle_center_preferences(preferences)
+        self._rectangle_center_enable_action.setChecked(preferences.enabled)
+
+    def _toggle_rectangle_center_display(self, checked):
+        preferences = replace(
+            self.canvas.rectangle_center_markers.preferences,
+            enabled=bool(checked),
+        )
+        if not self._commit_rectangle_center_preferences(
+            preferences, self._rectangle_center_config_baseline()
+        ):
+            self.apply_rectangle_center_display_config(
+                self._config.get(RECTANGLE_CENTER_DISPLAY_PREFERENCE)
+            )
 
     def _keypoint_config_baseline(self):
         from anylabeling import user_config

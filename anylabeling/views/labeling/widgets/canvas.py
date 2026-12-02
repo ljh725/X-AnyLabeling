@@ -17,6 +17,7 @@ from anylabeling.views.labeling.utils.theme import get_theme
 from .. import utils
 from .keypoint_markers import KeypointMarkers
 from .point_fit import PointFitMixin
+from .rectangle_center_markers import RectangleCenterMarkers
 from .rectangle_crosshair import RectangleCrosshairMixin
 from .rectangle_edge import RectangleEdgeMixin
 from .rectangle_size_overlay import (
@@ -183,6 +184,7 @@ class Canvas(
         self.current = None
         self.selected_shapes = []  # save the selected shapes here
         self.keypoint_markers = KeypointMarkers()
+        self.rectangle_center_markers = RectangleCenterMarkers()
         self.selected_shapes_copy = []
         self._marquee_start = None
         self._marquee_end = None
@@ -897,6 +899,20 @@ class Canvas(
         previous.configure(preferences)
         self.update()
 
+    def set_rectangle_center_preferences(self, preferences):
+        """Replace rectangle center icon preferences without changing data."""
+        self.rectangle_center_markers.configure(preferences)
+        self.update()
+
+    def _rectangle_center_hit_priority(self, shape, point, area, stack_index):
+        markers = self.rectangle_center_markers
+        if not markers.applies(shape):
+            return False, None
+        distance = markers.hit_distance(shape, point, self.scale)
+        if distance is not None:
+            return True, (1, distance, area, -stack_index)
+        return markers.should_hide_box(shape, self.h_shape), None
+
     def _clear_keypoint_hover(self):
         self.un_highlight()
         self.override_cursor(CURSOR_DEFAULT)
@@ -1268,6 +1284,13 @@ class Canvas(
                 continue
             rect = shape.bounding_rect()
             area = max(0.0, rect.width()) * max(0.0, rect.height())
+            handled, center_priority = self._rectangle_center_hit_priority(
+                shape, point, area, stack_index
+            )
+            if handled:
+                if center_priority is not None:
+                    candidates.append((center_priority, shape))
+                continue
             vertex_distance = None
             if not shape.locked and (
                 shape.selected
@@ -5402,6 +5425,10 @@ class Canvas(
             for shape in self.shapes:
                 if not self._overlay_visible(shape):
                     continue
+                if self.rectangle_center_markers.should_hide_box(
+                    shape, self.h_shape
+                ):
+                    continue
                 if shape is not preview_target and self._uses_corner_brackets(
                     shape
                 ):
@@ -5508,15 +5535,22 @@ class Canvas(
 
         # Draw committed keypoints once, separately from editing vertices.
         markers = self.keypoint_markers
+        center_markers = self.rectangle_center_markers
         keypoints = []
+        center_rectangles = []
         for shape in self.shapes:
             if markers.applies(shape):
                 if self.keypoint_visible(shape):
                     keypoints.append(shape)
                 continue
-            if (
+            visible = (
                 shape.selected or not self._hide_backround
-            ) and self._overlay_visible(shape):
+            ) and self._overlay_visible(shape)
+            if visible and center_markers.applies(shape):
+                center_rectangles.append(shape)
+                if center_markers.should_hide_box(shape, self.h_shape):
+                    continue
+            if visible:
                 shape.hovered = shape == self.h_shape
                 shape.fill = (
                     self._fill_drawing
@@ -5598,6 +5632,14 @@ class Canvas(
             p,
             keypoints,
             self._keypoint_focus_context() if keypoints else None,
+            self.pixmap,
+            self.compare_pixmap,
+            int(self.split_position * self.pixmap.width()),
+            self.scale,
+        )
+        center_markers.paint(
+            p,
+            center_rectangles,
             self.pixmap,
             self.compare_pixmap,
             int(self.split_position * self.pixmap.width()),

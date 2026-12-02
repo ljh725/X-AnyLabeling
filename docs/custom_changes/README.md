@@ -20,6 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-137 | 矩形框中心点类别图标显示 | 已验证，定向 22 项通过（新增 5 + 关键点预设 17） | [实施记录](2026-12-02-rectangle-center-display.md) |
 | CUSTOM-136 | 多目标视觉降噪与矩形命中预选边优化 | 已验证，原变更 13/13，悬停稳定化修订 5/5 | [实施记录](2026-12-01-dense-visual-inspection.md) · [原变更任务](../../openspec/changes/add-dense-visual-inspection/tasks.md) · [修订任务](../../openspec/changes/stabilize-rectangle-hover-selection/tasks.md) |
 | CUSTOM-135 | 独立工具栏窗口（双屏弹出/归还、多列布局与筛选栏） | 已验证，定向 13 项通过，真实双屏人工验收通过 | [实现记录](2026-12-01-detached-companion-bar.md) · [OpenSpec 提案](../../openspec/changes/add-detached-companion-bar/proposal.md) · [任务清单](../../openspec/changes/add-detached-companion-bar/tasks.md) |
 | CUSTOM-134 | 标签管理器扫描进度与取消 | 已验证，专项通过，标注目录无新增失败 | [定制记录](2026-11-30-label-manager-responsive-init.md) |
