@@ -2,6 +2,7 @@
 
 import copy
 import math
+from itertools import pairwise
 from typing import Optional
 
 import cv2
@@ -17,7 +18,7 @@ from anylabeling.views.labeling.utils.theme import get_theme
 from .. import utils
 from .keypoint_markers import KeypointMarkers
 from .point_fit import PointFitMixin
-from .rectangle_center_markers import RectangleCenterMarkers
+from .rectangle_center_markers import RectangleCenterMarkers, rectangle_center
 from .rectangle_crosshair import RectangleCrosshairMixin
 from .rectangle_edge import RectangleEdgeMixin
 from .rectangle_size_overlay import (
@@ -51,6 +52,8 @@ MAX_AUTO_DECODE_MARKS = 42
 AUTO_DECODE_MOVE_THRESHOLD = 5.0
 MOVE_SPEED = 1.0
 OVERLAP_RESET_DISTANCE = 4.0
+FREEHAND_SAMPLE_STEP = 3.0
+FREEHAND_SNAP_RADIUS = 14.0
 LARGE_ROTATION_INCREMENT = math.radians(1.0)
 SMALL_ROTATION_INCREMENT = math.radians(0.1)
 ROTATION_HANDLE_DISTANCE = 32.0
@@ -191,6 +194,15 @@ class Canvas(
         self._marquee_press_pos = None
         self._marquee_dragging = False
         self._marquee_cancelled = False
+        self._freehand_points = []
+        self._freehand_press_pos = None
+        self._freehand_tip = None
+        self._freehand_dragging = False
+        self._freehand_closed = False
+        self._freehand_left_start_zone = False
+        self._freehand_cancelled = False
+        self._freehand_center_mode = False
+        self._freehand_alt_captured = False
         self._point_fit_pressed = False
         self._point_fit_corner = None
         self._point_fit_hover_corner = None
@@ -465,6 +477,7 @@ class Canvas(
         if is_loading:
             self._reset_overlap_pointer()
             self._cancel_marquee_selection()
+            self._cancel_freehand_selection()
             self._rectangle_edge_cancel()
             # A round cannot survive a new image loading: cancel it now and
             # keep consuming the left release the fit already owns, so that
@@ -814,6 +827,8 @@ class Canvas(
         """Window out of focus event"""
         self._reset_overlap_pointer()
         self._cancel_marquee_selection()
+        self._cancel_freehand_selection()
+        self._freehand_alt_captured = False
         self._clear_crosshair_cursor()
         self._rectangle_edge_cancel()
         self._point_fit_cancel_round()
@@ -2447,6 +2462,7 @@ class Canvas(
         """Set editing mode. Editing is set to False, user is drawing"""
         self._reset_overlap_pointer()
         self._cancel_marquee_selection()
+        self._cancel_freehand_selection()
         self._rectangle_edge_cancel()
         self._point_fit_cancel_round()
         self.mode = self.EDIT if value else self.CREATE
@@ -2454,7 +2470,9 @@ class Canvas(
             self.cancel_drawing()
         if not value:  # Create
             self.un_highlight()
-            self.deselect_shape()
+            # A mode switch can interrupt a stroke while its press is held.
+            if not (self._freehand_cancelled and self._pointer_down):
+                self.deselect_shape()
             self.is_move_editing = False
             self.shape_hover_changed.emit()
 
@@ -2959,11 +2977,221 @@ class Canvas(
         )
         painter.restore()
 
+    def _freehand_owns_left_press(self):
+        return self._freehand_press_pos is not None or self._freehand_cancelled
+
+    def _clear_freehand_selection(self):
+        was_visible = self._freehand_dragging
+        self._freehand_points.clear()
+        self._freehand_press_pos = None
+        self._freehand_tip = None
+        self._freehand_dragging = False
+        self._freehand_closed = False
+        self._freehand_left_start_zone = False
+        self._freehand_cancelled = False
+        self._freehand_center_mode = False
+        if was_visible:
+            self.update()
+
+    def _cancel_freehand_selection(self):
+        if self._freehand_press_pos is not None:
+            self._clear_freehand_selection()
+            # The interrupted gesture still owns the pending left release.
+            self._freehand_cancelled = True
+            self.override_cursor(CURSOR_DEFAULT)
+
+    def _is_freehand_selection_gesture(self, ev):
+        return (
+            ev.button() == Qt.MouseButton.LeftButton
+            and ev.modifiers() == Qt.KeyboardModifier.AltModifier
+            and self.editing()
+            and not self.is_brush_mode
+            and not self.can_erase_selected_vertices()
+            and self._has_valid_pixmap()
+        )
+
+    def _start_freehand_selection(self, widget_pos, pos):
+        self._rectangle_edge_cancel()
+        self._clear_point_fit()
+        self.is_move_editing = False
+        self._freehand_press_pos = QtCore.QPointF(widget_pos)
+        self._freehand_points.append(QtCore.QPointF(pos))
+        self._freehand_center_mode = (
+            self.rectangle_center_markers.preferences.enabled
+        )
+        self._freehand_alt_captured = True
+
+    def _update_freehand_selection(self, widget_pos):
+        if not self._freehand_dragging:
+            distance = (
+                widget_pos - self._freehand_press_pos
+            ).manhattanLength()
+            if distance < QtWidgets.QApplication.startDragDistance():
+                return
+            self._freehand_dragging = True
+            self._clear_space_pan_hover_state()
+            self._clear_crosshair_cursor()
+            self.override_cursor(CURSOR_DRAW)
+
+        pos = self.transform_pos(widget_pos)
+        self._freehand_tip = pos
+        points = self._freehand_points
+        if QtCore.QLineF(points[-1], pos).length() * self.scale >= (
+            FREEHAND_SAMPLE_STEP
+        ):
+            points.append(pos)
+        if self._freehand_center_mode:
+            near_start = (
+                QtCore.QLineF(points[0], pos).length() * self.scale
+                <= FREEHAND_SNAP_RADIUS
+            )
+            self._freehand_left_start_zone |= not near_start
+            self._freehand_closed = (
+                near_start
+                and self._freehand_left_start_zone
+                and len(points) >= 3
+            )
+        self.update()
+
+    def _freehand_polyline(self):
+        points = self._freehand_points.copy()
+        if self._freehand_tip != points[-1]:
+            points.append(self._freehand_tip)
+        return points
+
+    def _finish_freehand_selection(self, ev):
+        points = None
+        center_mode = self._freehand_center_mode
+        if (
+            not self._freehand_cancelled
+            and ev.modifiers() & Qt.KeyboardModifier.AltModifier
+        ):
+            self._update_freehand_selection(ev.position())
+            if self._freehand_dragging and (
+                not center_mode or self._freehand_closed
+            ):
+                points = self._freehand_polyline()
+        self._clear_freehand_selection()
+        self.override_cursor(CURSOR_DEFAULT)
+        ev.accept()
+        if points is not None:
+            self._select_freehand_rectangles(points, center_mode)
+
+    @staticmethod
+    def _freehand_lasso_path(points):
+        path = QtGui.QPainterPath()
+        path.addPolygon(QtGui.QPolygonF(points))
+        path.closeSubpath()
+        path.setFillRule(Qt.FillRule.WindingFill)
+        return path
+
+    @staticmethod
+    def _freehand_segment_hits_rect(start, end, rect):
+        # Clip the segment's parameter interval against both axes. Inclusive
+        # bounds keep tangencies and segments running along an edge.
+        lower, upper = 0.0, 1.0
+        for origin, delta, near, far in (
+            (start.x(), end.x() - start.x(), rect.left(), rect.right()),
+            (start.y(), end.y() - start.y(), rect.top(), rect.bottom()),
+        ):
+            if not delta:
+                if not near <= origin <= far:
+                    return False
+                continue
+            entry = (near - origin) / delta
+            exit_ = (far - origin) / delta
+            lower = max(lower, min(entry, exit_))
+            upper = min(upper, max(entry, exit_))
+            if lower > upper:
+                return False
+        return True
+
+    def _select_freehand_rectangles(self, points, center_mode):
+        selected = list(self.selected_shapes)
+        selected_ids = {id(shape) for shape in selected}
+        if center_mode:
+            path = self._freehand_lasso_path(points)
+        else:
+            bounds = QtGui.QPolygonF(points).boundingRect()
+            segments = tuple(pairwise(points))
+
+        for shape in self.shapes:
+            if (
+                shape.shape_type != "rectangle"
+                or id(shape) in selected_ids
+                or len(shape.points) < 2
+                or not self._overlay_visible(shape)
+            ):
+                continue
+            if center_mode:
+                if not path.contains(rectangle_center(shape)):
+                    continue
+            else:
+                rect = shape.bounding_rect()
+                # QRectF.intersects excludes edge-only and zero-height or
+                # zero-width overlap, which must count for a sweep.
+                if (
+                    bounds.right() < rect.left()
+                    or rect.right() < bounds.left()
+                    or bounds.bottom() < rect.top()
+                    or rect.bottom() < bounds.top()
+                    or not any(
+                        self._freehand_segment_hits_rect(start, end, rect)
+                        for start, end in segments
+                    )
+                ):
+                    continue
+            selected.append(shape)
+            selected_ids.add(id(shape))
+
+        if len(selected) > len(self.selected_shapes):
+            self.select_shapes(selected)
+
+    def _paint_freehand_selection(self, painter):
+        if not self._freehand_dragging:
+            return
+        points = self._freehand_polyline()
+        painter.save()
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(1.0)
+        pen = QtGui.QPen(QtGui.QColor("#3399ff"))
+        pen.setCosmetic(True)
+        pen.setWidthF(1.5)
+        painter.setPen(pen)
+        if self._freehand_closed:
+            painter.setBrush(QtGui.QColor(51, 153, 255, 45))
+            painter.drawPath(self._freehand_lasso_path(points))
+        else:
+            painter.drawPolyline(QtGui.QPolygonF(points))
+        if self._freehand_center_mode:
+            if self._freehand_closed:
+                pen.setWidthF(2.0)
+            else:
+                pen.setColor(QtGui.QColor(51, 153, 255, 100))
+            painter.setPen(pen)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            radius = FREEHAND_SNAP_RADIUS / self.scale
+            painter.drawEllipse(points[0], radius, radius)
+        painter.restore()
+
     # QT Overload
     def mouseMoveEvent(self, ev):  # noqa: C901
         """Update line with last point and current coordinates"""
         if self.is_loading:
             return
+        if self._freehand_owns_left_press():
+            if ev.buttons() & Qt.MouseButton.LeftButton:
+                if not ev.modifiers() & Qt.KeyboardModifier.AltModifier:
+                    self._cancel_freehand_selection()
+                elif not self._freehand_cancelled:
+                    self._update_freehand_selection(ev.position())
+                ev.accept()
+                return
+            if not self._freehand_cancelled:
+                # Qt can send a buttonless move just before the left release.
+                ev.accept()
+                return
+            self._pointer_down = False
         if self._point_fit_release_pending:
             # A cancelled fit gesture still owns its left release. Moves made
             # with the button down belong to that gesture and must never reach
@@ -3720,6 +3948,7 @@ class Canvas(
         self._rectangle_edge_release_pending = False
         self._point_fit_abandon_pending_release()
         self._clear_marquee_selection()
+        self._clear_freehand_selection()
 
     # QT Overload
     def mousePressEvent(self, ev):  # noqa: C901
@@ -3783,6 +4012,10 @@ class Canvas(
                 self._marquee_start = QtCore.QPointF(pos)
                 self._marquee_end = QtCore.QPointF(pos)
                 self._marquee_press_pos = QtCore.QPointF(ev.position())
+                ev.accept()
+                return
+            if self._is_freehand_selection_gesture(ev):
+                self._start_freehand_selection(ev.position(), pos)
                 ev.accept()
                 return
             if self._point_fit_press(pos, ev.modifiers()):
@@ -4014,23 +4247,29 @@ class Canvas(
             )
             self._prepare_right_click(pos, group_mode)
 
+    def _handle_selection_release(self, ev):
+        if ev.button() != Qt.MouseButton.LeftButton:
+            return False
+        if self._freehand_owns_left_press():
+            self._finish_freehand_selection(ev)
+            return True
+        if self._marquee_cancelled:
+            self._clear_marquee_selection()
+            ev.accept()
+            return True
+        return (
+            self._marquee_start is not None
+            and self._finish_marquee_selection(ev)
+        )
+
     # QT Overload
     def mouseReleaseEvent(self, ev):
         """Mouse release event"""
         self._pointer_down = False
-        if ev.button() == QtCore.Qt.MouseButton.LeftButton:
-            if self._marquee_cancelled:
-                self._clear_marquee_selection()
-                ev.accept()
-                return
-            if self._marquee_start is not None:
-                if self._finish_marquee_selection(ev):
-                    return
-        # The fit owns a cancelled press until its release arrives, so it is
-        # asked first: the release must be consumed even while the next image
-        # is still loading.
+        # Let gestures consume pending releases even during image loading.
         if (
-            self._point_fit_handle_release_event(ev)
+            self._handle_selection_release(ev)
+            or self._point_fit_handle_release_event(ev)
             or self._rectangle_edge_release_event(ev)
             or self.is_loading
         ):
@@ -4154,6 +4393,7 @@ class Canvas(
         if (
             ev.button() == QtCore.Qt.MouseButton.RightButton
             or self._is_pan_gesture(ev)
+            or self._is_freehand_selection_gesture(ev)
             or (
                 ev.button() == QtCore.Qt.MouseButton.LeftButton
                 and self.editing()
@@ -6084,6 +6324,7 @@ class Canvas(
         self._paint_rectangle_edge(p)
         self._paint_rectangle_size(p)
         self._paint_marquee_selection(p)
+        self._paint_freehand_selection(p)
 
         self._point_fit_preview = None
         p.end()
@@ -6372,6 +6613,7 @@ class Canvas(
             or self._rectangle_edge_drag is not None
             or self._pending_hover_edge is not None
             or self._marquee_start is not None
+            or self._freehand_press_pos is not None
             or self._vertex_erasing
             or self._magic_wand_active
             or self._brush_drawing
@@ -6382,7 +6624,15 @@ class Canvas(
     # QT Overload
     def wheelEvent(self, ev: QWheelEvent):
         """Mouse wheel event"""
-        if self._marquee_start is not None or self._marquee_cancelled:
+        if (
+            self._marquee_start is not None
+            or self._marquee_cancelled
+            or self._freehand_press_pos is not None
+            or (
+                self._freehand_cancelled
+                and ev.buttons() & Qt.MouseButton.LeftButton
+            )
+        ):
             ev.accept()
             return
         mods = ev.modifiers()
@@ -6688,6 +6938,13 @@ class Canvas(
         """Key press event"""
         modifiers = ev.modifiers()
         key = ev.key()
+        if self._freehand_press_pos is not None or (
+            self._freehand_cancelled and self._pointer_down
+        ):
+            if key == Qt.Key.Key_Escape:
+                self._cancel_freehand_selection()
+            ev.accept()
+            return
         if self._marquee_start is not None:
             if key == Qt.Key.Key_Escape:
                 self._cancel_marquee_selection()
@@ -6783,6 +7040,14 @@ class Canvas(
         """Key release event"""
         modifiers = ev.modifiers()
         key = ev.key()
+        if key == Qt.Key.Key_Alt and (
+            self._freehand_alt_captured or self._freehand_owns_left_press()
+        ):
+            if not ev.isAutoRepeat():
+                self._cancel_freehand_selection()
+                self._freehand_alt_captured = False
+            ev.accept()
+            return
         if key == QtCore.Qt.Key.Key_Shift and not ev.isAutoRepeat():
             self._point_fit_end_round(
                 keep_press=self._point_fit_left_press_owned(),
@@ -6860,6 +7125,7 @@ class Canvas(
         self, pixmap: QtGui.QPixmap, clear_shapes: bool = True
     ) -> None:
         """Load pixmap"""
+        self._cancel_freehand_selection()
         self._clear_crosshair_cursor()
         self._rectangle_edge_cancel()
         self._point_fit_cancel_round()
@@ -6921,6 +7187,7 @@ class Canvas(
         """Load shapes"""
         self._reset_overlap_pointer()
         self._cancel_marquee_selection()
+        self._cancel_freehand_selection()
         self._rectangle_edge_cancel()
         shapes = self._normalize_incoming_shape_ids(shapes, replace)
         self.cancel_brush_mode()
@@ -7000,6 +7267,7 @@ class Canvas(
         """Clear shapes and pixmap"""
         self._reset_overlap_pointer()
         self._cancel_marquee_selection()
+        self._cancel_freehand_selection()
         self._rectangle_edge_cancel()
         self._point_fit_cancel_round()
         self._clear_space_pan_state()
