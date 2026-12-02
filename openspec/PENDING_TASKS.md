@@ -4,7 +4,7 @@
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
-| [add-selection-category-stats](changes/add-selection-category-stats/tasks.md) | 8/8 | 已实施主窗口及 Companion Bar 的选中类别统计，13 项专项通过，回归失败均在起点复现（[CUSTOM-139](../docs/custom_changes/2026-12-02-selection-category-stats.md)） |
+| [add-selection-category-stats](changes/add-selection-category-stats/tasks.md) | 8/8 | 主窗口及 Companion Bar 选中类别统计已实现（`7a81eba3`），13 项专项、人工核实与 Code Review 均通过，1 项低优先级备忘见 [review-notes](changes/add-selection-category-stats/review-notes-20261202.md)（[CUSTOM-139](../docs/custom_changes/2026-12-02-selection-category-stats.md)） |
 | [add-alt-freehand-selection](changes/add-alt-freehand-selection/tasks.md) | 9/9 | 编辑模式 `Alt + 左键` 双模式自由手绘多选矩形已实现（`31a0cd7a`），31 项专项、人工实测与 Code Review 均通过，2 项低优先级备忘见 [review-notes](changes/add-alt-freehand-selection/review-notes-20261202.md)（[CUSTOM-138](../docs/custom_changes/2026-12-02-alt-freehand-selection.md)） |
 | [add-rectangle-center-display-ui](changes/add-rectangle-center-display-ui/tasks.md) | 9/9 | 矩形中心显示管理器与图标图例面板已实施，定向 30 项（矩形中心 13 + 关键点预设 17）通过，`black` 与 `flake8` 通过（[CUSTOM-137](../docs/custom_changes/2026-12-02-rectangle-center-display.md)） |
 | [stabilize-rectangle-hover-selection](changes/stabilize-rectangle-hover-selection/tasks.md) | 5/5 | 框体命中与交错重叠悬停保持已实现。画布回归和 91 框真实样本轨迹复验通过（[CUSTOM-136](../docs/custom_changes/2026-12-01-dense-visual-inspection.md) 后续修订） |

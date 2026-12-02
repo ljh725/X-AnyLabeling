@@ -2,14 +2,14 @@
 
 | 项目 | 记录 |
 | --- | --- |
-| 状态 | 已验证（离屏自动化） |
+| 状态 | 已验证（离屏自动化 + 人工核实 + Code Review） |
 | 功能分类 | 新增本地能力 |
 | 创建及更新日期 | 2026-12-02（Asia/Shanghai） |
 | 工作分支 | `codex/4.2.1/selection-category-stats` |
 | 起点 | `1b68b2213229a6675ea9d6e65089f4ed2bd16c11`，来自 `codex/4.2.1/alt-freehand-selection` |
 | 集成目标 | `codex/4.2.1-baseline-organization`，开工时为 `1cb02b4a` |
 | 前置依赖 | Companion Bar（CUSTOM-135）及画布与对象列表的选区同步，包括 Alt 自由手绘多选（CUSTOM-138） |
-| 实现提交 | `feat(labeling): 新增选中对象类别统计`（本记录同批提交） |
+| 实现提交 | `7a81eba3`（`feat(labeling): 新增选中对象类别统计`） |
 
 ## 问题与目标
 
@@ -33,7 +33,8 @@
 - 在 Windows Conda `x-anylabeling-cu12` 使用 Qt offscreen，13 项专项通过。覆盖格式化、双端同步、单选编辑、批量及数字键改类、撤销重做、实际切图、复制粘贴合并删除、简体中文资源和长标签宽度。
 - `tests/test_canvas` 通过 848 项和 83 个子用例。`tests/test_labeling` 分批通过 351 项，9 个测试及 2 个子用例失败在起点复现，涉及测试替身、属性导入、Windows 路径和视频临时文件。`tests/test_widgets` 通过 71 项和 2 个子用例，画布调整的 2 个测试失败也在起点复现。
 - 改动源码的 `black --check` 通过。`flake8` 的 6 条诊断均在起点复现。`openspec validate add-selection-category-stats --strict` 通过。对比了重编前后的 723 个 Qt 资源，发生内容变化的资源为 `zh_CN.qm`。
-- 本次未运行全量测试、CI 排除的工具栏布局和点云用例，未验证实体双屏。回归日志位于本机 `.tmp/selection-category-stats-verification/`。
+- 2026-12-02 人工核实确认通过，Code Review 通过（复验定向 13 passed、`black --check` 与 `flake8` 通过）。评审记录中的 1 项低优先级观察见 [review-notes-20261202.md](../../openspec/changes/add-selection-category-stats/review-notes-20261202.md)。
+- 未覆盖范围：全量测试、CI 排除的工具栏布局和点云用例，未验证实体双屏。回归日志位于本机 `.tmp/selection-category-stats-verification/`。
 
 ## 迁移与回退
 
