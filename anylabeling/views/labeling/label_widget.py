@@ -124,6 +124,10 @@ from .widgets.keypoint_markers import (
     display_name,
     translate as translate_keypoint,
 )
+from .widgets.rectangle_center_display_dialog import (
+    RectangleCenterDisplayDialog,
+    RectangleCenterLegend,
+)
 from .widgets.panel import (
     PanelCheckBox,
     HoverControl,
@@ -778,6 +782,10 @@ class LabelingWidget(LabelDialog):
         )
         self.keypoint_legend = KeypointLegend(self)
         self.canvas.image_changed.connect(self._reset_keypoint_image_status)
+        self.rectangle_center_legend = RectangleCenterLegend(self)
+        self.canvas.image_changed.connect(
+            self._refresh_rectangle_center_legend
+        )
         self.statusBar().messageChanged.connect(self._restore_keypoint_status)
         self._overlap_focus_notice = ""
         self.canvas.overlap_focus_changed.connect(self._show_overlap_focus)
@@ -2984,6 +2992,7 @@ class LabelingWidget(LabelDialog):
         central_layout.addWidget(self.compare_view_slider)
         central_layout.addWidget(self.digit_shortcut_bar)
         central_layout.addWidget(self.keypoint_legend)
+        central_layout.addWidget(self.rectangle_center_legend)
         central_layout.addWidget(self.image_tags_widget)
         central_widget = QWidget()
         central_widget.setLayout(central_layout)
@@ -3888,6 +3897,16 @@ class LabelingWidget(LabelDialog):
         self._rectangle_center_enable_action.triggered.connect(
             self._toggle_rectangle_center_display
         )
+        manager = menu.addAction(self.tr("Rectangle Center Display Manager"))
+        manager.triggered.connect(self.open_rectangle_center_display_manager)
+        self._rectangle_center_legend_action = menu.addAction(
+            self.tr("Rectangle Center Legend")
+        )
+        self._rectangle_center_legend_action.setCheckable(True)
+        self._rectangle_center_legend_action.setChecked(preferences.legend)
+        self._rectangle_center_legend_action.triggered.connect(
+            self._toggle_rectangle_center_legend
+        )
 
     def _rectangle_center_config_baseline(self):
         from anylabeling import user_config
@@ -3918,11 +3937,18 @@ class LabelingWidget(LabelDialog):
         if preferences != self.canvas.rectangle_center_markers.preferences:
             self.canvas.set_rectangle_center_preferences(preferences)
         self._rectangle_center_enable_action.setChecked(preferences.enabled)
+        self._rectangle_center_legend_action.setChecked(preferences.legend)
+        self._refresh_rectangle_center_legend()
 
     def _toggle_rectangle_center_display(self, checked):
+        self._set_rectangle_center_switch(enabled=checked)
+
+    def _toggle_rectangle_center_legend(self, checked):
+        self._set_rectangle_center_switch(legend=checked)
+
+    def _set_rectangle_center_switch(self, **changes):
         preferences = replace(
-            self.canvas.rectangle_center_markers.preferences,
-            enabled=bool(checked),
+            self.canvas.rectangle_center_markers.preferences, **changes
         )
         if not self._commit_rectangle_center_preferences(
             preferences, self._rectangle_center_config_baseline()
@@ -3930,6 +3956,45 @@ class LabelingWidget(LabelDialog):
             self.apply_rectangle_center_display_config(
                 self._config.get(RECTANGLE_CENTER_DISPLAY_PREFERENCE)
             )
+
+    def open_rectangle_center_display_manager(self, _checked=False):
+        """Edit rectangle center presets and apply them after a successful save."""
+        baseline = self._rectangle_center_config_baseline()
+        dialog = RectangleCenterDisplayDialog(
+            self.canvas.rectangle_center_markers.preferences,
+            lambda preferences: self._commit_rectangle_center_preferences(
+                preferences, baseline
+            ),
+            self._rectangle_center_preview_color,
+            self,
+        )
+        dialog.exec()
+
+    def _rectangle_center_preview_color(self, label):
+        line_color = self._config["shape"]["line_color"]
+        if line_color != load_template_config()["shape"]["line_color"]:
+            return QtGui.QColor(*line_color[:3])
+        if (
+            self._config["shape_color"] == "auto"
+            and label not in self.label_info
+            and not self.unique_label_list.find_items_by_label(label)
+        ):
+            return self.palette().color(QtGui.QPalette.ColorRole.Text)
+        return QtGui.QColor(*self._get_rgb_by_label(label))
+
+    def _refresh_rectangle_center_legend(self):
+        markers = self.canvas.rectangle_center_markers
+        preferences = markers.preferences
+        entries = ()
+        if preferences.legend and self.canvas.pixmap:
+            entries = markers.legend_entries(
+                shape
+                for shape in self.canvas.shapes
+                if shape.visible and self.canvas.is_visible(shape)
+            )
+        self.rectangle_center_legend.set_entries(
+            entries, preferences.symbol_size
+        )
 
     def _keypoint_config_baseline(self):
         from anylabeling import user_config
@@ -6999,6 +7064,8 @@ class LabelingWidget(LabelDialog):
             self.canvas.sync_keypoint_visibility()
             self._refresh_keypoint_legend()
             self._refresh_keypoint_status()
+        if hasattr(self, "rectangle_center_legend"):
+            self._refresh_rectangle_center_legend()
         self._update_select_toggle_button_tooltip()
         if (
             hasattr(self, "navigator_dialog")
@@ -7344,6 +7411,7 @@ class LabelingWidget(LabelDialog):
     def label_order_changed(self):
         self.set_dirty()
         self.canvas.load_shapes([item.shape() for item in self.label_list])
+        self._refresh_rectangle_center_legend()
 
     # Callback functions:
     def new_shape(self):
@@ -10154,6 +10222,7 @@ class LabelingWidget(LabelDialog):
             )
 
         if updated_shapes:
+            self._refresh_rectangle_center_legend()
             self.set_dirty()
 
     def shape_text_changed(self):

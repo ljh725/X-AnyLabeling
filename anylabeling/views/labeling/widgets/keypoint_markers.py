@@ -85,6 +85,25 @@ def _marker_geometry(symbol, size):
     return body, stroker.createStroke(body).united(body), pen_width
 
 
+def marker_icon(symbol, size, color):
+    """Render a marker preview on a transparent background."""
+    extent = max(16, size + 4)
+    pixmap = QtGui.QPixmap(extent, extent)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    painter = QtGui.QPainter(pixmap)
+    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+    draw_marker(
+        painter,
+        QtCore.QPointF(extent / 2, extent / 2),
+        symbol,
+        size,
+        color,
+        QtGui.QColor("#30343a"),
+    )
+    painter.end()
+    return QtGui.QIcon(pixmap)
+
+
 def draw_marker(painter, center, symbol, size, color, outline, selected=False):
     """Paint a marker and its optional selection ring at a logical position."""
     body, _, pen_width = _marker_geometry(symbol, size)

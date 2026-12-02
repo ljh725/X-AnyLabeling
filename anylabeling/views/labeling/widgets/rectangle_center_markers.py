@@ -47,6 +47,15 @@ def _shape_label_color(shape):
     return QtGui.QColor(_FALLBACK_COLOR)
 
 
+def rectangle_center_color(value):
+    """Convert a configured RGB or RGBA hex value to a Qt color."""
+    if not value.startswith("#") or len(value) not in (7, 9):
+        return QtGui.QColor()
+    if len(value) == 9:
+        value = "#" + value[-2:] + value[1:-2]
+    return QtGui.QColor(value)
+
+
 class RectangleCenterMarkers:
     """Canvas-local style, hit testing and painting for rectangle centers."""
 
@@ -81,7 +90,7 @@ class RectangleCenterMarkers:
         definition = self.definition(shape)
         if definition is not None:
             color = (
-                QtGui.QColor(definition.color)
+                rectangle_center_color(definition.color)
                 if definition.color
                 else _shape_label_color(shape)
             )
@@ -91,6 +100,15 @@ class RectangleCenterMarkers:
             self.preferences.symbol_size,
             _shape_label_color(shape),
         )
+
+    def legend_entries(self, shapes):
+        """Return each rectangle label's first symbol and color in image order."""
+        entries = {}
+        for shape in shapes:
+            if is_center_rectangle(shape) and shape.label not in entries:
+                symbol, _, color = self.style(shape)
+                entries[shape.label] = (shape.label, symbol, color)
+        return tuple(entries.values())
 
     def hit_distance(self, shape, point, scale):
         """Return squared logical distance if ``point`` hits the icon."""

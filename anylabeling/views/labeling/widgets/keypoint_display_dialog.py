@@ -2,7 +2,7 @@
 
 from dataclasses import replace
 
-from PyQt6 import QtCore, QtGui, QtWidgets
+from PyQt6 import QtCore, QtWidgets
 from PyQt6.QtCore import Qt
 
 from ..keypoint_display import (
@@ -13,7 +13,7 @@ from ..keypoint_display import (
     KeypointPreferences,
     read_keypoint_preferences,
 )
-from .keypoint_markers import draw_marker, marker_color, translate
+from .keypoint_markers import marker_color, marker_icon, translate
 
 SYMBOL_NAMES = (
     "Diamond",
@@ -29,21 +29,7 @@ SYMBOL_NAMES = (
 
 
 def _symbol_icon(symbol, size, side=""):
-    extent = max(16, size + 4)
-    pixmap = QtGui.QPixmap(extent, extent)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QtGui.QPainter(pixmap)
-    painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
-    draw_marker(
-        painter,
-        QtCore.QPointF(extent / 2, extent / 2),
-        symbol,
-        size,
-        marker_color(side),
-        QtGui.QColor("#30343a"),
-    )
-    painter.end()
-    return QtGui.QIcon(pixmap)
+    return marker_icon(symbol, size, marker_color(side))
 
 
 class KeypointDisplayDialog(QtWidgets.QDialog):

@@ -3534,6 +3534,18 @@ Continue?</source>
 </context><context>
     <name>LabelingWidget</name>
     <message>
+        <source>Rectangle Center Icon Display</source>
+        <translation>矩形中心图标显示</translation>
+    </message>
+    <message>
+        <source>Rectangle Center Display Manager</source>
+        <translation>矩形中心显示管理器</translation>
+    </message>
+    <message>
+        <source>Rectangle Center Legend</source>
+        <translation>矩形中心图例</translation>
+    </message>
+    <message>
         <source>全局标注显示已关闭</source>
         <translation>全局标注显示已关闭</translation>
     </message>
@@ -12074,6 +12086,88 @@ Response preview:
     <message numerus="yes">
         <source>%n selected</source>
         <translation><numerusform>已选 %n 类</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>RectangleCenterDisplayDialog</name>
+    <message>
+        <source>Rectangle Center Display Manager</source>
+        <translation>矩形中心显示管理器</translation>
+    </message>
+    <message>
+        <source>Icon size (px)</source>
+        <translation>图标尺寸（像素）</translation>
+    </message>
+    <message>
+        <source>Show rectangle outline on hover or selection</source>
+        <translation>悬停或选中时显示矩形轮廓</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>符号</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>颜色</translation>
+    </message>
+    <message>
+        <source>Add preset</source>
+        <translation>添加预设</translation>
+    </message>
+    <message>
+        <source>Remove preset</source>
+        <translation>删除预设</translation>
+    </message>
+    <message>
+        <source>Use label color</source>
+        <translation>跟随类别颜色</translation>
+    </message>
+    <message>
+        <source>Enter #RRGGBB or #RRGGBBAA</source>
+        <translation>输入 #RRGGBB 或 #RRGGBBAA</translation>
+    </message>
+    <message>
+        <source>Choose…</source>
+        <translation>选择…</translation>
+    </message>
+    <message>
+        <source>Choose color</source>
+        <translation>选择颜色</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Enter a label for every preset.</source>
+        <translation>请为每条预设填写类别名。</translation>
+    </message>
+    <message>
+        <source>Label '%s' is already used.</source>
+        <translation>类别“%s”已有预设。</translation>
+    </message>
+    <message>
+        <source>Color '%s' must use #RRGGBB or #RRGGBBAA.</source>
+        <translation>颜色“%s”须使用 #RRGGBB 或 #RRGGBBAA 格式。</translation>
+    </message>
+    <message>
+        <source>The rectangle center display settings are invalid.</source>
+        <translation>矩形中心显示设置无效。</translation>
+    </message>
+</context>
+<context>
+    <name>RectangleCenterLegend</name>
+    <message>
+        <source>Rectangle Center Legend</source>
+        <translation>矩形中心图例</translation>
     </message>
 </context>
 </TS>
