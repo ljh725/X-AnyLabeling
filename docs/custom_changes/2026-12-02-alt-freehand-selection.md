@@ -7,7 +7,7 @@
 - 起点：`944fd1a7f582821f91997d021592dc0eb89d40e3`，来自 `codex/4.2.1/rectangle-center-display`
 - 前置依赖：矩形中心图标（CUSTOM-137）、画布框选（CUSTOM-117）与现有标注列表选择同步
 - 集成目标：`codex/4.2.1-baseline-organization`，开工时为 `1cb02b4a`
-- 实现提交：`feat(canvas): 新增 Alt 自由手绘多选矩形`，随本记录保存
+- 实现提交：`31a0cd7a`（`feat(canvas): 新增 Alt 自由手绘多选矩形`）
 
 ## 问题与目标
 
@@ -38,7 +38,8 @@
 - `tests/test_labeling` 通过 338 项和 49 个子用例。9 个测试及 2 个子用例失败均在 `944fd1a7` 的独立快照复现，涉及数字键绘制的测试替身、属性编辑与导入、窗口标题路径和 Windows 临时文件。
 - 新增主窗口用例通过，覆盖 View 菜单切换双模式、连续操作后画布焦点、标注列表和批量操作同步，以及标注数据、脏状态、撤销、重做与自动保存检查。
 - `black --check` 和 `flake8` 检查改动的画布源码及两个测试文件均通过。`openspec validate add-alt-freehand-selection --strict` 通过。
-- 验证范围为离屏画布和标注目录。桌面实机操作、全量回归、CI 排除的工具栏布局和点云用例未运行。
+- 2026-12-02 人工实测确认通过，Code Review 通过（复验定向 57 passed、`black --check` 与 `flake8` 通过）。评审记录中的 2 项低优先级观察见 [review-notes-20261202.md](../../openspec/changes/add-alt-freehand-selection/review-notes-20261202.md)。
+- 未覆盖范围：全量回归、CI 排除的工具栏布局和点云用例未运行。
 
 ## 迁移与回退
 

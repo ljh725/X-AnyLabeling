@@ -4,7 +4,7 @@
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
-| [add-alt-freehand-selection](changes/add-alt-freehand-selection/tasks.md) | 9/9 | 编辑模式 `Alt + 左键` 双模式自由手绘多选矩形已实现。31 项专项通过，画布及标注目录回归的 11 项失败均在起点复现（[CUSTOM-138](../docs/custom_changes/2026-12-02-alt-freehand-selection.md)） |
+| [add-alt-freehand-selection](changes/add-alt-freehand-selection/tasks.md) | 9/9 | 编辑模式 `Alt + 左键` 双模式自由手绘多选矩形已实现（`31a0cd7a`），31 项专项、人工实测与 Code Review 均通过，2 项低优先级备忘见 [review-notes](changes/add-alt-freehand-selection/review-notes-20261202.md)（[CUSTOM-138](../docs/custom_changes/2026-12-02-alt-freehand-selection.md)） |
 | [add-rectangle-center-display-ui](changes/add-rectangle-center-display-ui/tasks.md) | 9/9 | 矩形中心显示管理器与图标图例面板已实施，定向 30 项（矩形中心 13 + 关键点预设 17）通过，`black` 与 `flake8` 通过（[CUSTOM-137](../docs/custom_changes/2026-12-02-rectangle-center-display.md)） |
 | [stabilize-rectangle-hover-selection](changes/stabilize-rectangle-hover-selection/tasks.md) | 5/5 | 框体命中与交错重叠悬停保持已实现。画布回归和 91 框真实样本轨迹复验通过（[CUSTOM-136](../docs/custom_changes/2026-12-01-dense-visual-inspection.md) 后续修订） |
 | [add-dense-visual-inspection](changes/add-dense-visual-inspection/tasks.md) | 13/13 | 三批代码已实现。两份真实案例当前标注版本通过主窗口视觉验收（[CUSTOM-136](../docs/custom_changes/2026-12-01-dense-visual-inspection.md)） |
