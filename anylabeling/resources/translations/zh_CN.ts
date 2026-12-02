@@ -3534,6 +3534,22 @@ Continue?</source>
 </context><context>
     <name>LabelingWidget</name>
     <message>
+        <source>(Unlabeled)</source>
+        <translation>（未命名）</translation>
+    </message>
+    <message>
+        <source>Selected {total}: {details}</source>
+        <translation>已选 {total} 个：{details}</translation>
+    </message>
+    <message>
+        <source>Selected {total} · Categories: {categories}</source>
+        <translation>已选 {total} 个（共 {categories} 类）</translation>
+    </message>
+    <message>
+        <source>… ({categories} classes total)</source>
+        <translation>… 等共 {categories} 类</translation>
+    </message>
+    <message>
         <source>Rectangle Center Icon Display</source>
         <translation>矩形中心图标显示</translation>
     </message>

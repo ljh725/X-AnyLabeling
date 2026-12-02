@@ -252,6 +252,7 @@ class TestBatchEditWidget(unittest.TestCase):
             _config={"validate_label": None},
             set_dirty=Mock(),
             _refresh_shape_filters=Mock(),
+            _update_selection_stats=Mock(),
             tr=lambda text: text,
         )
         host._resolve_label_attributes = (

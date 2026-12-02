@@ -252,6 +252,11 @@ class CompanionBarWindow(QtWidgets.QWidget):
             self.splitter.addWidget(column)
             self.columns.append(column)
         self.status_bar = QtWidgets.QStatusBar()
+        self.selection_stats_status = QtWidgets.QLabel()
+        self.selection_stats_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.selection_stats_status.setMinimumWidth(1)
+        self.status_bar.addPermanentWidget(self.selection_stats_status)
+        self.selection_stats_status.hide()
         self.status_bar.showMessage(main.statusBar().currentMessage())
         main.statusBar().messageChanged.connect(self.status_bar.showMessage)
 
@@ -284,6 +289,12 @@ class CompanionBarWindow(QtWidgets.QWidget):
         )
         app.screenRemoved.connect(self._screen_removed)
         app.installEventFilter(self)
+
+    def set_selection_stats(self, text: str, tooltip: str) -> None:
+        """Mirror the current canvas selection in the permanent status area."""
+        self.selection_stats_status.setText(text)
+        self.selection_stats_status.setToolTip(tooltip)
+        self.selection_stats_status.setVisible(bool(text))
 
     def _take_sidebar_panels(self):
         view = self._view

@@ -1,9 +1,10 @@
 # OpenSpec 当前状态与历史记录
 
-更新于 2026-12-02。当前 12 个活动目录，合计 101/110，9 项未勾。各源 `tasks.md` 保留实际状态。
+更新于 2026-12-02。当前 13 个活动目录，合计 109/118，9 项未勾。各源 `tasks.md` 保留实际状态。
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
+| [add-selection-category-stats](changes/add-selection-category-stats/tasks.md) | 8/8 | 已实施主窗口及 Companion Bar 的选中类别统计，13 项专项通过，回归失败均在起点复现（[CUSTOM-139](../docs/custom_changes/2026-12-02-selection-category-stats.md)） |
 | [add-alt-freehand-selection](changes/add-alt-freehand-selection/tasks.md) | 9/9 | 编辑模式 `Alt + 左键` 双模式自由手绘多选矩形已实现（`31a0cd7a`），31 项专项、人工实测与 Code Review 均通过，2 项低优先级备忘见 [review-notes](changes/add-alt-freehand-selection/review-notes-20261202.md)（[CUSTOM-138](../docs/custom_changes/2026-12-02-alt-freehand-selection.md)） |
 | [add-rectangle-center-display-ui](changes/add-rectangle-center-display-ui/tasks.md) | 9/9 | 矩形中心显示管理器与图标图例面板已实施，定向 30 项（矩形中心 13 + 关键点预设 17）通过，`black` 与 `flake8` 通过（[CUSTOM-137](../docs/custom_changes/2026-12-02-rectangle-center-display.md)） |
 | [stabilize-rectangle-hover-selection](changes/stabilize-rectangle-hover-selection/tasks.md) | 5/5 | 框体命中与交错重叠悬停保持已实现。画布回归和 91 框真实样本轨迹复验通过（[CUSTOM-136](../docs/custom_changes/2026-12-01-dense-visual-inspection.md) 后续修订） |

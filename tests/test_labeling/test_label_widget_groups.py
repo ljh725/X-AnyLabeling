@@ -74,6 +74,7 @@ class TestLabelWidgetGroups(unittest.TestCase):
             _copied_group_id=None,
             actions=SimpleNamespace(paste=Mock()),
             load_shapes=Mock(),
+            _update_selection_stats=Mock(),
             set_dirty=Mock(),
         )
 
@@ -86,3 +87,4 @@ class TestLabelWidgetGroups(unittest.TestCase):
         widget.load_shapes.assert_called_once_with(
             pasted_shapes, replace=False
         )
+        widget._update_selection_stats.assert_called_once_with()

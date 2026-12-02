@@ -64,6 +64,7 @@ from .correction_metrics.hooks import (
 )
 from .logger import logger
 from .schema import IMAGE_TAGS_FIELD
+from .selection_category_stats import format_selection_category_stats
 from .settings import SettingsController, SettingsDialog
 from .settings.runtime_applier import SettingsRuntimeApplier
 from .settings.schema import (
@@ -795,6 +796,11 @@ class LabelingWidget(LabelDialog):
         self.shape_filter_status = QLabel()
         self.statusBar().addPermanentWidget(self.shape_filter_status)
         self.shape_filter_status.hide()
+        self.selection_stats_status = QLabel()
+        self.selection_stats_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.selection_stats_status.setMinimumWidth(1)
+        self.statusBar().addPermanentWidget(self.selection_stats_status)
+        self.selection_stats_status.hide()
         self.parent.parent.installEventFilter(self)
 
         features = QtWidgets.QDockWidget.DockWidgetFeature(0)
@@ -3428,6 +3434,7 @@ class LabelingWidget(LabelDialog):
         self.sidebar_toggle_button.setEnabled(False)
         self.companion_bar_action.setChecked(True)
         self.settings.setValue("companion_bar/open", True)
+        self._update_selection_stats()
         self._companion_bar.show()
         self.update_thumbnail_pixmap()
 
@@ -4307,6 +4314,9 @@ class LabelingWidget(LabelDialog):
         self._zoom_animation.stop()
         self._reset_label_loop()
         self.select_loop_count = -1
+        if self.canvas.is_brush_mode:
+            self.canvas.cancel_brush_mode()
+        self.canvas.deselect_shape()
         self.label_list.clear()
         self.filename = None
         self.update_browse_actions()
@@ -4335,6 +4345,7 @@ class LabelingWidget(LabelDialog):
             self.gid_filter_combobox.gid_box.clear()
         self.shape_filter_status.hide()
         self.shape_filter_status.clear()
+        self._update_selection_stats([])
         self._sync_invert_filter_actions()
         self.refresh_filter_menus()
         self._update_select_toggle_button_tooltip()
@@ -4461,13 +4472,9 @@ class LabelingWidget(LabelDialog):
         if not self.canvas.is_shape_restorable:
             self._update_history_actions()
             return
+        selected_labels = self._selected_labels_by_id()
         self.canvas.restore_shape()
-        self.label_list.clear()
-        self.load_shapes(
-            self.canvas.shapes,
-            update_last_label=False,
-            record_history=False,
-        )
+        self._reload_shapes_after_history(selected_labels)
         notify_metrics(self, "edit", "undo")
         self._update_history_actions()
         self.set_dirty()
@@ -4481,16 +4488,42 @@ class LabelingWidget(LabelDialog):
         if not self.canvas.is_shape_redo_available:
             self._update_history_actions()
             return
+        selected_labels = self._selected_labels_by_id()
         self.canvas.redo_shape()
+        self._reload_shapes_after_history(selected_labels)
+        notify_metrics(self, "edit", "redo")
+        self._update_history_actions()
+        self.set_dirty()
+
+    def _selected_labels_by_id(self):
+        return {
+            shape.xanylabeling_shape_id: shape.label
+            for shape in self.canvas.selected_shapes
+        }
+
+    def _reload_shapes_after_history(self, selected_labels):
         self.label_list.clear()
         self.load_shapes(
             self.canvas.shapes,
             update_last_label=False,
             record_history=False,
         )
-        notify_metrics(self, "edit", "redo")
-        self._update_history_actions()
-        self.set_dirty()
+        if selected_labels:
+            restored_selection = [
+                shape
+                for shape in self.canvas.shapes
+                if shape.xanylabeling_shape_id in selected_labels
+                and self.canvas.is_visible(shape)
+            ]
+            # A relabel creates new shape instances when replayed. Rebind the
+            # selection so the restored labels and their counts stay visible.
+            if any(
+                shape.label != selected_labels[shape.xanylabeling_shape_id]
+                for shape in restored_selection
+            ):
+                self.canvas.select_shapes(restored_selection)
+                return
+        self._update_selection_stats()
 
     def get_label_file_list(self):
         label_file_list = []
@@ -4612,6 +4645,7 @@ class LabelingWidget(LabelDialog):
         # Append merged shape and remove selected shapes
         self.add_label(union_shape)
         self.remove_labels(self.canvas.delete_selected(), sync_canvas=True)
+        self._update_selection_stats()
         self.set_dirty()
 
         # Update UI state
@@ -6108,6 +6142,8 @@ class LabelingWidget(LabelDialog):
         )
         self.set_dirty()
         self._refresh_shape_filters()
+        if "label" in touched:
+            self._update_selection_stats()
         self.canvas.invalidate_rectangle_size_issues()
         return changed
 
@@ -6215,6 +6251,7 @@ class LabelingWidget(LabelDialog):
         )
         self.set_dirty()
         self._refresh_shape_filters()
+        self._update_selection_stats()
 
         # update top-right attributes panel
         selected_idx = self.canvas.shapes.index(selected_shapes[0])
@@ -6776,6 +6813,24 @@ class LabelingWidget(LabelDialog):
             )
             return False
 
+    def _update_selection_stats(self, selected_shapes=None):
+        if selected_shapes is None:
+            selected_shapes = self.canvas.selected_shapes
+        text, tooltip = format_selection_category_stats(
+            selected_shapes,
+            unlabeled=self.tr("(Unlabeled)"),
+            summary_template=self.tr("Selected {total}: {details}"),
+            tooltip_header_template=self.tr(
+                "Selected {total} · Categories: {categories}"
+            ),
+            overflow_template=self.tr("… ({categories} classes total)"),
+        )
+        self.selection_stats_status.setText(text)
+        self.selection_stats_status.setToolTip(tooltip)
+        self.selection_stats_status.setVisible(bool(text))
+        if self._companion_bar is not None:
+            self._companion_bar.set_selection_stats(text, tooltip)
+
     # React to canvas signals.
     def shape_selection_changed(self, selected_shapes):
         if self.canvas.is_brush_mode:
@@ -6788,6 +6843,7 @@ class LabelingWidget(LabelDialog):
                     self.label_list.select_item(item)
                     self.label_list.scroll_to_item(item)
                 self._no_selection_slot = False
+                self._update_selection_stats()
                 return
         self._no_selection_slot = True
         for shape in self.canvas.selected_shapes:
@@ -6805,6 +6861,7 @@ class LabelingWidget(LabelDialog):
                 self.label_list.select_item(item)
                 self.label_list.scroll_to_item(item)
         self._no_selection_slot = False
+        self._update_selection_stats()
         n_selected = len(selected_shapes)
         same_type = (
             len(set(shape.shape_type for shape in selected_shapes)) <= 1
@@ -6977,6 +7034,7 @@ class LabelingWidget(LabelDialog):
 
     def on_canvas_shapes_deleted(self, shapes):
         self.remove_labels(shapes)
+        self._update_selection_stats()
         notify_metrics(self, "edit", "delete", removed=shapes)
         self.set_dirty()
         if self.no_shape():
@@ -7324,6 +7382,7 @@ class LabelingWidget(LabelDialog):
         if added_shapes:
             self._refresh_shape_filters()
             notify_metrics(self, "edit", "duplicate", changed=added_shapes)
+        self._update_selection_stats()
         self.set_dirty()
 
     def paste_selected_shape(self):
@@ -7351,6 +7410,7 @@ class LabelingWidget(LabelDialog):
             shapes, self._copied_group_id
         )
         self.load_shapes(shapes, replace=False)
+        self._update_selection_stats()
         notify_metrics(self, "edit", "paste", changed=shapes)
         self.set_dirty()
 
@@ -9621,6 +9681,7 @@ class LabelingWidget(LabelDialog):
         if self.canvas.selected_shapes:
             self._refresh_shape_filters()
         self.label_list.clearSelection()
+        self._update_selection_stats()
         notify_metrics(
             self, "edit", "duplicate", changed=self.canvas.selected_shapes
         )
@@ -10223,6 +10284,7 @@ class LabelingWidget(LabelDialog):
 
         if updated_shapes:
             self._refresh_rectangle_center_legend()
+            self._update_selection_stats()
             self.set_dirty()
 
     def shape_text_changed(self):

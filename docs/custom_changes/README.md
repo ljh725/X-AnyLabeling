@@ -20,6 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-139 | 选中对象类别统计 | 已验证，13 项专项通过，三个受影响目录的失败均在起点复现 | [实施记录](2026-12-02-selection-category-stats.md) |
 | CUSTOM-138 | Alt 自由手绘多选矩形 | 已验证，31 项专项通过，人工实测与 Code Review 通过（`31a0cd7a`） | [实施记录](2026-12-02-alt-freehand-selection.md) |
 | CUSTOM-137 | 矩形框中心点类别图标显示 | 已验证，含显示管理器和类别图例，定向 30 项通过 | [实施记录](2026-12-02-rectangle-center-display.md) |
 | CUSTOM-136 | 多目标视觉降噪与矩形命中预选边优化 | 已验证，原变更 13/13，悬停稳定化修订 5/5 | [实施记录](2026-12-01-dense-visual-inspection.md) · [原变更任务](../../openspec/changes/add-dense-visual-inspection/tasks.md) · [修订任务](../../openspec/changes/stabilize-rectangle-hover-selection/tasks.md) |

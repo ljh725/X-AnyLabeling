@@ -71,6 +71,7 @@ class DigitHost:
         self._config = {"validate_label": None}
         self.set_dirty = Mock()
         self._refresh_shape_filters = Mock()
+        self._update_selection_stats = Mock()
         self.tr = lambda text: text
         self.rectangle_creation = SimpleNamespace(draft=draft)
         self._resolve_label_attributes = (
