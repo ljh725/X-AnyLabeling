@@ -232,6 +232,17 @@
         <file alias="images/wand-sparkles.svg">images/common/wand-sparkles.svg</file>
         <file>images/toolbar/circle-plus.svg</file>
         <file>images/toolbar/copyright.svg</file>
+        <file alias="images/toolbar/keyboard.svg">images/common/keyboard.svg</file>
+        <file>images/toolbar/list-checks.svg</file>
+        <file>images/toolbar/chart-line.svg</file>
+        <file>images/toolbar/square-dot.svg</file>
+        <file>images/toolbar/scaling.svg</file>
+        <file>images/toolbar/ruler-dimension-line.svg</file>
+        <file>images/toolbar/waypoints.svg</file>
+        <file>images/toolbar/link.svg</file>
+        <file>images/toolbar/square-dashed-mouse-pointer.svg</file>
+        <file>images/toolbar/scan.svg</file>
+        <file>images/toolbar/spotlight.svg</file>
     </qresource>
     <qresource prefix="/languages">
         <file>translations/en_US.qm</file>

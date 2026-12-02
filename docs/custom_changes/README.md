@@ -20,6 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-140 | 自扩展功能图标补齐与顶部工具栏快捷按钮 | 已验证，离屏专项 23/23 通过，用户实测确认通过 | [实施记录](2026-12-02-custom-feature-icons-and-toolbar.md) |
 | CUSTOM-139 | 选中对象类别统计 | 已验证，13 项专项通过，人工核实与 Code Review 通过（`7a81eba3`） | [实施记录](2026-12-02-selection-category-stats.md) |
 | CUSTOM-138 | Alt 自由手绘多选矩形 | 已验证，31 项专项通过，人工实测与 Code Review 通过（`31a0cd7a`） | [实施记录](2026-12-02-alt-freehand-selection.md) |
 | CUSTOM-137 | 矩形框中心点类别图标显示 | 已验证，含显示管理器和类别图例，定向 30 项通过 | [实施记录](2026-12-02-rectangle-center-display.md) |

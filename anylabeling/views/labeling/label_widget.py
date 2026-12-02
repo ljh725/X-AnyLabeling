@@ -1457,7 +1457,7 @@ class LabelingWidget(LabelDialog):
             metrics_text("title", self._config.get("language")),
             self.open_correction_metrics,
             shortcuts.get("open_correction_metrics"),
-            icon="list-checks",
+            icon="chart-line",
         )
         if not metrics_available():
             open_correction_metrics.setToolTip(
@@ -1667,7 +1667,7 @@ class LabelingWidget(LabelDialog):
             tip=self.tr(
                 "Same-size images keep one zoom and centre until you change it"
             ),
-            icon=None,
+            icon="link",
             checkable=True,
             checked=self._config.get("share_view_across_same_size", True),
             enabled=True,
@@ -1677,7 +1677,7 @@ class LabelingWidget(LabelDialog):
             self.reset_shared_view,
             shortcut=None,
             tip=self.tr("Forget the shared view of the current image size"),
-            icon=None,
+            icon="link",
             enabled=True,
         )
         show_groups = action(
@@ -1730,7 +1730,7 @@ class LabelingWidget(LabelDialog):
             tip=self.tr(
                 "Show labels only for selected shapes; hovering previews others"
             ),
-            icon=None,
+            icon="square-dashed-mouse-pointer",
             checkable=True,
             checked=self._config.get("show_labels_only_selected", False),
             enabled=True,
@@ -1744,7 +1744,7 @@ class LabelingWidget(LabelDialog):
                 "Live width/height readout for the rectangle being created, "
                 "dragged, hovered or selected"
             ),
-            icon=None,
+            icon="ruler-dimension-line",
             checkable=True,
             checked=self._config.get("show_rectangle_pixels", False),
             enabled=True,
@@ -1760,7 +1760,7 @@ class LabelingWidget(LabelDialog):
                 "Warn about rectangles at or below their label minimum size; "
                 "configure rules first"
             ),
-            icon=None,
+            icon="ruler-dimension-line",
             checkable=True,
             checked=self._config.get("show_rectangle_size_violations", False),
             enabled=True,
@@ -1771,7 +1771,7 @@ class LabelingWidget(LabelDialog):
             self.open_rectangle_size_rule_dialog,
             shortcut=None,
             tip=self.tr("Edit minimum width/height rules per label"),
-            icon=None,
+            icon="ruler-dimension-line",
             enabled=True,
         )
         show_scores = action(
@@ -2225,6 +2225,7 @@ class LabelingWidget(LabelDialog):
         show_digit_shortcuts = action(
             self.tr("Digit Key Hints"),
             self.toggle_digit_shortcuts_visibility,
+            icon="keyboard",
             checkable=True,
             checked=self._config.get("show_digit_shortcuts", False),
         )
@@ -2717,6 +2718,7 @@ class LabelingWidget(LabelDialog):
             ),
             self,
         )
+        self.rectangle_edge_action.setIcon(utils.new_icon("scaling"))
         self.rectangle_edge_action.setCheckable(True)
         self.rectangle_edge_action.setShortcut(
             self._config.get("shortcuts", {}).get(
@@ -2732,11 +2734,13 @@ class LabelingWidget(LabelDialog):
             self.tr("Corner Brackets"),
             "corner_brackets",
             self.canvas.set_corner_brackets_enabled,
+            icon="scan",
         )
         self.hover_spotlight_action = self._add_inspection_view_action(
             self.tr("Hover Spotlight"),
             "hover_spotlight",
             self.canvas.set_hover_spotlight_enabled,
+            icon="spotlight",
         )
         self.companion_bar_action = action(
             self.tr("Companion Bar"),
@@ -2985,7 +2989,16 @@ class LabelingWidget(LabelDialog):
             widget_action = QtWidgets.QWidgetAction(self)
             widget_action.setDefaultWidget(button)
             utility_actions.append(widget_action)
-        self.actions.tool += (None, fit_window, fit_width, *utility_actions)
+        self.actions.tool += (
+            None,
+            fit_window,
+            fit_width,
+            *utility_actions,
+            None,
+            self._rectangle_center_enable_action,
+            self.rectangle_edge_action,
+            open_inspector,
+        )
         central_layout.addLayout(instruction_layout)
         central_layout.addWidget(self.auto_labeling_widget)
         canvas_panel = RoundedPanel()
@@ -3859,6 +3872,7 @@ class LabelingWidget(LabelDialog):
 
     def _add_keypoint_display_actions(self):
         menu = self.menus.view
+        keypoint_icon = utils.new_icon("waypoints")
         self._keypoint_enable_action = menu.addAction(
             translate_keypoint("Keypoint Display Presets")
         )
@@ -3870,6 +3884,7 @@ class LabelingWidget(LabelDialog):
             (self._keypoint_enable_action, "enabled"),
             (self._keypoint_legend_action, "legend"),
         ):
+            action.setIcon(keypoint_icon)
             action.setCheckable(True)
             action.setChecked(getattr(preferences, key))
             action.triggered.connect(
@@ -3877,10 +3892,11 @@ class LabelingWidget(LabelDialog):
                     field, checked
                 )
             )
-        menu.addAction(
+        manager = menu.addAction(
             translate_keypoint("Keypoint Display Manager"),
             self.open_keypoint_display_manager,
         )
+        manager.setIcon(keypoint_icon)
 
     @staticmethod
     def _read_rectangle_center_preferences(value):
@@ -3895,9 +3911,11 @@ class LabelingWidget(LabelDialog):
 
     def _add_rectangle_center_display_actions(self):
         menu = self.menus.view
+        center_icon = utils.new_icon("square-dot")
         self._rectangle_center_enable_action = menu.addAction(
             self.tr("Rectangle Center Icon Display")
         )
+        self._rectangle_center_enable_action.setIcon(center_icon)
         preferences = self.canvas.rectangle_center_markers.preferences
         self._rectangle_center_enable_action.setCheckable(True)
         self._rectangle_center_enable_action.setChecked(preferences.enabled)
@@ -3905,10 +3923,12 @@ class LabelingWidget(LabelDialog):
             self._toggle_rectangle_center_display
         )
         manager = menu.addAction(self.tr("Rectangle Center Display Manager"))
+        manager.setIcon(center_icon)
         manager.triggered.connect(self.open_rectangle_center_display_manager)
         self._rectangle_center_legend_action = menu.addAction(
             self.tr("Rectangle Center Legend")
         )
+        self._rectangle_center_legend_action.setIcon(center_icon)
         self._rectangle_center_legend_action.setCheckable(True)
         self._rectangle_center_legend_action.setChecked(preferences.legend)
         self._rectangle_center_legend_action.triggered.connect(
@@ -5841,9 +5861,11 @@ class LabelingWidget(LabelDialog):
         if self.save_labels(label_file):
             self.set_clean()
 
-    def _add_inspection_view_action(self, title, setting, apply):
+    def _add_inspection_view_action(self, title, setting, apply, icon=None):
         key = f"dense_visual_inspection/{setting}"
         action = QtGui.QAction(title, self)
+        if icon is not None:
+            action.setIcon(utils.new_icon(icon))
         action.setCheckable(True)
         action.setChecked(self.settings.value(key, False, type=bool))
         apply(action.isChecked())
