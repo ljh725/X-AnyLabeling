@@ -1,9 +1,10 @@
 # OpenSpec 当前状态与历史记录
 
-更新于 2026-12-01。当前 9 个活动目录，合计 65/87，22 项未勾。各源 `tasks.md` 保留实际状态。
+更新于 2026-12-02。当前 10 个活动目录，合计 77/92，15 项未勾。各源 `tasks.md` 保留实际状态。
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
+| [stabilize-rectangle-hover-selection](changes/stabilize-rectangle-hover-selection/tasks.md) | 0/5 | 路线 1：取消未选中矩形 Tier 1 边抢权、回归纯框体选中 + 同量级交错粘性，OpenSpec 执行方案已起草并通过 strict 校验，未实施代码（[CUSTOM-136](../docs/custom_changes/2026-12-01-dense-visual-inspection.md) 后续修订） |
 | [add-dense-visual-inspection](changes/add-dense-visual-inspection/tasks.md) | 12/13 | 三批代码已实现，任务 3.4 的两份指定真实案例待视觉验收（[CUSTOM-136](../docs/custom_changes/2026-12-01-dense-visual-inspection.md)） |
 | [add-detached-companion-bar](changes/add-detached-companion-bar/tasks.md) | 12/12 | 独立工具栏已实施、完成 Code Review 修复与 13 项定向复验，真实双屏标题栏拖拽及物理断开人工验收已通过，待归档（[CUSTOM-135](../docs/custom_changes/2026-12-01-detached-companion-bar.md)） |
 | [shape-id-batch-manager](changes/shape-id-batch-manager/tasks.md) | 4/4 | 对象唯一 ID 批量管理已完成 |

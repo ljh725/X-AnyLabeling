@@ -55,3 +55,4 @@
 - 批次 1 在 Windows、Python 3.12、PyQt6 offscreen 环境运行完整画布回归，785 个用例和 83 个子用例通过。源码通过 Black 检查。flake8 报告的 `mouseReleaseEvent` 复杂度 22 已在起点提交复现。[验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md)
 - 批次 2 的定向验证、完整画布及相关目录回归见 [验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md#批次-2)。
 - 批次 3 已通过定向验证、完整画布回归及 Code Review 2 项 P1 修复复验（退隐框保持四角括号防闪烁、反选及 Group ID 筛选新绘临时豁免，补 2 项回归用例，定向 48 项通过）。另以一份 19 框、5 类的真实课堂图片检查括号、聚光灯和轮切效果。指定的 91 框围坐图与 28 框、5 类课桌图待真实窗口人工视觉验收。[验证记录](../../reports/dense_visual_inspection_20261201/REPORT.md#批次-3)
+- 2026-12-02 实测反馈补充：针对重叠区滑动鼠标时因未选中矩形 Tier 1 边抢权导致的 `A → B → A → B` 来回高亮问题，已起草路线 1 后续修订执行方案 [stabilize-rectangle-hover-selection](../../openspec/changes/stabilize-rectangle-hover-selection/proposal.md)（[tasks.md](../../openspec/changes/stabilize-rectangle-hover-selection/tasks.md)，状态：方案，未实施代码），待审定后实施。
