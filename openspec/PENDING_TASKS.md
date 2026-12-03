@@ -1,9 +1,11 @@
 # OpenSpec 当前状态与历史记录
 
-更新于 2026-12-03。当前 15 个活动目录，合计 123/151，28 项未勾。各源 `tasks.md` 保留实际状态。
+更新于 2026-12-03。当前 17 个活动目录，合计 123/182，59 项未勾。各源 `tasks.md` 保留实际状态。
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
+| [add-overview-jump-and-selection](changes/add-overview-jump-and-selection/tasks.md) | 0/14 | 总体设计蓝图批次 3（统计总览双击单选跳转、同图多选批量选中、三级防误选匹配、单图增量刷新与视口平移可见）已立项并通过 OpenSpec strict 校验，依赖 `upgrade-overview-multiview-filter`，待实施代码。 [CUSTOM-145](../docs/custom_changes/2026-12-03-add-overview-jump-and-selection.md) |
+| [upgrade-overview-multiview-filter](changes/upgrade-overview-multiview-filter/tasks.md) | 0/17 | 总体设计蓝图批次 2（统计总览非模态化、后台可取消扫描、`QTableView/Model` 三视角、三大打法筛选下钻与含 `image_infos.csv` 全量导出）已立项并通过 OpenSpec strict 校验，待实施代码。 [CUSTOM-144](../docs/custom_changes/2026-12-03-upgrade-overview-multiview-filter.md) |
 | [refactor-info-filter-hub](changes/refactor-info-filter-hub/tasks.md) | 0/18 | 总体设计蓝图批次 1（`Info & Filter Hub` 更名、单图统计点击直筛、选区统计内移与 980/1020 px 宽窄自适应布局）已立项并通过 OpenSpec strict 校验，待实施代码。 [CUSTOM-143](../docs/custom_changes/2026-12-03-refactor-info-filter-hub.md) · [总体蓝图](2026-12-03-info-filter-hub-and-overview-design.md) |
 | [retire-corner-brackets](changes/retire-corner-brackets/tasks.md) | 14/15 | 四角括号框退役已在本地实施并验证（`3dbf74aa`），目录回归零新增失败。任务 5.5 的远端操作待授权。 [CUSTOM-141](../docs/custom_changes/2026-12-03-retire-corner-brackets.md) |
 | [add-selection-category-stats](changes/add-selection-category-stats/tasks.md) | 8/8 | 主窗口及 Companion Bar 选中类别统计已实现（`7a81eba3`），13 项专项、人工核实与 Code Review 均通过，1 项低优先级备忘见 [review-notes](changes/add-selection-category-stats/review-notes-20261202.md)（[CUSTOM-139](../docs/custom_changes/2026-12-02-selection-category-stats.md)） |

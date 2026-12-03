@@ -20,6 +20,8 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-145 | 数据集统计总览精准跳转选中、批量定位与单图增量刷新 | 方案，未实施（OpenSpec strict 通过，0/14 待实施，依赖 CUSTOM-144） | [方案记录](2026-12-03-add-overview-jump-and-selection.md) · [OpenSpec 提案](../../openspec/changes/add-overview-jump-and-selection/proposal.md) · [任务清单](../../openspec/changes/add-overview-jump-and-selection/tasks.md) |
+| CUSTOM-144 | 数据集统计总览三视角重构、后台可取消扫描与多维异常筛选 | 方案，未实施（OpenSpec strict 通过，0/17 待实施） | [方案记录](2026-12-03-upgrade-overview-multiview-filter.md) · [OpenSpec 提案](../../openspec/changes/upgrade-overview-multiview-filter/proposal.md) · [任务清单](../../openspec/changes/upgrade-overview-multiview-filter/tasks.md) |
 | CUSTOM-143 | 信息与筛选中心（Info & Filter Hub）升级（更名、单图统计直筛、选区统计内移与宽窄自适应布局） | 方案，未实施（OpenSpec strict 通过，0/18 待实施） | [方案记录](2026-12-03-refactor-info-filter-hub.md) · [OpenSpec 提案](../../openspec/changes/refactor-info-filter-hub/proposal.md) · [任务清单](../../openspec/changes/refactor-info-filter-hub/tasks.md) · [总体蓝图](../../openspec/2026-12-03-info-filter-hub-and-overview-design.md) |
 | CUSTOM-142 | 将悬停聚光按钮移动到顶部工具栏 | 已验证（专项 23/23 通过，受影响目录回归零新增失败，远端操作待授权） | [实施记录](2026-12-03-move-hover-spotlight-to-top-toolbar.md) |
 | CUSTOM-141 | 四角括号框功能退役 | 已验证（`3dbf74aa`，专项 165 项通过，目录回归零新增失败，远端操作待授权） | [实施记录](2026-12-03-retire-corner-brackets.md) · [任务清单](../../openspec/changes/retire-corner-brackets/tasks.md) |
