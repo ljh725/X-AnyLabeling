@@ -1,5 +1,7 @@
 ## Purpose
 
+<!-- 演进记录：refactor-info-filter-hub 将弹出态选区统计移到 Hub 内部，显示全部类别并按数量降序排列，空选保留占位。主窗口在归还面板后继续使用底部六类摘要和完整 Tooltip。归档顺序为 add-detached-companion-bar → add-selection-category-stats → refactor-info-filter-hub，最后将 Hub 的现行契约同步到主规格。 -->
+
 在用户选中标注对象（单选或多选）时，于主窗口底部状态栏永久区与 Companion Bar 底部状态栏永久区实时、只读地展示当前已选对象的总数及按类别分布数量，支持字母序排序、超过 6 类截断与悬停完整 Tooltip。
 
 ## ADDED Requirements

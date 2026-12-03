@@ -26,7 +26,7 @@
 
 ## 5. 分级验证、规格交叉同步与交付台账
 
-- [ ] 5.1 在 `x-anylabeling-cu12` 环境执行分级回归（真窗口测试附 `-vv -o faulthandler_timeout=30` 及外层硬超时，严守 `.tmp/` 配置写保护）：1）专项测试组合（`test_image_shape_stats.py`、`test_shape_filter.py`、`test_companion_bar.py`、`test_custom_feature_icons_and_toolbar.py`、`test_selection_category_stats_integration.py`）全部通过；2）受影响目录回归（`tests/test_widgets/`、`tests/test_labeling/`、`tests/test_canvas/`，排除 CI 排除的 `test_toolbar_layout.py` 与 `test_pointcloud/`）对照起点 `ab0e3a66` 零新增失败，并记录 500 对象单图统计刷新实测耗时（目标 `< 16 ms`）。
+- [x] 5.1 在 `x-anylabeling-cu12` 环境执行分级回归（真窗口测试附 `-vv -o faulthandler_timeout=30` 及外层硬超时，严守 `.tmp/` 配置写保护）：1）专项测试组合（`test_image_shape_stats.py`、`test_shape_filter.py`、`test_companion_bar.py`、`test_custom_feature_icons_and_toolbar.py`、`test_selection_category_stats_integration.py`）全部通过；2）受影响目录回归（`tests/test_widgets/`、`tests/test_labeling/`、`tests/test_canvas/`，排除 CI 排除的 `test_toolbar_layout.py` 与 `test_pointcloud/`）对照起点 `ab0e3a66` 零新增失败，并记录 500 对象单图统计刷新实测耗时（目标 `< 16 ms`）。
 - [x] 5.2 执行静态与规格检查：全部新增与修改的源码通过 `black --check` 且 `flake8` 零新增告警；运行 `openspec validate refactor-info-filter-hub --strict` 通过。
-- [ ] 5.3 补充未归档关联变更交叉说明与台账收尾：在 `openspec/changes/add-detached-companion-bar/` 与 `openspec/changes/add-selection-category-stats/` 添加演进交叉注释（明确归档顺序防止旧规格覆盖新行为）；更新 `docs/custom_changes/2026-12-03-refactor-info-filter-hub.md`（`CUSTOM-143`）、`docs/custom_changes/README.md`、`openspec/PENDING_TASKS.md` 与 `docs/version-management/操作记录.md`，核对暂存区仅含本任务文件后按最小可运行批次完成本地提交。
+- [x] 5.3 补充未归档关联变更交叉说明与台账收尾：在 `openspec/changes/add-detached-companion-bar/` 与 `openspec/changes/add-selection-category-stats/` 添加演进交叉注释（明确归档顺序防止旧规格覆盖新行为）；更新 `docs/custom_changes/2026-12-03-refactor-info-filter-hub.md`（`CUSTOM-143`）、`docs/custom_changes/README.md`、`openspec/PENDING_TASKS.md` 与 `docs/version-management/操作记录.md`，核对暂存区仅含本任务文件后按最小可运行批次完成本地提交。
 - [ ] 5.4 真实窗口/双屏人工验收与远端操作（独立门禁）：由用户在真实窗口验证宽窄拖拽切换、双屏定位与统计点击直筛手感；远端推送、开 PR 与合入 `codex/4.2.1-baseline-organization` 仅在获用户明确授权后执行，执行前核对前置提交链状态并登记实际结果。

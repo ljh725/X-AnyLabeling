@@ -1,10 +1,10 @@
 # CUSTOM-143：信息与筛选中心（Info & Filter Hub）升级（更名、单图统计直筛、选区统计内移与宽窄自适应布局）
 
-- 状态：方案（未实施代码）
+- 状态：已实现待验证（真实窗口与双屏验收待完成）
 - 功能分类：原功能增强 + 新增本地能力（基于 `CUSTOM-135` 独立窗口与 `CUSTOM-139` 选区统计演进）
 - 创建日期、最后更新日期：2026-12-03（Asia/Shanghai）
 - 原始版本与基线提交：X-AnyLabeling 4.2.1；工作分支 `codex/4.2.1/refactor-info-filter-hub` 建立自 `ab0e3a66`（`codex/4.2.1/move-hover-spotlight-to-top-toolbar`），计划集成目标为 `codex/4.2.1-baseline-organization`（开工时位于 `1cb02b4a`，`ab0e3a66` 领先其 27 个前置提交）。
-- 实现提交 / PR：无
+- 实现提交 / PR：`c2d93d5e` 纯统计与筛选底座，`56b3d489` Hub 窗口、主窗口接入、翻译和测试。本地提交已创建。
 - 工作区已有修改、前置依赖：
   - 前置依赖：`CUSTOM-135`（独立工具栏窗口）、`CUSTOM-136`（多标签筛选与视觉退隐）、`CUSTOM-139`（选中对象类别统计）、`CUSTOM-141`（四角括号框退役）、`CUSTOM-142`（悬停聚光按钮移入顶部工具栏）。
   - 开工时工作区存在其他未提交文件（`.gitignore`、`AGENTS.md`、`docs/development/`、`docs/version-management/2026-12-02-github-sync-reply.md`、`github_sync_troubleshooting_2026-12-01.md`、`reports/`、`x-anyling长期开发任务.md`），均不属于本项，已原样保留。
@@ -22,12 +22,12 @@
 
 ## 修改位置与方法
 
-| 文件 / 函数 | 原行为 | 计划改后行为 | 迁移注意事项 |
+| 文件 / 函数 | 原行为 | 实施后的行为 | 迁移注意事项 |
 | --- | --- | --- | --- |
-| `anylabeling/views/labeling/image_shape_stats.py`（拟新增） | 无 | 纯函数计算当前图多维统计与全量降序选区类别统计 | 保持零 Qt 依赖，区分空标签哨兵与字面量 `"(Unlabeled)"` |
+| `anylabeling/views/labeling/image_shape_stats.py` | 无 | 纯函数计算当前图多维统计与全量降序选区类别统计 | 使用 `None` 区分空标签哨兵与字面量 `"(Unlabeled)"` |
 | `anylabeling/views/labeling/shape_filter.py` | 仅支持 `labels` + `gid` + `invert` | 新增 `StatsFilterCriteria` 并在 `resolve_shape_display` 实现与 `FilterBar` 的 AND 合成及反选隔离 | 保持纯函数签名向后兼容 |
 | `anylabeling/views/labeling/widgets/companion_bar.py` | `"Companion Bar"`、`companion_bar/*`、纯多列面板 + 右下角选区状态 | 更名文案与 `info_filter_hub/*`、总览按钮、常驻摘要条、统计区双面板、点击筛选信号、`980/1020 px` 自适应布局与分割条缓存 | 切换至页签态前须先保存 `outer_splitter` 有效比例 |
-| `anylabeling/views/labeling/label_widget.py` | 读写 `companion_bar/open`，无单图统计与 `_stats_filter` | 切换 `info_filter_hub/open`，挂载 `_stats_filter` 清除/切图钩子、防抖统计刷新与弹出态选区统计分流 | 外科手术式薄接入，不重命名既有方法符号 |
+| `anylabeling/views/labeling/label_widget.py`、`anylabeling/views/mainwindow.py` | 读写 `companion_bar/open` | 以 `info_filter_hub/open` 保存和恢复打开状态，接入统计筛选、刷新防抖与选区统计；Hub 和 View 菜单共用原有总览动作 | 切图或关闭 Hub 时清除统计项筛选，顶部类别筛选按原设置保留 |
 | `anylabeling/resources/translations/zh_CN.ts` 及编译资源 | 无 `Companion Bar` / `Info & Filter Hub` 中文词条 | 补齐简体中文翻译并用 `scripts/compile_languages.py` 重编 `resources.py` 与 `zh_CN.qm` | 严禁手改 `resources.py` |
 
 详细提案、架构决策、验收规格与 18 项任务清单见 OpenSpec 变更：[proposal.md](../../openspec/changes/refactor-info-filter-hub/proposal.md) · [design.md](../../openspec/changes/refactor-info-filter-hub/design.md) · [spec.md](../../openspec/changes/refactor-info-filter-hub/specs/info-filter-hub/spec.md) · [tasks.md](../../openspec/changes/refactor-info-filter-hub/tasks.md)。
@@ -41,17 +41,22 @@
 
 ## 验证
 
-- **当前验证结果（方案阶段）**：
-  - `openspec validate refactor-info-filter-hub --strict` 通过（`Change 'refactor-info-filter-hub' is valid`，任务清单 `0/18`）。
-  - 尚未修改业务代码，未运行产品 pytest、`black` 或 `flake8`。
-- **实施阶段验收计划**：见 [tasks.md 第 4、5 节](../../openspec/changes/refactor-info-filter-hub/tasks.md) 与总体蓝图第 6 节（含专项单测、受影响目录基线对照回归、500 对象 `< 16 ms` 刷新指标及真实双屏/宽窄拖拽人工验收）。
+- 纯统计与筛选底座通过 21 项测试和 292 项子测试。
+- 五个专项文件通过 60 项测试和 292 项子测试，覆盖中英文命名、旧键忽略、分割比例与页签恢复、组合筛选、选区统计，以及统计编辑和历史回放。
+- `tests/test_widgets/`、`tests/test_labeling/` 和 `tests/test_canvas/` 目录回归共 1230 项通过、69 项失败。与 `ab0e3a66` 逐项对照并隔离复跑亮度节流用例后，69 项均已在起点复现。验证范围排除 `test_toolbar_layout.py` 和 `test_pointcloud/`。
+- 500 对象的主窗口统计刷新回调测量 50 次，中位数 3.33 ms，P95 5.28 ms，最大 5.59 ms。计入 Qt 事件与绘制时，P95 为 16.74 ms，最大 22.86 ms。
+- 编译前后核对 733 项 Qt 资源，内容变化仅涉及 `zh_CN.qm`。`black --check` 与 `openspec validate refactor-info-filter-hub --strict` 通过，`flake8` 的 6 条告警均能在起点复现。
+- 真实窗口拖拽、双屏定位与统计点击体验由用户独立验收。远端推送、PR 和合入 `codex/4.2.1-baseline-organization` 由用户明确授权后执行。
+- [验证记录](../../reports/info_filter_hub_20261203/REPORT.md)
 
 ## 迁移与回退
 
-- 计划按“纯数据与筛选底座 → Hub 界面/主窗口接入/资源重编/集成测试 → 规格交叉标注与台账”最小可运行批次提交；实施后可通过对本分支功能提交执行 `git revert` 独立回退。
+- 按纯数据与筛选底座、Hub 界面与接入、规格和台账三批提交。回退时按提交的逆序执行 `git revert`。
+- 按 `add-detached-companion-bar`、`add-selection-category-stats`、`refactor-info-filter-hub` 的顺序归档，最后将 Hub 的现行行为同步到主规格。
 
 ## 后续修订
 
 | 日期 | 原因 | 实际改动 / 提交 | 验证结果 |
 | --- | --- | --- | --- |
 | 2026-12-03 | 完成 5 轮需求锁稿与设计评审闭环后，建立批次 1 工作分支并落盘 OpenSpec 方案（未实施代码） | 新建分支 `codex/4.2.1/refactor-info-filter-hub`，落盘总体蓝图与 `openspec/changes/refactor-info-filter-hub/`、本记录及台账 | `openspec validate refactor-info-filter-hub --strict` 通过；未实施业务代码 |
+| 2026-12-03 | 实施信息与筛选中心 | `c2d93d5e`、`56b3d489` | 60 项专项测试、292 项子测试通过 |

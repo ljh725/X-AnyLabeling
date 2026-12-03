@@ -1,5 +1,7 @@
 # Specification: detached-companion-bar
 
+<!-- 演进记录：refactor-info-filter-hub 将独立窗口更名为 Info & Filter Hub（信息与筛选中心），以 info_filter_hub/* 保存布局和打开状态，静默忽略旧 companion_bar/* 键。归档顺序为 add-detached-companion-bar → add-selection-category-stats → refactor-info-filter-hub，最后将 Hub 的现行契约同步到主规格。 -->
+
 ## ADDED Requirements
 
 ### Requirement: 顶部快捷栏入口与动态弹出归还
