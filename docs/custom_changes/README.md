@@ -20,7 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
-| CUSTOM-141 | 四角括号框功能退役 | 方案，未实施（OpenSpec `retire-corner-brackets` 0/15，strict 校验通过） | [方案记录](2026-12-03-retire-corner-brackets.md) · [OpenSpec 提案](../../openspec/changes/retire-corner-brackets/proposal.md) · [任务清单](../../openspec/changes/retire-corner-brackets/tasks.md) |
+| CUSTOM-141 | 四角括号框功能退役 | 已验证（`3dbf74aa`，专项 165 项通过，目录回归零新增失败，远端操作待授权） | [实施记录](2026-12-03-retire-corner-brackets.md) · [任务清单](../../openspec/changes/retire-corner-brackets/tasks.md) |
 | CUSTOM-140 | 自扩展功能图标补齐与顶部工具栏快捷按钮 | 已验证，离屏专项 23/23 通过，用户实测确认通过 | [实施记录](2026-12-02-custom-feature-icons-and-toolbar.md) |
 | CUSTOM-139 | 选中对象类别统计 | 已验证，13 项专项通过，人工核实与 Code Review 通过（`7a81eba3`） | [实施记录](2026-12-02-selection-category-stats.md) |
 | CUSTOM-138 | Alt 自由手绘多选矩形 | 已验证，31 项专项通过，人工实测与 Code Review 通过（`31a0cd7a`） | [实施记录](2026-12-02-alt-freehand-selection.md) |

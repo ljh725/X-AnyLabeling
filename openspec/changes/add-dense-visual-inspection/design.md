@@ -55,6 +55,9 @@
   - `paintEvent` / `Shape.paint` 对 `dimmed` 框使用低存在感样式：固定约 18% 不透明度细线（alpha ≈ 46）、关闭填充色、关闭顶点圆点、关闭标签文本；绘制顺序置于正常可见框之下，确保不遮挡前景高亮框。
 
 ### 3. 批次 3：四角括号框与悬停聚光灯
+
+> 四角括号框已由 [retire-corner-brackets](../retire-corner-brackets/proposal.md) 退役，以下保留批次 3 的原始设计。
+
 - **四角括号框（`Shape.paint`）**：
   - 仅在 `corner_brackets_mode=True`、且 `shape.shape_type == "rectangle"`、且非选中、非悬停焦点、非编辑草稿时生效。
   - 4 个 L 形角臂长度按 `arm_x = clamp(w * 0.18, min_px / scale, max_px / scale)`、`arm_y = clamp(h * 0.18, min_px / scale, max_px / scale)` 计算（其中 `min_px = 6`、`max_px = 28`，且不超过对应边长的 `0.42` 防止极小框两角粘连成整线）。

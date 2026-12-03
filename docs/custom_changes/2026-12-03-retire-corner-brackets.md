@@ -1,10 +1,11 @@
 # CUSTOM-141：四角括号框功能退役
 
-- 状态：方案
+- 状态：已验证（本地）
 - 功能分类：原功能移除 / 画布渲染与视图入口精简
 - 创建日期、最后更新日期：2026-12-03（Asia/Shanghai）
 - 原始版本与基线提交：X-AnyLabeling 4.2.1；工作分支 `codex/4.2.1/retire-corner-brackets`；起点提交 `23515fc8`（源自 `codex/4.2.1/selection-category-stats`，比计划集成目标 `codex/4.2.1-baseline-organization` `1cb02b4a` 多 21 个前置提交）
-- 实现提交 / PR：无（方案规划提交：`d1c93f7a`、`c5e1ad0a`）
+- 实现提交 / PR：`3dbf74aa71ce6e64b51478c4f79664b2d3440a7b`。PR 待授权。
+- 本地提交已保存。推送、PR 和合入均待授权，集成目标为 `codex/4.2.1-baseline-organization`。
 - 工作区已有修改、前置依赖：依赖 `CUSTOM-136`（`add-dense-visual-inspection` 批次 3）与 `CUSTOM-140`（`6dda128b` 自定义图标）；工作区另有其他未提交文档与配置文件，本任务不纳入。
 
 ## 问题与目标
@@ -14,7 +15,7 @@
 
 ## 修改位置与方法
 
-| 文件 / 函数 | 原行为 | 改后行为（计划） | 迁移注意事项 |
+| 文件 / 函数 | 原行为 | 改后行为 | 迁移注意事项 |
 | --- | --- | --- | --- |
 | `anylabeling/views/labeling/shape.py` (`_rectangle_brackets`、`_paint_dimmed`、`paint`) | `corner_brackets=True` 时未选中及退隐矩形仅绘制四个 L 形角臂 | 移除 `_rectangle_brackets` 及 `corner_brackets` 参数与分支，矩形始终按标准完整四边绘制 | 同步清理所有 `shape.paint(..., corner_brackets=...)` 调用点 |
 | `anylabeling/views/labeling/widgets/canvas.py` (`corner_brackets_enabled`、`set_corner_brackets_enabled`、`_uses_corner_brackets`、`_paint_dimmed_shapes`、`paintEvent`) | 维护四角括号开关状态并在掩码/轮廓绘制时分流 | 移除开关属性、辅助方法及三处绘制接线 | 保留 `hover_spotlight_enabled` 与 `_paint_dimmed_shapes` 其余逻辑 |
@@ -26,17 +27,14 @@
 
 - **标注数据格式**：无影响（纯前端视图渲染模式，不写入标注 JSON，不影响导出）。
 - **旧配置兼容**：历史 `QSettings` 中若残留 `dense_visual_inspection/corner_brackets=true`，应用静默忽略该键，不报错弹窗、不重新激活四角括号渲染，也不删除同组下的 `dense_visual_inspection/hover_spotlight` 等现行有效配置。
-- **规格同步**：实施与归档前须按 [tasks.md](../../openspec/changes/retire-corner-brackets/tasks.md) 任务 5.3 处理未归档旧规格 `openspec/changes/add-dense-visual-inspection/specs/dense-visual-inspection/spec.md` 的冲突条款（L29-L40、L56-L61），避免相反条款进入主规格。
+- **规格同步**：已从未归档的 [密集视觉检查规格](../../openspec/changes/add-dense-visual-inspection/specs/dense-visual-inspection/spec.md) 移除四角括号渲染与开关要求。归档时按 [任务 5.3](../../openspec/changes/retire-corner-brackets/tasks.md#5-验证文档同步与交付收尾) 核对主规格与退役要求一致。
 
 ## 验证
 
-- **计划验证**：
-  - 在 `x-anylabeling-cu12` 环境运行 `tests/test_canvas` 与 `tests/test_widgets` 相关用例（排除 `test_toolbar_layout.py` 与 `test_pointcloud`），对真窗口用例加 `-vv -o faulthandler_timeout=30` 及外层超时。
-  - 新增兼容回归测试：预置 `dense_visual_inspection/corner_brackets=true` 启动主窗口验证无报错且矩形完整绘制。
-  - 运行 `black --check .`、`flake8` 与 `openspec validate retire-corner-brackets --strict`。
-- **实际结果（当前为方案阶段）**：
-  - 已完成 `openspec validate retire-corner-brackets --strict`（通过）。
-  - 尚未实施代码修改，未运行产品测试、`black` 或 `flake8`。起点 `23515fc8` 为文档提交，本身未重新运行产品测试；前置功能验证见 `CUSTOM-136`、`CUSTOM-139`、`CUSTOM-140`。
+- Windows、`x-anylabeling-cu12` 与 PyQt6 offscreen。新增旧配置启动、双端状态同步和四边绘制的回归覆盖。启动复验 3 项通过，专项 165 项及 4 个子用例通过。
+- 已运行仓库编译脚本。Qt 资源由 245 项减至 244 项，仅删除 `scan.svg`，共有资源仅 `zh_CN.qm` 变化，中文翻译查询仅 `Corner Brackets` 一项变化。
+- 四个改动的产品源码通过 Black。Flake8 保留基线 7 条诊断，其中 `Shape.paint` 的复杂度由 55 降至 54。OpenSpec 全部 40 项 strict 校验通过。
+- 目录回归共 1,271 项及 100 个子用例通过。11 项及 2 个子用例失败均在 `23515fc8` 复现，本次新增失败为 0。标注目录触及超时后，从新旧版本的同一文件边界补跑剩余用例。全量回归、工具栏布局、点云及物理双屏和真实图片人工验收未覆盖。 [验证报告](../../reports/retire_corner_brackets_20261203/REPORT.md)
 
 ## 迁移与回退
 
@@ -49,4 +47,5 @@
 | --- | --- | --- | --- |
 | 2026-12-03 | 建立独立工作分支并落盘退役 OpenSpec 初版方案 | 方案提交 `d1c93f7a` | `openspec validate retire-corner-brackets --strict` 通过；未实施代码 |
 | 2026-12-03 | 首轮复核补齐起点验证状态、21 个前置提交说明、规格冲突与 CUSTOM-141 方案记录 | 方案提交 `c5e1ad0a` | `openspec validate retire-corner-brackets --strict` 通过；未实施代码 |
-| 2026-12-03 | 二轮复核明确可运行提交批次、基线对照回归门槛、规格验收对应、唯一同步路径及本地/远端交付边界 | 本轮方案修订（见最新提交） | `openspec validate retire-corner-brackets --strict` 通过；未实施代码 |
+| 2026-12-03 | 二轮复核明确可运行提交批次、基线对照回归门槛、规格验收对应、唯一同步路径及本地/远端交付边界 | 方案提交 `738f44e9` | `openspec validate retire-corner-brackets --strict` 通过 |
+| 2026-12-03 | 退役渲染、菜单、工具栏入口及专属资源，补充旧配置与完整轮廓回归 | 实现提交 `3dbf74aa` | 专项 165 项及 4 个子用例通过 |

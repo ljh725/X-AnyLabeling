@@ -5,6 +5,7 @@
 - [x] 1.1 在 `anylabeling/views/labeling/widgets/canvas.py` 的 `_shape_hit_candidates` 中移除未选中矩形的 Tier 1 边命中抢权分支，保留未选中框取消 Tier 0 顶点抢权与既有 `CUSTOM-130` 已选中单框优先规则。
 - [x] 1.2 在 `_shape_hit_candidates` 中为 Tier 2 未选中矩形增加同量级交错重叠的当前悬停粘性判断（`prefer_overlap=True` 且无 `_overlap_cycle_shape` 时：当首位候选不是严格更小的嵌套内框且 `self.h_shape` 仍在 Tier 2 候选中时保持 `self.h_shape` 优先；大框套小框 `area(top) < area(current) * 0.7` 正常切入小框）。
 - [x] 1.3 核对 `anylabeling/views/labeling/widgets/rectangle_edge.py` 的 `_preselected_rectangle_edge` 与 `_rectangle_edge_press`，确认悬停预选边与轻点/直拖分流严格只对纯框体排序首位 `hits[0]` 生效，且在四角括号框模式下进入矩形贴近自身边中段仍能正常展开与高亮边。
+  - 四角括号框模式随后由 [retire-corner-brackets](../retire-corner-brackets/proposal.md) 退役。本项记录当时的验收范围。
 
 ## 2. 测试更新与回归验证
 

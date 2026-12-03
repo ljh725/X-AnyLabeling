@@ -58,6 +58,7 @@ if not shape.selected and not shape.locked:
 ### 3. 悬停预选边与一步直拖保持作用于当前焦点框自身
 - `_apply_shape_hover` 继续调用 `self._preselected_rectangle_edge(hits[0], pos)`，但因 `hits[0]` 已由纯框体排序 + 粘性规则唯一确定，因此只会检查当前悬停框自身的 4 条边。
 - 四角括号框模式开启时，`contains_point(pos)` 仍按完整矩形几何范围判定（不受视觉断边影响），因此光标进入矩形内部并靠近边中段（向内感应带宽内）时，依然立即展开完整实线并高亮该预选中边，支持轻点选中与 ≥ 3.5px 直拖。
+  - 四角括号框模式随后由 [retire-corner-brackets](../retire-corner-brackets/proposal.md) 退役。历史悬停与拖边验收见原任务记录。
 - 注意边界差异：光标停在未选中矩形**外侧**空白区（`contains_point` 为 False）时不再从框外吸边；只有进入矩形边界/内部并贴近自身四边时才亮边，从根本上避免框外路过时误吸邻框边。
 
 ## Risks / Trade-offs

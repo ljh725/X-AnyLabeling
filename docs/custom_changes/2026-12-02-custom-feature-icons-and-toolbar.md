@@ -9,6 +9,8 @@
 | 起点 | `ba357d57` |
 | 集成目标 | `codex/4.2.1-baseline-organization` |
 
+> 四角括号框及专属 `scan.svg` 后来由 [CUSTOM-141](2026-12-03-retire-corner-brackets.md) 退役。本页保留原实现和验证记录。
+
 ## 问题与目标
 
 1. 自扩展功能（视图/工作流菜单项）缺少图标，且 `open_inspector` / `open_correction_metrics` 引用的 `list-checks` 未注册到 `resources.qrc` 导致空图标。

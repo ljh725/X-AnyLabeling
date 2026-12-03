@@ -9,6 +9,8 @@
   - 前置依赖：`CUSTOM-130`（重叠矩形拖边优先级，`rectangle_edge.py`）与 `CUSTOM-135`（独立工具栏 `companion_bar.py` 及其 `FilterBar`）。
   - 工作区开工时存在其他未提交文件（`.gitignore`、`AGENTS.md`、`docs/development/README.md`、`docs/development/understand-20261112/`、`reports/openspec_audit_20261117/`、`reports/static_audit_20261201.md`、`x-anyling长期开发任务.md`），均不属于本项，保持原样未改动。
 
+> 批次 3 的四角括号框后来由 [CUSTOM-141](2026-12-03-retire-corner-brackets.md) 退役。本页保留原实现和样本验收记录。
+
 ## 问题与目标
 
 - **背景与痛点**：

@@ -1,10 +1,10 @@
 # OpenSpec 当前状态与历史记录
 
-更新于 2026-12-03。当前 14 个活动目录，合计 109/133，24 项未勾。各源 `tasks.md` 保留实际状态。
+更新于 2026-12-03。当前 14 个活动目录，合计 123/133，10 项未勾。各源 `tasks.md` 保留实际状态。
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
-| [retire-corner-brackets](changes/retire-corner-brackets/tasks.md) | 0/15 | 四角括号框功能退役方案已制定并通过 `--strict` 校验，已按复核补齐起点验证范围、合入前检查、规格归档顺序与台账要求，待实施（[CUSTOM-141](../docs/custom_changes/2026-12-03-retire-corner-brackets.md)） |
+| [retire-corner-brackets](changes/retire-corner-brackets/tasks.md) | 14/15 | 四角括号框退役已在本地实施并验证（`3dbf74aa`），目录回归零新增失败。任务 5.5 的远端操作待授权。 [CUSTOM-141](../docs/custom_changes/2026-12-03-retire-corner-brackets.md) |
 | [add-selection-category-stats](changes/add-selection-category-stats/tasks.md) | 8/8 | 主窗口及 Companion Bar 选中类别统计已实现（`7a81eba3`），13 项专项、人工核实与 Code Review 均通过，1 项低优先级备忘见 [review-notes](changes/add-selection-category-stats/review-notes-20261202.md)（[CUSTOM-139](../docs/custom_changes/2026-12-02-selection-category-stats.md)） |
 | [add-alt-freehand-selection](changes/add-alt-freehand-selection/tasks.md) | 9/9 | 编辑模式 `Alt + 左键` 双模式自由手绘多选矩形已实现（`31a0cd7a`），31 项专项、人工实测与 Code Review 均通过，2 项低优先级备忘见 [review-notes](changes/add-alt-freehand-selection/review-notes-20261202.md)（[CUSTOM-138](../docs/custom_changes/2026-12-02-alt-freehand-selection.md)） |
 | [add-rectangle-center-display-ui](changes/add-rectangle-center-display-ui/tasks.md) | 9/9 | 矩形中心显示管理器与图标图例面板已实施，定向 30 项（矩形中心 13 + 关键点预设 17）通过，`black` 与 `flake8` 通过（[CUSTOM-137](../docs/custom_changes/2026-12-02-rectangle-center-display.md)） |
