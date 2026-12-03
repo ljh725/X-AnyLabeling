@@ -1,9 +1,9 @@
 ## 1. 后台扫描组件与结构化快照模型（可独立验证批次 1）
 
-- [ ] 1.1 实施开工前从最新已保存节点建立独立工作分支 `codex/4.2.1/upgrade-overview-multiview-filter`，核对工作区无关未提交文件归属；使用 Serena `s.lsp` 复核 `OverviewDialog`、`LabelingWidget.overview`、`staged_annotation_loading` 及现有 `Popup` / 进度样式接口。
-- [ ] 1.2 新增 `anylabeling/views/labeling/utils/dataset_scan.py`，定义轻量化（`slots=True`）不可变数据结构 `ScanRequest`、`ShapeScanRecord`（含 `shape_id`、`shape_index`、`points_bbox`、`points_signature` 供批次 3 复用）、`ImageScanRecord`、`DatasetScanSnapshot` 及内存区间切片聚合纯函数（支持任意 `start_index..end_index` 毫秒级生成图片行、类别×形状矩阵与对象明细切片）。
-- [ ] 1.3 在 `dataset_scan.py` 实现基于 `QThread` / worker 的异步只读扫描器：支持请求代次号（丢弃过期结果）、`80 ms` 进度节流、每张图及长 `shapes` 循环内协作取消、区分“缺失 JSON（计为 0 对象空图）”与“损坏/不可读 JSON（累计错误并标记 `incomplete=True`）”，并提供线程退出前的保活回收器防止销毁运行中 `QThread`。
-- [ ] 1.4 新增 `tests/test_labeling/test_dataset_scan.py`，覆盖正常 JSON、自定义 `output_dir`、缺失 JSON 空图计入进度、损坏 JSON 容错标记、中途协作取消、过期代次丢弃、`From ~ To` 内存切片重聚合一致性及对象身份签名提取。
+- [x] 1.1 实施开工前从最新已保存节点建立独立工作分支 `codex/4.2.1/upgrade-overview-multiview-filter`，核对工作区无关未提交文件归属；使用 Serena `s.lsp` 复核 `OverviewDialog`、`LabelingWidget.overview`、`staged_annotation_loading` 及现有 `Popup` / 进度样式接口。
+- [x] 1.2 新增 `anylabeling/views/labeling/utils/dataset_scan.py`，定义轻量化（`slots=True`）不可变数据结构 `ScanRequest`、`ShapeScanRecord`（含 `shape_id`、`shape_index`、`points_bbox`、`points_signature` 供批次 3 复用）、`ImageScanRecord`、`DatasetScanSnapshot` 及内存区间切片聚合纯函数（支持任意 `start_index..end_index` 毫秒级生成图片行、类别×形状矩阵与对象明细切片）。
+- [x] 1.3 在 `dataset_scan.py` 实现基于 `QThread` / worker 的异步只读扫描器：支持请求代次号（丢弃过期结果）、`80 ms` 进度节流、每张图及长 `shapes` 循环内协作取消、区分“缺失 JSON（计为 0 对象空图）”与“损坏/不可读 JSON（累计错误并标记 `incomplete=True`）”，并提供线程退出前的保活回收器防止销毁运行中 `QThread`。
+- [x] 1.4 新增 `tests/test_labeling/test_dataset_scan.py`，覆盖正常 JSON、自定义 `output_dir`、缺失 JSON 空图计入进度、损坏 JSON 容错标记、中途协作取消、过期代次丢弃、`From ~ To` 内存切片重聚合一致性及对象身份签名提取。
 
 ## 2. Model/Proxy 大表架构与三视角筛选组件（可独立验证批次 2）
 
