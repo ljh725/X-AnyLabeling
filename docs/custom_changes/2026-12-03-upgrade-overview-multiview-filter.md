@@ -1,10 +1,10 @@
 # CUSTOM-144：数据集统计总览三视角重构、后台可取消扫描与多维异常筛选
 
-- 状态：方案（未实施代码）
+- 状态：已验证（OpenSpec 17/17）
 - 功能分类：原功能修改 + 新增本地能力（吸收 `CUSTOM-001` 统计总览后台扫描方案）
 - 创建日期、最后更新日期：2026-12-03（Asia/Shanghai）
-- 原始版本与基线提交：X-AnyLabeling 4.2.1；规划落盘于分支 `codex/4.2.1/refactor-info-filter-hub`，代码实施时从已保存节点新建独立工作分支 `codex/4.2.1/upgrade-overview-multiview-filter`，计划集成目标为 `codex/4.2.1-baseline-organization`。
-- 实现提交 / PR：无
+- 原始版本与基线提交：X-AnyLabeling 4.2.1；自 `c027d79d` 建立工作分支 `codex/4.2.1/upgrade-overview-multiview-filter`，计划集成目标为 `codex/4.2.1-baseline-organization`。
+- 实现提交：`2eaede62` 扫描与快照、`b811bf79` 模型与筛选、`beb2a423` 窗口与资源。远端推送、PR 和合入待授权。
 - 工作区已有修改、前置依赖：
   - 衔接 `CUSTOM-001`（数据集标签扫描进度诊断方案）与 `CUSTOM-002`（分阶段标注加载）；与 `CUSTOM-143`（`Info & Filter Hub`）并行解耦。
 
@@ -21,10 +21,10 @@
 
 ## 修改位置与方法
 
-| 文件 / 函数 | 原行为 | 计划改后行为 | 迁移注意事项 |
+| 文件 / 函数 | 原行为 | 实施后的行为 | 迁移注意事项 |
 | --- | --- | --- | --- |
-| `anylabeling/views/labeling/utils/dataset_scan.py`（拟新增） | 无 | 后台 `QThread` 只读扫描器、不可变 `DatasetScanSnapshot`、对象身份签名采集与 `From ~ To` 内存切片重聚合 | 工作线程禁止读写 `QWidget`；关窗等待线程安全退出 |
-| `anylabeling/views/labeling/widgets/overview_models.py`（拟新增） | 无 | 三视角 `QAbstractTableModel` 与 `QSortFilterProxyModel`（含数值排序角色、`Total` 末行锚定与双模越界过滤） | `ShapeScanRecord` 使用 `slots=True` 控制十万级对象内存 |
+| `anylabeling/views/labeling/utils/dataset_scan.py` | 无 | 后台 `QThread` 只读扫描器、不可变 `DatasetScanSnapshot`、对象身份签名采集与 `From ~ To` 内存切片重聚合 | 关闭总览时作废请求，线程完成后回收 |
+| `anylabeling/views/labeling/widgets/overview_models.py`、`overview_filters.py` | 无 | 三视角 `QAbstractTableModel` 与 `QSortFilterProxyModel`、数值排序、`Total` 末行锚定与双模越界过滤 | 排序和筛选直接访问缓存行 |
 | `anylabeling/views/labeling/widgets/overview_dialog.py` | 模态同步 `QTableWidget` 二视角弹窗 | 非模态三页签窗口、进度取消条、各视角筛选栏、类别双击下钻、含 `image_infos.csv` 的原子导出 | 兼容分阶段目录加载未完成时的等待逻辑 |
 | `anylabeling/views/labeling/label_widget.py` | `OverviewDialog(parent=self)` 每次新建模态实例 | 单实例非模态激活复用、切目录过期提示与主窗口退出清理 | 最小薄接入 |
 | `anylabeling/resources/translations/zh_CN.ts` 及编译资源 | 仅基础 `Overview / Shape / Label / Export` 词条 | 补齐三视角、动态列前缀、白名单越界筛选与扫描状态翻译并重编资源 | 使用 `scripts/compile_languages.py` |
@@ -39,17 +39,18 @@
 
 ## 验证
 
-- **当前验证结果（方案阶段）**：
-  - `openspec validate upgrade-overview-multiview-filter --strict` 通过（任务清单 `0/17`）。
-  - 尚未修改业务代码，未运行产品 `pytest`、`black` 或 `flake8`。
-- **实施阶段验收计划**：见 [tasks.md 第 4 节](../../openspec/changes/upgrade-overview-multiview-filter/tasks.md)（含单测、集成测试及万图规模 `< 100 ms` 显窗 / `< 200 ms` 心跳与内存响应实测）。
+- 13 项扫描、模型和总览专项测试通过，分阶段目录与信息筛选中心的 43 项相邻用例通过。
+- `tests/test_labeling/` 和 `tests/test_widgets/` 对照起点零新增失败，当前分支 455 项通过、12 项既有失败。回归排除 `test_toolbar_layout.py` 和 `test_pointcloud/`。
+- 万图十万对象实测首次绘制 58.02 ms，扫描期心跳最大间隔 114.99 ms，缓存操作最大 180.09 ms。[验证记录](../../reports/overview_multiview_20261203/REPORT.md)
+- `black --check`、OpenSpec 严格校验通过，`flake8` 零新增告警。生成的 733 个 Qt 资源中只有简体中文翻译内容变化。
 
 ## 迁移与回退
 
-- 计划按“后台扫描与快照 → Model/Proxy 三模型与筛选器 → 非模态窗口/导出/主窗口接入 → 回归与基准报告”分批提交；实施后可按功能提交独立回退。
+- 按后台扫描与快照、模型与筛选、非模态窗口和资源、回归与台账四批提交，回退时按逆序操作。
 
 ## 后续修订
 
 | 日期 | 原因 | 实际改动 / 提交 | 验证结果 |
 | --- | --- | --- | --- |
 | 2026-12-03 | 按总体设计蓝图建立批次 2 OpenSpec 变更（未实施代码） | 新增 `openspec/changes/upgrade-overview-multiview-filter/`、本记录及台账登记 | `openspec validate upgrade-overview-multiview-filter --strict` 通过；未实施业务代码 |
+| 2026-12-03 | 实施三视角统计总览并完成验证 | `2eaede62`、`b811bf79`、`beb2a423` | 13 项专项和 43 项相邻测试通过，目录回归零新增失败，万图十万对象实测达标 |

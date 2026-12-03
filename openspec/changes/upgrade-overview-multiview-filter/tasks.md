@@ -24,5 +24,5 @@
 ## 4. 隔离集成测试、性能基准与交付台账
 
 - [x] 4.1 新增 `tests/test_widgets/test_overview_dialog.py`，覆盖非模态单实例激活、先显窗后异步扫描与取消、损坏 JSON 阻止完整导出、三页签切换与 `From ~ To` 零重扫、列拖拽移动、三大打法筛选、类别单元格双击下钻、以及 `export_data.zip` 四文件完整性校验。
-- [ ] 4.2 在 `x-anylabeling-cu12` 环境运行分级回归与性能测量（真窗口测试附 `-vv -o faulthandler_timeout=30` 及外层硬超时，严守 `.tmp/` 配置写保护）：验证专项全绿、受影响目录（`tests/test_labeling/`、`tests/test_widgets/`，排除 CI 排除项）对照起点零新增失败；在万图/十万对象合成或真实样本上实测验证首次显窗 `< 100 ms`、扫描期 GUI 心跳最大间隔 `< 200 ms`、缓存态切换/排序/筛选 `< 200 ms`，将实测数据归档至 `reports/`。
-- [ ] 4.3 运行 `black --check`、`flake8`（零新增告警）与 `openspec validate upgrade-overview-multiview-filter --strict`；更新对应 `CUSTOM-144` 记录、`docs/custom_changes/README.md`、`openspec/PENDING_TASKS.md` 与 `docs/version-management/操作记录.md`，按最小可运行批次完成本地提交（远端推送、PR 与合入待用户明确授权）。
+- [x] 4.2 在 `x-anylabeling-cu12` 环境运行分级回归与性能测量（真窗口测试附 `-vv -o faulthandler_timeout=30` 及外层硬超时，严守 `.tmp/` 配置写保护）：验证专项全绿、受影响目录（`tests/test_labeling/`、`tests/test_widgets/`，排除 CI 排除项）对照起点零新增失败；在万图/十万对象合成或真实样本上实测验证首次显窗 `< 100 ms`、扫描期 GUI 心跳最大间隔 `< 200 ms`、缓存态切换/排序/筛选 `< 200 ms`，将实测数据归档至 `reports/`。
+- [x] 4.3 运行 `black --check`、`flake8`（零新增告警）与 `openspec validate upgrade-overview-multiview-filter --strict`；更新对应 `CUSTOM-144` 记录、`docs/custom_changes/README.md`、`openspec/PENDING_TASKS.md` 与 `docs/version-management/操作记录.md`，按最小可运行批次完成本地提交（远端推送、PR 与合入待用户明确授权）。
