@@ -21,5 +21,5 @@
 ## 4. 隔离集成测试与交付收尾
 
 - [x] 4.1 新增 `tests/test_widgets/test_overview_jump_selection.py`，覆盖 `overview-jump-and-selection` 规格全场景：1）图片统计双击切图与对象明细双击单框选中；2）同图多选按 `Enter`/按钮批量选中（含重合框）及跨图多选拦截、上下方向键不误跳；3）未保存修改点取消中止跳转；4）非模态删框后序号偏移防误选与已删框安全提示；5）画布开启退隐/隐藏筛选时跳转目标自动豁免可见并选中；6）放大 300% 下同图跳视野外对象保持 300% 缩放并自动平移可见、视野内对象不抖动；7）「刷新当前图」单图增量更新且保留筛选排序。
-- [ ] 4.2 在 `x-anylabeling-cu12` 环境执行分级回归（真窗口测试附 `-vv -o faulthandler_timeout=30` 及外层硬超时，严守 `.tmp/` 配置写保护）：专项测试全绿，受影响目录（`tests/test_labeling/`、`tests/test_widgets/`、`tests/test_canvas/`，排除 CI 排除项）对照起点零新增失败。
-- [ ] 4.3 运行 `black --check`、`flake8`（零新增告警）与 `openspec validate add-overview-jump-and-selection --strict`；更新对应 `CUSTOM-145` 记录、`docs/custom_changes/README.md`、`openspec/PENDING_TASKS.md` 与 `docs/version-management/操作记录.md`，按最小可运行批次完成本地提交（远端推送、PR 与合入待用户明确授权）。
+- [x] 4.2 在 `x-anylabeling-cu12` 环境执行分级回归（真窗口测试附 `-vv -o faulthandler_timeout=30` 及外层硬超时，严守 `.tmp/` 配置写保护）：专项测试全绿，受影响目录（`tests/test_labeling/`、`tests/test_widgets/`、`tests/test_canvas/`，排除 CI 排除项）对照起点零新增失败。
+- [x] 4.3 运行 `black --check`、`flake8`（零新增告警）与 `openspec validate add-overview-jump-and-selection --strict`；更新对应 `CUSTOM-145` 记录、`docs/custom_changes/README.md`、`openspec/PENDING_TASKS.md` 与 `docs/version-management/操作记录.md`，按最小可运行批次完成本地提交（远端推送、PR 与合入待用户明确授权）。

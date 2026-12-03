@@ -1,10 +1,10 @@
 # CUSTOM-145：数据集统计总览精准跳转选中、批量定位与单图增量刷新
 
-- 状态：方案（未实施代码）
+- 状态：已验证（OpenSpec 14/14）
 - 功能分类：新增本地能力 + 原功能交互闭环（基于 `CUSTOM-144` 非模态统计总览底座扩展）
 - 创建日期、最后更新日期：2026-12-03（Asia/Shanghai）
-- 原始版本与基线提交：X-AnyLabeling 4.2.1；规划落盘于分支 `codex/4.2.1/refactor-info-filter-hub`，代码实施时从包含 `CUSTOM-144` 实现的已保存节点新建独立工作分支 `codex/4.2.1/add-overview-jump-and-selection`，计划集成目标为 `codex/4.2.1-baseline-organization`。
-- 实现提交 / PR：无
+- 原始版本与基线提交：X-AnyLabeling 4.2.1；从已包含 `CUSTOM-144` 的 `cf90583b` 建立 `codex/4.2.1/add-overview-jump-and-selection`，计划集成目标为 `codex/4.2.1-baseline-organization`。
+- 实现提交：`2f0d1a32` 匹配与快照替换，`e33165fa` 跳转、多选、平移与刷新。远端推送、PR 和合入待明确授权。
 - 工作区已有修改、前置依赖：
   - 强依赖 `CUSTOM-144`（`upgrade-overview-multiview-filter` 非模态窗口与 `DatasetScanSnapshot` 身份签名快照）、`CUSTOM-132`（`xanylabeling_shape_id` 身份规则）与 `CUSTOM-136`（画布筛选退隐 `_temp_exempt_shapes` 机制）。
 
@@ -21,7 +21,7 @@
 
 ## 修改位置与方法
 
-| 文件 / 函数 | 原行为 | 计划改后行为 | 迁移注意事项 |
+| 文件 / 函数 | 原行为 | 实施后的行为 | 迁移注意事项 |
 | --- | --- | --- | --- |
 | `anylabeling/views/labeling/utils/dataset_scan.py` | 仅全量构建快照（`CUSTOM-144`） | 新增 `match_shapes_in_canvas` 三级匹配器与 `with_replaced_image` 单图增量替换 | 用已消费实例集合保证完全重合重复框逐一命中 |
 | `anylabeling/views/labeling/label_widget.py` | 无总览对象定位与视口最小平移入口 | 新增 `jump_and_select_from_overview`（封装 `may_continue`、切编辑态、退隐豁免、`select_shapes` 及保持缩放下的视口外 `ensureVisible` 平移） | 注意 `Canvas.select_shapes` 会过滤 `is_dimmed` 对象，须先注入临时豁免 |
@@ -33,14 +33,13 @@
 ## 兼容与数据影响
 
 - **标注文件格式**：无影响；兼容含 `xanylabeling_shape_id` 的新标注与无 ID 的历史标注（走 Tier 2/3 签名与几何容差匹配）。
-- **画布状态安全**：严格通过 `may_continue()` 保护未保存编辑，不篡改用户设定的缩放倍率。
+- **画布状态安全**：跨图跳转通过 `may_continue()` 保护未保存编辑。跨图对象定位临时跳过上图标注继承，避免把旧图带入的对象当作当前图目标；缩放和视口通过画布实际使用的滚动区处理。
 
 ## 验证
 
-- **当前验证结果（方案阶段）**：
-  - `openspec validate add-overview-jump-and-selection --strict` 通过（任务清单 `0/14`）。
-  - 尚未修改业务代码，未运行产品 `pytest`、`black` 或 `flake8`。
-- **实施阶段验收计划**：见 [tasks.md 第 4 节](../../openspec/changes/add-overview-jump-and-selection/tasks.md)（覆盖三级匹配、重合重复框多选、删框偏移防误选、退隐筛选下豁免选中、300% 缩放视口外平移可见及单图增量刷新）。
+- 9 项匹配、替换与扫描测试，以及 15 项总览窗口测试通过。传统滚动和直接导航两种模式均验证了 300% 缩放下的视口平移。
+- `tests/test_labeling/`、`tests/test_widgets/` 和 `tests/test_canvas/` 目录回归 1314 项通过，13 项失败均在起点复现。回归排除了 `test_toolbar_layout.py` 和 `test_pointcloud/`。
+- `black --check` 和 OpenSpec 严格校验通过，`flake8` 零新增告警。对照生成的 733 个 Qt 条目，只有简体中文翻译资源变化。[验证记录](../../reports/overview_jump_selection_20261203/REPORT.md)
 
 ## 迁移与回退
 
@@ -51,3 +50,4 @@
 | 日期 | 原因 | 实际改动 / 提交 | 验证结果 |
 | --- | --- | --- | --- |
 | 2026-12-03 | 按总体设计蓝图建立批次 3 OpenSpec 变更（未实施代码） | 新增 `openspec/changes/add-overview-jump-and-selection/`、本记录及台账登记 | `openspec validate add-overview-jump-and-selection --strict` 通过；未实施业务代码 |
+| 2026-12-03 | 实施精准跳转选中与单图刷新 | `2f0d1a32`、`e33165fa` | 24 项专项测试通过，三个受影响目录零新增失败 |

@@ -4,7 +4,7 @@
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
-| [add-overview-jump-and-selection](changes/add-overview-jump-and-selection/tasks.md) | 0/14 | 总体设计蓝图批次 3（统计总览双击单选跳转、同图多选批量选中、三级防误选匹配、单图增量刷新与视口平移可见）已立项并通过 OpenSpec strict 校验，依赖 `upgrade-overview-multiview-filter`，待实施代码。 [CUSTOM-145](../docs/custom_changes/2026-12-03-add-overview-jump-and-selection.md) |
+| [add-overview-jump-and-selection](changes/add-overview-jump-and-selection/tasks.md) | 14/14 | 批次 3 已验证，24 项专项通过，三个受影响目录回归零新增失败。 [CUSTOM-145](../docs/custom_changes/2026-12-03-add-overview-jump-and-selection.md) · [验证记录](../reports/overview_jump_selection_20261203/REPORT.md) |
 | [upgrade-overview-multiview-filter](changes/upgrade-overview-multiview-filter/tasks.md) | 17/17 | 批次 2 已验证，13 项专项与 43 项相邻回归通过，受影响目录对照起点零新增失败，万图十万对象性能达标。 [CUSTOM-144](../docs/custom_changes/2026-12-03-upgrade-overview-multiview-filter.md) · [验证记录](../reports/overview_multiview_20261203/REPORT.md) |
 | [refactor-info-filter-hub](changes/refactor-info-filter-hub/tasks.md) | 17/18 | 批次 1 已实施，60 项专项通过，三个受影响目录对照起点零新增失败。任务 5.4 待真实窗口和双屏验收及远端操作授权。 [CUSTOM-143](../docs/custom_changes/2026-12-03-refactor-info-filter-hub.md) · [验证记录](../reports/info_filter_hub_20261203/REPORT.md) |
 | [retire-corner-brackets](changes/retire-corner-brackets/tasks.md) | 14/15 | 四角括号框退役已在本地实施并验证（`3dbf74aa`），目录回归零新增失败。任务 5.5 的远端操作待授权。 [CUSTOM-141](../docs/custom_changes/2026-12-03-retire-corner-brackets.md) |
