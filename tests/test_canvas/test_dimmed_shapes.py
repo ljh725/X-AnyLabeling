@@ -142,37 +142,16 @@ def _render(canvas):
     return image
 
 
-def test_corner_brackets_leave_middle_blank_and_keep_full_edge_hit(canvas):
+@pytest.mark.parametrize("show_masks", [False, True])
+def test_unselected_rectangle_draws_all_four_edges(canvas, show_masks):
     target = rectangle("target", (30, 60, 150, 160), "lime")
-    canvas.shapes = [target]
-    canvas.show_masks = True
-    canvas.set_rectangle_edge_enabled(True)
-    canvas.set_corner_brackets_enabled(True)
+    canvas.load_shapes([target])
+    canvas.show_masks = show_masks
+    canvas.mask_opacity = 96
     image = _render(canvas)
-    assert image.pixelColor(39, 60).green() > 0
-    assert image.pixelColor(90, 60) == QtGui.QColor("black")
-    assert image.pixelColor(90, 90) == QtGui.QColor("black")
-
-    send(canvas, QtCore.QEvent.Type.MouseMove, (90, 61))
-    assert canvas.h_shape is target
-    assert canvas._hover_rect_edge == (target, "top")
-    assert _render(canvas).pixelColor(90, 60) != QtGui.QColor("black")
-    canvas.select_shapes([target])
-    send(canvas, QtCore.QEvent.Type.MouseMove, (180, 180))
-    assert _render(canvas).pixelColor(90, 60) != QtGui.QColor("black")
-
-
-@pytest.mark.parametrize(
-    ("span", "expected"),
-    [(10, 4.2), (30, 6), (100, 18), (250, 28)],
-)
-def test_rectangle_corner_arms_are_clamped(canvas, span, expected):
-    target = rectangle("target", (2, 3, 2 + span, 3 + span), "lime")
-    target.scale = 1
-    path = target._rectangle_brackets()
-    assert path.elementAt(0).x - 2 == pytest.approx(expected)
-    assert path.elementAt(2).y - 3 == pytest.approx(expected)
-    assert path.boundingRect() == target.bounding_rect()
+    for point in [(90, 60), (150, 110), (90, 160), (30, 110)]:
+        assert image.pixelColor(*point).green() > 200
+    assert image.pixelColor(90, 110).green() == (96 if show_masks else 0)
 
 
 def test_spotlight_follows_hover_locks_selection_and_preserves_filter(canvas):
@@ -314,23 +293,19 @@ def test_normal_delete_does_not_leave_an_obsolete_spotlight(canvas):
     assert canvas._overlay_visible(second)
 
 
-def test_corner_brackets_stay_bracketed_when_dimmed_by_filter_or_spotlight(
-    canvas,
-):
+def test_dimmed_rectangles_draw_all_four_edges_with_filter_and_spotlight(canvas):
     focus = rectangle("focus", (10, 20, 70, 80), "lime")
     other = rectangle("other", (90, 20, 190, 100), "red")
     filtered = rectangle("filtered", (10, 110, 110, 190), "red")
     canvas.load_shapes([focus, other, filtered])
     canvas.set_dimmed_shapes({filtered})
-    canvas.set_corner_brackets_enabled(True)
     canvas.set_hover_spotlight_enabled(True)
     send(canvas, QtCore.QEvent.Type.MouseMove, (40, 50))
     assert canvas.h_shape is focus
 
-    image = QtGui.QImage(200, 200, QtGui.QImage.Format.Format_RGB32)
-    canvas.render(image)
+    image = _render(canvas)
     assert image.pixelColor(40, 20).green() > 200
-    assert 10 <= image.pixelColor(95, 20).red() <= 46
-    assert image.pixelColor(140, 20) == QtGui.QColor("black")
-    assert 10 <= image.pixelColor(15, 110).red() <= 46
-    assert image.pixelColor(60, 110) == QtGui.QColor("black")
+    for point in [(140, 20), (190, 60), (140, 100), (90, 60)]:
+        assert 10 <= image.pixelColor(*point).red() <= 46
+    for point in [(60, 110), (110, 150), (60, 190), (10, 150)]:
+        assert 10 <= image.pixelColor(*point).red() <= 46

@@ -5390,10 +5390,6 @@ Reset the label as {}.</source>
         <translation>筛选显示方式</translation>
     </message>
     <message>
-        <source>Corner Brackets</source>
-        <translation>四角括号框</translation>
-    </message>
-    <message>
         <source>Hover Spotlight</source>
         <translation>悬停聚光灯</translation>
     </message>

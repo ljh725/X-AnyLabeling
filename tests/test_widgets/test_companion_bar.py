@@ -309,27 +309,61 @@ def test_new_drawing_is_exempt_under_inverted_label_and_group_filters(
 
 def test_inspection_actions_are_shared_and_restore_on_restart(open_window):
     window, view = open_window()
-    assert not view.corner_brackets_action.isChecked()
-    assert not view.hover_spotlight_action.isChecked()
+    action = view.hover_spotlight_action
+    assert action in view.menus.view.actions()
+    assert not action.isChecked()
     view.detach_to_companion_bar()
-    controls = {
-        button.defaultAction(): button
+    [button] = [
+        button
         for button in view._companion_bar.filter_bar.findChildren(QtWidgets.QToolButton)
-        if button.defaultAction() is not None
-    }
-    view.corner_brackets_action.trigger()
-    assert controls[view.corner_brackets_action].isChecked()
-    controls[view.hover_spotlight_action].click()
-    assert view.hover_spotlight_action.isChecked()
-    assert view.canvas.corner_brackets_enabled
+        if button.defaultAction() is action
+    ]
+    assert not button.icon().isNull()
+    action.trigger()
+    assert button.isChecked()
+    assert view.canvas.hover_spotlight_enabled
+    button.click()
+    assert not action.isChecked()
+    assert not view.canvas.hover_spotlight_enabled
+    button.click()
+    assert action.isChecked()
     assert view.canvas.hover_spotlight_enabled
     assert window.close()
 
     _, reopened = open_window()
-    assert reopened.corner_brackets_action in reopened.menus.view.actions()
     assert reopened.hover_spotlight_action in reopened.menus.view.actions()
-    assert reopened.canvas.corner_brackets_enabled
+    assert reopened.hover_spotlight_action.isChecked()
     assert reopened.canvas.hover_spotlight_enabled
+
+
+def test_retired_corner_brackets_setting_is_ignored(open_window):
+    settings = QtCore.QSettings("anylabeling", "anylabeling")
+    corner_key = "dense_visual_inspection/corner_brackets"
+    spotlight_key = "dense_visual_inspection/hover_spotlight"
+    settings.setValue(corner_key, True)
+    settings.setValue(spotlight_key, True)
+    settings.sync()
+
+    window, view = open_window()
+    assert QtWidgets.QApplication.activeModalWidget() is None
+    assert view.hover_spotlight_action.isChecked()
+    assert view.canvas.hover_spotlight_enabled
+    view.detach_to_companion_bar()
+    retired_labels = {"Corner Brackets", "四角括号框"}
+    menu_items = view.menus.view.actions()
+    buttons = view._companion_bar.filter_bar.findChildren(QtWidgets.QToolButton)
+    assert retired_labels.isdisjoint(item.text() for item in menu_items)
+    assert retired_labels.isdisjoint(button.text() for button in buttons)
+    [spotlight] = [
+        button
+        for button in buttons
+        if button.defaultAction() is view.hover_spotlight_action
+    ]
+    assert spotlight.isChecked()
+    assert window.close()
+    settings.sync()
+    assert settings.value(corner_key, False, type=bool)
+    assert settings.value(spotlight_key, False, type=bool)
 
 
 def test_overlap_delete_updates_labels_and_undo_history(open_window):

@@ -237,7 +237,6 @@ def test_hovered_edge_in_overlap_selects_or_resizes_only_hovered_box(
     target = canvas.shapes[0]
     neighbor = _make_rectangle("neighbor", 150, 100, 242, 200)
     canvas.load_shapes([target, neighbor])
-    canvas.set_corner_brackets_enabled(True)
     canvas.set_hover_spotlight_enabled(True)
     original = bounds(target), bounds(neighbor)
     undo_count = len(canvas.shapes_backups)

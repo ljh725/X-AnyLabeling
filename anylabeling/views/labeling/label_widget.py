@@ -2730,12 +2730,6 @@ class LabelingWidget(LabelDialog):
         )
         self.menus.view.addAction(self.rectangle_edge_action)
         self.menus.view.addAction(show_digit_shortcuts)
-        self.corner_brackets_action = self._add_inspection_view_action(
-            self.tr("Corner Brackets"),
-            "corner_brackets",
-            self.canvas.set_corner_brackets_enabled,
-            icon="scan",
-        )
         self.hover_spotlight_action = self._add_inspection_view_action(
             self.tr("Hover Spotlight"),
             "hover_spotlight",

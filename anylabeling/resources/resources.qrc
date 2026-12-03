@@ -241,7 +241,6 @@
         <file>images/toolbar/waypoints.svg</file>
         <file>images/toolbar/link.svg</file>
         <file>images/toolbar/square-dashed-mouse-pointer.svg</file>
-        <file>images/toolbar/scan.svg</file>
         <file>images/toolbar/spotlight.svg</file>
     </qresource>
     <qresource prefix="/languages">

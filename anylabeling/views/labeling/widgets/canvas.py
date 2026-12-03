@@ -267,7 +267,6 @@ class Canvas(
         self.pixmap = QtGui.QPixmap()
         self.visible = {}
         self.dimmed_shapes: set[Shape] = set()
-        self.corner_brackets_enabled = False
         self.hover_spotlight_enabled = False
         self._overlap_pointer = None
         self._overlap_cycle_anchor = None
@@ -1412,11 +1411,6 @@ class Canvas(
             *(shape for shape in ordered if shape is not rectangle),
         ]
 
-    def set_corner_brackets_enabled(self, enabled):
-        """Show corner strokes on unfocused rectangles in the canvas."""
-        self.corner_brackets_enabled = bool(enabled)
-        self.update()
-
     def set_hover_spotlight_enabled(self, enabled):
         """Set the temporary hover and selection spotlight."""
         self.hover_spotlight_enabled = bool(enabled)
@@ -1448,16 +1442,6 @@ class Canvas(
     def _spotlight_dimmed(self, shape):
         focus = self._spotlight_focus()
         return bool(focus) and shape not in focus
-
-    def _uses_corner_brackets(self, shape):
-        return (
-            self.corner_brackets_enabled
-            and shape.shape_type == "rectangle"
-            and len(shape.points) in (2, 4)
-            and shape.is_closed()
-            and not shape.selected
-            and shape is not self.h_shape
-        )
 
     def _clear_overlap_cycle(self):
         if self._overlap_cycle_shape is not None:
@@ -5556,11 +5540,7 @@ class Canvas(
                 and shape.visible
                 and self.visible.get(shape, True)
             ):
-                shape.paint(
-                    painter,
-                    dimmed=True,
-                    corner_brackets=self.corner_brackets_enabled,
-                )
+                shape.paint(painter, dimmed=True)
 
     def paintEvent(self, event):  # noqa: C901
         """Paint event for canvas"""
@@ -5711,10 +5691,6 @@ class Canvas(
                     shape, self.h_shape
                 ):
                     continue
-                if shape is not preview_target and self._uses_corner_brackets(
-                    shape
-                ):
-                    continue
                 # Shapes under live brush editing render their own overlay.
                 if getattr(shape, "_brush_using_mask", False):
                     continue
@@ -5844,7 +5820,6 @@ class Canvas(
                     shape.paint(
                         p,
                         self.shape_opacity,
-                        corner_brackets=self.corner_brackets_enabled,
                         outline_path=(
                             preview_outline
                             if shape is preview_target

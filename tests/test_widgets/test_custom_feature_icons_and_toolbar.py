@@ -61,7 +61,6 @@ def test_custom_lucide_icons_load(qt_application):
         "link",
         "square-dashed-mouse-pointer",
         "keyboard",
-        "scan",
         "spotlight",
     )
     for name in icon_names:
@@ -135,7 +134,6 @@ def test_custom_feature_menu_icons_and_group_consistency(open_window):
         only_selected_action,
         view.rectangle_edge_action,
         view.actions.show_digit_shortcuts,
-        view.corner_brackets_action,
         view.hover_spotlight_action,
         view.companion_bar_action,
     ):
