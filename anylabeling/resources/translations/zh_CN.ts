@@ -3534,6 +3534,10 @@ Continue?</source>
 </context><context>
     <name>LabelingWidget</name>
     <message>
+        <source>Info &amp; Filter Hub</source>
+        <translation>信息与筛选中心</translation>
+    </message>
+    <message>
         <source>(Unlabeled)</source>
         <translation>（未命名）</translation>
     </message>
@@ -12095,9 +12099,110 @@ Response preview:
 </context>
 <context>
     <name>FilterBar</name>
+    <message>
+        <source>Dataset Overview</source>
+        <translation>数据集总览</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Group ID</source>
+        <translation>组号</translation>
+    </message>
+    <message>
+        <source>Invert Filter Result</source>
+        <translation>反选筛选结果</translation>
+    </message>
+    <message>
+        <source>Clear Filters</source>
+        <translation>清除筛选</translation>
+    </message>
+    <message>
+        <source>Number of columns</source>
+        <translation>列数</translation>
+    </message>
+    <message>
+        <source>1 column</source>
+        <translation>1 列</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n columns</source>
+        <translation><numerusform>%n 列</numerusform></translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
     <message numerus="yes">
         <source>%n selected</source>
         <translation><numerusform>已选 %n 类</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>CompanionBarWindow</name>
+    <message>
+        <source>Info &amp; Filter Hub</source>
+        <translation>信息与筛选中心</translation>
+    </message>
+    <message>
+        <source>Objects {objects} · {categories} classes · {groups} groups · Selected {selected}</source>
+        <translation>对象 {objects} · {categories}类 · {groups}组 · 已选 {selected}</translation>
+    </message>
+    <message>
+        <source>Operations</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Statistics</source>
+        <translation>统计</translation>
+    </message>
+    <message>
+        <source>Selection Statistics</source>
+        <translation>当前选区统计</translation>
+    </message>
+    <message>
+        <source>No objects selected</source>
+        <translation>未选中对象</translation>
+    </message>
+    <message>
+        <source>Selected {count}</source>
+        <translation>已选 {count} 个</translation>
+    </message>
+</context>
+<context>
+    <name>ImageStatsPanel</name>
+    <message>
+        <source>Image Statistics</source>
+        <translation>单图统计</translation>
+    </message>
+    <message>
+        <source>No objects in current image</source>
+        <translation>当前图片无标注对象</translation>
+    </message>
+    <message>
+        <source>Group ID</source>
+        <translation>组号</translation>
+    </message>
+    <message>
+        <source>Ungrouped</source>
+        <translation>未分组</translation>
+    </message>
+</context>
+<context>
+    <name>ImageStatsTableModel</name>
+    <message>
+        <source>Category</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Total</source>
+        <translation>总数</translation>
+    </message>
+    <message>
+        <source>Image shape totals</source>
+        <translation>全图形状总计</translation>
     </message>
 </context>
 <context>

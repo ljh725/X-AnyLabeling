@@ -186,6 +186,7 @@ class TestFilterApplication(unittest.TestCase):
             _active_label_filters={label} if label else set(),
             _shape_filter_mode=FILTER_MODE_HIDE,
             _temp_exempt_shapes=set(),
+            _stats_filter=None,
             _config={},
             label_list=items,
             gid_filter_combobox=SimpleNamespace(
@@ -200,6 +201,7 @@ class TestFilterApplication(unittest.TestCase):
         host._sync_invert_filter_actions = Mock()
         host._sync_filter_menus = Mock()
         host._update_shape_filter_status = Mock()
+        host._schedule_hub_stats_refresh = Mock()
         host.sync_calls = []
         host._sync_label_list_visibility = (
             lambda predicate, **kwargs: host.sync_calls.append(predicate)

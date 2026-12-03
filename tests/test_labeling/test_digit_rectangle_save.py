@@ -381,6 +381,7 @@ def test_last_label_reuse_cannot_override_digit_binding(window, tmp_path):
 class _NewShapeHost:
     """Minimal double that drives the real ``LabelingWidget.new_shape``."""
 
+    _stats_filter = None
     _add_drawn_shape = LabelingWidget._add_drawn_shape
     _exempt_new_shape_from_filter = LabelingWidget._exempt_new_shape_from_filter
 

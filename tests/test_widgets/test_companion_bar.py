@@ -7,6 +7,7 @@ from PyQt6.QtCore import Qt
 from anylabeling.config import get_config
 from anylabeling.resources import resources
 from anylabeling.views.labeling.shape import Shape
+from anylabeling.views.labeling.widgets import companion_bar
 from anylabeling.views.labeling.widgets.companion_bar import _usable_geometry
 from anylabeling.views.mainwindow import MainWindow
 
@@ -109,7 +110,7 @@ def test_detach_and_return_live_panels(open_window, qt_application):
     assert view.description_dock.isHidden()
     assert view.file_search.text() == "original search"
     assert view.file_search.window() is window
-    assert not window.settings.value("companion_bar/open", type=bool)
+    assert not window.settings.value("info_filter_hub/open", type=bool)
 
 
 def test_menu_preserves_collapsed_sidebar_and_hidden_status(open_window):
@@ -426,6 +427,266 @@ def _weights(splitter):
     return [size / total for size in sizes]
 
 
+@pytest.mark.parametrize("chinese", [False, True])
+def test_hub_name_and_old_settings(open_window, qt_application, chinese):
+    settings = QtCore.QSettings("anylabeling", "anylabeling")
+    geometry = QtWidgets.QWidget()
+    geometry.setGeometry(35, 40, 520, 410)
+    settings.setValue("companion_bar/open", True)
+    settings.setValue("companion_bar/geometry", geometry.saveGeometry())
+    settings.setValue("companion_bar/column_count", 3)
+    translator = QtCore.QTranslator()
+    if chinese:
+        assert translator.load(":/languages/translations/zh_CN.qm")
+        assert qt_application.installTranslator(translator)
+    try:
+        window, view = open_window()
+        assert view._companion_bar is None
+        expected_name = "信息与筛选中心" if chinese else "Info & Filter Hub"
+        assert view.companion_bar_action in view.menus.view.actions()
+        assert view.companion_bar_action.text().replace("&&", "&") == expected_name
+        assert view.companion_bar_button.toolTip() == expected_name
+        view.companion_bar_action.trigger()
+        bar = view._companion_bar
+        expected = companion_bar._center_on_screen(
+            QtCore.QSize(1150, 720), window.screen().availableGeometry()
+        )
+        assert bar.windowTitle() == expected_name
+        assert bar.size() == expected.size()
+        assert bar.filter_bar.columns.currentData() == 2
+        assert settings.value("companion_bar/open", type=bool)
+        assert bar.filter_bar.overview.text() == ("数据集总览" if chinese else "Dataset Overview")
+        if chinese:
+            assert bar.summary.text() == "对象 0 · 0类 · 0组 · 已选 0"
+            assert bar.image_stats_panel.empty.text() == "当前图片无标注对象"
+            assert bar.selection_heading.text() == "未选中对象"
+    finally:
+        if chinese:
+            qt_application.removeTranslator(translator)
+
+
+def _show_hub_statistics(view, app):
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    bar.resize(950, 700)
+    app.processEvents()
+    bar.mode_tabs.setCurrentIndex(1)
+    app.processEvents()
+    return bar
+
+
+def _click_stats_cell(table, row, column):
+    index = table.model().index(row, column)
+    table.scrollTo(index)
+    QtTest.QTest.mouseClick(table.viewport(), Qt.MouseButton.LeftButton, pos=table.visualRect(index).center())
+
+
+def test_hub_matrix_summary_and_filter_lifecycle(open_window, qt_application, tmp_path):
+    _, view = open_window()
+    image = QtGui.QImage(80, 80, QtGui.QImage.Format.Format_RGB32)
+    image.fill(Qt.GlobalColor.white)
+    first = str(tmp_path / "first.png")
+    second = str(tmp_path / "second.png")
+    assert image.save(first) and image.save(second)
+    assert view.load_file(first)
+    car, person, other = _shape("car", 1), _shape("person", 500), _shape("person", None)
+    car.shape_type = person.shape_type = "polygon"
+    for shape in (car, person):
+        shape.points.append(QtCore.QPointF(15, 6))
+    view.load_shapes([car, person, other])
+    bar = _show_hub_statistics(view, qt_application)
+    panel = bar.image_stats_panel
+    table = panel.table
+    model = table.model()
+    assert model.shape_types == ("polygon", "rectangle")
+    assert model.index(0, 0).data() == "person"
+    assert model.index(0, 1).data() == 2
+    assert model.index(2, 0).data() == "Image shape totals"
+    assert model.index(2, 2).data() == 2
+    assert [panel.group_list.item(i).text() for i in range(panel.group_list.count())] == ["#1: 1", "#500: 1", "Ungrouped: 1"]
+    assert bar.summary.text() == "Objects 3 · 2 classes · 2 groups · Selected 0"
+
+    _click_stats_cell(table, 0, 0)
+    assert model.index(0, 0).data(Qt.ItemDataRole.BackgroundRole) is not None
+    assert bar.filter_bar.clear.isEnabled()
+    assert not bar.filter_bar.invert.isEnabled()
+    _click_stats_cell(table, 0, 0)
+    assert not bar.filter_bar.clear.isEnabled()
+
+    for row, expected in [(1, [person]), (2, [other])]:
+        item = panel.group_list.item(row)
+        point = panel.group_list.visualItemRect(item).center()
+        QtTest.QTest.mouseClick(panel.group_list.viewport(), Qt.MouseButton.LeftButton, pos=point)
+        assert [s for s in view.canvas.shapes if view.canvas.is_visible(s)] == expected
+        assert item.background().style() != Qt.BrushStyle.NoBrush
+    bar.filter_bar.clear.click()
+
+    view.set_active_label_filters({"car"})
+    bar.filter_bar.invert.click()
+    _click_stats_cell(table, 2, 2)
+    qt_application.processEvents()
+    assert [s for s in view.canvas.shapes if view.canvas.is_visible(s)] == [person]
+    assert view._active_label_filters == {"car"}
+    assert view.canvas.is_dimmed(car) and view.canvas.is_dimmed(other)
+    view.canvas.select_shapes([person])
+    bar.mode_tabs.setCurrentIndex(0)
+    assert bar.summary.isVisible()
+    assert bar.summary.text() == "Objects 1/3 · 2 classes · 2 groups · Selected 1"
+
+    # The existing QAction owns both entry points, including enabled state.
+    assert view.actions.overview in view.menus.view.actions()
+    calls = []
+    view.actions.overview.triggered.disconnect()
+    view.actions.overview.triggered.connect(lambda: calls.append(True))
+    view.actions.overview.setEnabled(False)
+    assert not bar.filter_bar.overview.isEnabled()
+    view.actions.overview.setEnabled(True)
+    bar.filter_bar.overview.click()
+    assert calls == [True]
+    bar.filter_bar.clear.click()
+    qt_application.processEvents()
+    assert not view.has_active_stats_filter() and not view._active_label_filters
+    assert bar.summary.text() == "Objects 3 · 2 classes · 2 groups · Selected 1"
+
+    bar.mode_tabs.setCurrentIndex(1)
+    _click_stats_cell(table, 0, 2)
+    assert view.has_active_stats_filter()
+    view.set_active_label_filters({"person"})
+    assert view.load_file(second)
+    qt_application.processEvents()
+    assert not view.has_active_stats_filter()
+    assert view._active_label_filters == {"person"}
+    assert panel.empty.isVisible()
+    assert model.rowCount() == 0
+
+
+def test_hub_stats_refresh_after_edits_and_history(open_window, qt_application):
+    _, view = open_window()
+    bar = _show_hub_statistics(view, qt_application)
+    panel = bar.image_stats_panel
+    assert panel.empty.isVisible()
+    assert bar.selection_heading.text() == "No objects selected"
+    original = _shape("cat", 1)
+    view.load_shapes([original])
+    qt_application.processEvents()
+    assert panel.model.index(0, 0).data() == "cat"
+    assert not view._hub_stats_timer.isActive()
+    original.points[0] += QtCore.QPointF(1, 0)
+    view.canvas.shape_moved.emit()
+    assert not view._hub_stats_timer.isActive()
+    view._apply_field_patch([original], {"label": "dog", "group_id": 500}, {"label", "group_id"})
+    qt_application.processEvents()
+    assert panel.model.index(0, 0).data() == "dog"
+    assert panel.group_list.item(0).text() == "#500: 1"
+    view.undo_shape_edit()
+    qt_application.processEvents()
+    assert panel.model.index(0, 0).data() == "cat"
+    assert panel.group_list.item(0).text() == "#1: 1"
+    view.redo_shape_edit()
+    qt_application.processEvents()
+    assert panel.model.index(0, 0).data() == "dog"
+    assert panel.group_list.item(0).text() == "#500: 1"
+
+
+def test_hub_debounces_large_images(open_window, qt_application, monkeypatch):
+    _, view = open_window()
+    bar = _show_hub_statistics(view, qt_application)
+    refreshes = []
+    render = bar.set_image_stats
+
+    def record(stats):
+        refreshes.append(stats.total_count)
+        render(stats)
+
+    monkeypatch.setattr(bar, "set_image_stats", record)
+    shapes = [_shape("cat", 1) for _ in range(501)]
+    view.load_shapes(shapes, record_history=False)
+    view._schedule_hub_stats_refresh()
+    view._schedule_hub_stats_refresh()
+    assert view._hub_stats_timer.interval() == 50
+    assert refreshes == []
+    emitted = QtTest.QSignalSpy(view._hub_stats_timer.timeout)
+    assert emitted.wait(1000)
+    assert refreshes == [501]
+    view.reset_state()
+    assert view._hub_stats_timer.interval() == 0
+    qt_application.processEvents()
+    assert refreshes == [501, 0]
+
+
+def test_hub_keeps_complete_selection_and_restores_status(open_window, qt_application):
+    _, view = open_window()
+    shapes = [_shape(f"class {i}", None) for i in range(8)]
+    shapes += [_shape("class 7", None), _shape("class 6", None), _shape("class 7", None)]
+    view.load_shapes(shapes)
+    bar = _show_hub_statistics(view, qt_application)
+    assert not bar.status_bar.findChildren(QtWidgets.QLabel)
+    assert bar.selection_heading.text() == "No objects selected"
+    view.canvas.select_shapes(shapes)
+    assert view.selection_stats_status.isHidden()
+    assert bar.selection_heading.text() == "Selected 11"
+    assert [bar.selection_rows.item(i).text() for i in range(bar.selection_rows.count())] == [
+        "class 7: 3", "class 6: 2", *(f"class {i}: 1" for i in range(6)),
+    ]
+    assert bar.summary.text().endswith("Selected 11")
+    bar.close()
+    assert view.selection_stats_status.isVisible()
+    assert "class 6" not in view.selection_stats_status.text()
+    assert "class 7: 3" in view.selection_stats_status.toolTip()
+
+
+def test_hub_layout_hysteresis_and_restart(open_window, qt_application):
+    window, view = open_window()
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    bar.resize(1150, 720)
+    qt_application.processEvents()
+    ops, stats = bar.ops_container, bar.stats_container
+    assert bar.outer_splitter.widget(0) is ops
+    assert bar.outer_splitter.widget(1) is stats
+    bar.outer_splitter.setSizes([700, 300])
+    bar.splitter.setSizes([54, 46, 0])
+    weights = _weights(bar.outer_splitter)
+    inner = _weights(bar.splitter)
+    assert weights == pytest.approx([0.7, 0.3], abs=0.02)
+    for width, mode in [(981, "wide"), (980, "compact"), (1019, "compact"), (1020, "wide")]:
+        bar.resize(width, 720)
+        qt_application.processEvents()
+        assert bar._layout_mode == mode
+        if mode == "compact":
+            assert bar.mode_tabs.widget(0) is ops and bar.mode_tabs.widget(1) is stats
+            bar.mode_tabs.setCurrentIndex(1)
+        else:
+            assert bar.outer_splitter.widget(0) is ops and bar.outer_splitter.widget(1) is stats
+    assert _weights(bar.outer_splitter) == pytest.approx(weights, abs=0.02)
+    assert _weights(bar.splitter) == pytest.approx(inner, abs=0.02)
+
+    bar.resize(975, 650)
+    qt_application.processEvents()
+    assert bar.mode_tabs.currentIndex() == 1
+    assert window.close()
+    _, reopened = open_window()
+    restored = reopened._companion_bar
+    assert restored._layout_mode == "compact"
+    assert restored.mode_tabs.currentIndex() == 1
+    restored.resize(1150, 720)
+    qt_application.processEvents()
+    assert _weights(restored.outer_splitter) == pytest.approx(weights, abs=0.02)
+
+
+@pytest.mark.parametrize("width, mode", [(790, "compact"), (999, "compact"), (1000, "wide")])
+def test_hub_initial_layout_uses_clamped_width(open_window, monkeypatch, width, mode):
+    center = companion_bar._center_on_screen
+    available = QtCore.QRect(0, 0, width + 32, 660)
+    monkeypatch.setattr(companion_bar, "_center_on_screen", lambda size, _: center(size, available))
+    _, view = open_window()
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    assert bar.size() == QtCore.QSize(width, 608)
+    assert available.contains(bar.geometry())
+    assert bar._layout_mode == mode
+
+
 def test_column_modes_preserve_visibility_and_splitter_sizes(
     open_window, qt_application
 ):
@@ -561,10 +822,10 @@ def test_main_close_restores_companion(
     geometry = bar.geometry()
     assert window.close()
     assert view._companion_bar is None
-    assert window.settings.value("companion_bar/open", type=bool)
+    assert window.settings.value("info_filter_hub/open", type=bool)
     if disconnected:
         window.settings.setValue(
-            "companion_bar/screen", "Disconnected monitor"
+            "info_filter_hub/screen", "Disconnected monitor"
         )
     restarted, reopened = open_window()
     bar = reopened._companion_bar
@@ -627,7 +888,7 @@ def test_save_layout_handles_missing_screen(open_window, monkeypatch):
     bar = view._companion_bar
     monkeypatch.setattr(bar, "screen", lambda: None)
     bar.save_layout()
-    assert view.settings.value("companion_bar/column_count", type=int) == 2
+    assert view.settings.value("info_filter_hub/column_count", type=int) == 2
 
 
 def test_escape_reaches_labeling_widget_and_ambiguous_shortcut_falls_through(

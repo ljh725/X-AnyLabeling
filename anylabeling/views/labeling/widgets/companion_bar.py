@@ -3,7 +3,9 @@
 from PyQt6 import QtCore, QtGui, QtWidgets
 from PyQt6.QtCore import Qt
 
-_SETTINGS = "companion_bar"
+from ..shape_filter import StatsFilterCriteria
+
+_SETTINGS = "info_filter_hub"
 _PANEL_COLUMNS = {
     1: (
         (
@@ -122,7 +124,15 @@ class FilterBar(QtWidgets.QWidget):
             self.mode.addItem(title, mode)
         self.invert = QtWidgets.QCheckBox(self.tr("Invert Filter Result"))
         self.clear = QtWidgets.QPushButton(self.tr("Clear Filters"))
+        self.overview = QtWidgets.QPushButton(self.tr("Dataset Overview"))
+        self.overview.clicked.connect(view.actions.overview.trigger)
+        view.actions.overview.changed.connect(self._sync_overview)
+        self._sync_overview()
         self.filter_status = QtWidgets.QLabel()
+        self.filter_status.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred,
+        )
         self.columns = QtWidgets.QComboBox()
         self.columns.setAccessibleName(self.tr("Number of columns"))
 
@@ -149,10 +159,11 @@ class FilterBar(QtWidgets.QWidget):
         buttons.addWidget(self.invert)
         buttons.addWidget(self.clear)
         buttons.addStretch(1)
-        buttons.addWidget(self.columns)
-        layout.addLayout(buttons, 1, 0, 1, 4)
+        layout.addLayout(buttons, 1, 0, 1, 5)
         layout.addWidget(self.mode, 2, 0, 1, 2)
         layout.addWidget(self.filter_status, 2, 2, 1, 2)
+        layout.addWidget(self.columns, 2, 4)
+        layout.addWidget(self.overview, 0, 4)
 
         for count in _PANEL_COLUMNS:
             self.columns.addItem(
@@ -174,6 +185,9 @@ class FilterBar(QtWidgets.QWidget):
         self.invert.toggled.connect(view.set_invert_shape_filter)
         self.clear.clicked.connect(view.clear_shape_filters)
         self.sync()
+
+    def _sync_overview(self):
+        self.overview.setEnabled(self._view.actions.overview.isEnabled())
 
     def sync(self):
         """Mirror the source options and selections without driving filters."""
@@ -202,25 +216,245 @@ class FilterBar(QtWidgets.QWidget):
             )
         status = view.shape_filter_status.text()
         self.filter_status.setText(status)
+        self.filter_status.setToolTip(status)
         self.filter_status.setVisible(bool(status))
         active = view._has_active_shape_filter()
         with QtCore.QSignalBlocker(self.invert):
             self.invert.setChecked(view._invert_shape_filter)
         self.invert.setEnabled(active)
-        self.clear.setEnabled(active)
+        self.clear.setEnabled(active or view.has_active_stats_filter())
+
+
+class ImageStatsTableModel(QtCore.QAbstractTableModel):
+    """Show the category and shape matrix with filterable cells."""
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.shape_types = ()
+        self.category_rows = ()
+        self.shape_type_totals = ()
+        self.active_filter = None
+
+    def set_stats(self, stats):
+        """Replace the matrix when its counts or columns change."""
+        if (
+            self.shape_types == stats.shape_types
+            and self.category_rows == stats.category_rows
+            and self.shape_type_totals == stats.shape_type_totals
+        ):
+            return
+        self.beginResetModel()
+        self.shape_types = stats.shape_types
+        self.category_rows = stats.category_rows
+        self.shape_type_totals = stats.shape_type_totals
+        self.endResetModel()
+
+    def set_active_filter(self, criteria):
+        """Repaint the matrix highlight when the active condition changes."""
+        if self.active_filter != criteria:
+            self.active_filter = criteria
+            if self.rowCount():
+                self.dataChanged.emit(
+                    self.index(0, 0),
+                    self.index(self.rowCount() - 1, self.columnCount() - 1),
+                    [
+                        Qt.ItemDataRole.BackgroundRole,
+                        Qt.ItemDataRole.ForegroundRole,
+                    ],
+                )
+
+    def rowCount(self, parent=QtCore.QModelIndex()):
+        """Include a total row when the image contains objects."""
+        return (
+            0
+            if parent.isValid() or not self.category_rows
+            else len(self.category_rows) + 1
+        )
+
+    def columnCount(self, parent=QtCore.QModelIndex()):
+        """Include category and total columns before the dynamic columns."""
+        return 0 if parent.isValid() else 2 + len(self.shape_types)
+
+    def headerData(
+        self, section, orientation, role=Qt.ItemDataRole.DisplayRole
+    ):
+        """Label the fixed columns and each shape type present in the image."""
+        if (
+            orientation == Qt.Orientation.Horizontal
+            and role == Qt.ItemDataRole.DisplayRole
+        ):
+            return (self.tr("Category"), self.tr("Total"), *self.shape_types)[
+                section
+            ]
+        return None
+
+    def criterion(self, row, column):
+        """Return the filter represented by a category, shape or matrix cell."""
+        shape_type = self.shape_types[column - 2] if column >= 2 else None
+        if row == len(self.category_rows):
+            return (
+                StatsFilterCriteria(shape_type=shape_type)
+                if shape_type
+                else None
+            )
+        label = self.category_rows[row].raw_label_key
+        return StatsFilterCriteria(
+            label=label, is_unlabeled=label is None, shape_type=shape_type
+        )
+
+    def data(self, index, role=Qt.ItemDataRole.DisplayRole):
+        """Provide counts and the palette colors of the active filter."""
+        if not index.isValid():
+            return None
+        row, column = index.row(), index.column()
+        if role == Qt.ItemDataRole.DisplayRole:
+            if row == len(self.category_rows):
+                return (
+                    self.tr("Image shape totals"),
+                    sum(self.shape_type_totals),
+                    *self.shape_type_totals,
+                )[column]
+            category = self.category_rows[row]
+            return (
+                category.display_label,
+                category.total,
+                *category.per_shape_type_counts,
+            )[column]
+        if (
+            self.active_filter is not None
+            and role
+            in (Qt.ItemDataRole.BackgroundRole, Qt.ItemDataRole.ForegroundRole)
+            and self.active_filter == self.criterion(row, column)
+        ):
+            palette = self.parent().palette()
+            return (
+                palette.highlight()
+                if role == Qt.ItemDataRole.BackgroundRole
+                else palette.highlightedText()
+            )
+        return None
+
+
+class ImageStatsPanel(QtWidgets.QGroupBox):
+    """Display the image matrix and a scrollable list of populated groups."""
+
+    filter_clicked = QtCore.pyqtSignal(object)
+
+    def __init__(self, parent):
+        super().__init__(parent)
+        self.setTitle(self.tr("Image Statistics"))
+        self.empty = QtWidgets.QLabel(self.tr("No objects in current image"))
+        self.empty.setWordWrap(True)
+        self.table = QtWidgets.QTableView()
+        self.model = ImageStatsTableModel(self.table)
+        self.table.setModel(self.model)
+        self.table.verticalHeader().hide()
+        self.table.setSelectionMode(
+            QtWidgets.QAbstractItemView.SelectionMode.NoSelection
+        )
+        self.table.setTextElideMode(Qt.TextElideMode.ElideRight)
+        header = self.table.horizontalHeader()
+        header.setSectionsClickable(True)
+        header.setSectionResizeMode(
+            QtWidgets.QHeaderView.ResizeMode.Interactive
+        )
+        header.setDefaultSectionSize(88)
+        header.resizeSection(0, 126)
+        self.table.clicked.connect(self._click_cell)
+        header.sectionClicked.connect(self._click_header)
+        self.group_caption = QtWidgets.QLabel(self.tr("Group ID"))
+        self.group_list = QtWidgets.QListWidget()
+        self.group_list.setFixedHeight(96)
+        self.group_list.setSelectionMode(
+            QtWidgets.QAbstractItemView.SelectionMode.NoSelection
+        )
+        self.group_list.itemClicked.connect(
+            lambda item: self.filter_clicked.emit(
+                item.data(Qt.ItemDataRole.UserRole)
+            )
+        )
+        self._group_counts = None
+        self._group_items = {}
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addWidget(self.empty)
+        layout.addWidget(self.table, 1)
+        layout.addWidget(self.group_caption)
+        layout.addWidget(self.group_list)
+        self._set_empty(True)
+
+    def _click_cell(self, index):
+        criteria = self.model.criterion(index.row(), index.column())
+        if criteria is not None:
+            self.filter_clicked.emit(criteria)
+
+    def _click_header(self, column):
+        if column >= 2:
+            self.filter_clicked.emit(
+                StatsFilterCriteria(
+                    shape_type=self.model.shape_types[column - 2]
+                )
+            )
+
+    def _set_empty(self, empty):
+        self.empty.setVisible(empty)
+        self.table.setVisible(not empty)
+        self.group_caption.setVisible(not empty)
+        self.group_list.setVisible(not empty)
+
+    def set_stats(self, stats):
+        """Update populated group rows and the category matrix."""
+        self._set_empty(not stats.total_count)
+        self.model.set_stats(stats)
+        counts = (stats.group_rows, stats.ungrouped_count)
+        if counts == self._group_counts:
+            return
+        self._group_counts = counts
+        self.group_list.clear()
+        self._group_items.clear()
+        for group_id, count in stats.group_rows:
+            self._add_group(
+                f"#{group_id}: {count}", StatsFilterCriteria(group_id=group_id)
+            )
+        if stats.ungrouped_count:
+            self._add_group(
+                f"{self.tr('Ungrouped')}: {stats.ungrouped_count}",
+                StatsFilterCriteria(ungrouped=True),
+            )
+        self.set_active_filter(self.model.active_filter)
+
+    def _add_group(self, text, criteria):
+        item = QtWidgets.QListWidgetItem(text, self.group_list)
+        item.setData(Qt.ItemDataRole.UserRole, criteria)
+        self._group_items[criteria] = item
+
+    def set_active_filter(self, criteria):
+        """Show the active matrix cell or group row independently of focus."""
+        previous = self._group_items.get(self.model.active_filter)
+        if previous is not None:
+            previous.setBackground(QtGui.QBrush())
+            previous.setForeground(QtGui.QBrush())
+        self.model.set_active_filter(criteria)
+        current = self._group_items.get(criteria)
+        if current is not None:
+            palette = self.group_list.palette()
+            current.setBackground(palette.highlight())
+            current.setForeground(palette.highlightedText())
 
 
 class CompanionBarWindow(QtWidgets.QWidget):
     """Arrange and persist the detached sidebar while its main window is open."""
 
     return_requested = QtCore.pyqtSignal()
+    stats_filter_clicked = QtCore.pyqtSignal(object)
     _recheck_screen = QtCore.pyqtSignal(bool)
 
     def __init__(self, view):
         main = view.window()
         super().__init__(main, Qt.WindowType.Window)
-        self.setWindowTitle(self.tr("Companion Bar"))
-        self.resize(820, 720)
+        self._layout_mode = None
+        self._switching_layout_mode = False
+        self.setWindowTitle(self.tr("Info & Filter Hub"))
+        self.resize(1150, 720)
         self._view = view
         self._settings = view.settings
         self._column_count = 0
@@ -231,8 +465,24 @@ class CompanionBarWindow(QtWidgets.QWidget):
         self._shortcut_timer.timeout.connect(self._shortcut_prefix.clear)
         self._visibility_timer = QtCore.QTimer(self, singleShot=True)
         self._visibility_timer.timeout.connect(self._update_column_visibility)
+        self._cached_outer_splitter_state = self._settings.value(
+            f"{_SETTINGS}/outer_splitter"
+        )
+        self._active_tab = self._settings.value(
+            f"{_SETTINGS}/active_tab", 0, type=int
+        )
+        if self._active_tab not in (0, 1):
+            self._active_tab = 0
 
         self.filter_bar = FilterBar(view, self)
+        self.summary = QtWidgets.QLabel()
+        self.summary.setTextFormat(Qt.TextFormat.PlainText)
+        self.summary.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Ignored,
+            QtWidgets.QSizePolicy.Policy.Preferred,
+        )
+        self._image_stats = None
+        self._selected_count = 0
         self.splitter = QtWidgets.QSplitter(Qt.Orientation.Horizontal)
         self.splitter.setChildrenCollapsible(False)
         self.columns = []
@@ -241,18 +491,46 @@ class CompanionBarWindow(QtWidgets.QWidget):
             column.setChildrenCollapsible(False)
             self.splitter.addWidget(column)
             self.columns.append(column)
+        self.ops_container = QtWidgets.QWidget()
+        ops_layout = QtWidgets.QVBoxLayout(self.ops_container)
+        ops_layout.setContentsMargins(0, 0, 0, 0)
+        ops_layout.addWidget(self.splitter)
+        self.stats_container = QtWidgets.QSplitter(Qt.Orientation.Vertical)
+        self.stats_container.setChildrenCollapsible(False)
+        self.image_stats_panel = ImageStatsPanel(self.stats_container)
+        self.image_stats_panel.filter_clicked.connect(
+            self.stats_filter_clicked
+        )
+        selection_panel = QtWidgets.QGroupBox(self.tr("Selection Statistics"))
+        self.selection_heading = QtWidgets.QLabel(
+            self.tr("No objects selected")
+        )
+        self.selection_rows = QtWidgets.QListWidget()
+        self.selection_rows.setSelectionMode(
+            QtWidgets.QAbstractItemView.SelectionMode.NoSelection
+        )
+        selection_layout = QtWidgets.QVBoxLayout(selection_panel)
+        selection_layout.addWidget(self.selection_heading)
+        selection_layout.addWidget(self.selection_rows, 1)
+        self.stats_container.addWidget(self.image_stats_panel)
+        self.stats_container.addWidget(selection_panel)
+        self.stats_container.setSizes([480, 180])
+
+        self.outer_splitter = QtWidgets.QSplitter(Qt.Orientation.Horizontal)
+        self.outer_splitter.setChildrenCollapsible(False)
+        self.mode_tabs = QtWidgets.QTabWidget()
+        self.mode_tabs.currentChanged.connect(self._remember_active_tab)
+        self._content = QtWidgets.QStackedWidget()
+        self._content.addWidget(self.outer_splitter)
+        self._content.addWidget(self.mode_tabs)
         self.status_bar = QtWidgets.QStatusBar()
-        self.selection_stats_status = QtWidgets.QLabel()
-        self.selection_stats_status.setTextFormat(Qt.TextFormat.PlainText)
-        self.selection_stats_status.setMinimumWidth(1)
-        self.status_bar.addPermanentWidget(self.selection_stats_status)
-        self.selection_stats_status.hide()
         self.status_bar.showMessage(main.statusBar().currentMessage())
         main.statusBar().messageChanged.connect(self.status_bar.showMessage)
 
         layout = QtWidgets.QVBoxLayout(self)
         layout.addWidget(self.filter_bar)
-        layout.addWidget(self.splitter, 1)
+        layout.addWidget(self.summary)
+        layout.addWidget(self._content, 1)
         layout.addWidget(self.status_bar)
 
         self._panels = self._take_sidebar_panels()
@@ -264,27 +542,132 @@ class CompanionBarWindow(QtWidgets.QWidget):
             )
         )
         geometry = self._settings.value(f"{_SETTINGS}/geometry")
-        if isinstance(geometry, QtCore.QByteArray):
-            self.restoreGeometry(geometry)
+        restored = isinstance(
+            geometry, QtCore.QByteArray
+        ) and self.restoreGeometry(geometry)
         app = QtWidgets.QApplication.instance()
         saved_screen = self._settings.value(
             f"{_SETTINGS}/screen", "", type=str
         )
-        self._ensure_on_screen(
-            force=bool(saved_screen)
-            and all(screen.name() != saved_screen for screen in app.screens())
-        )
+        if not restored and main.screen() is not None:
+            self.setGeometry(
+                _center_on_screen(
+                    self.size(), main.screen().availableGeometry()
+                )
+            )
+        else:
+            self._ensure_on_screen(
+                force=bool(saved_screen)
+                and all(
+                    screen.name() != saved_screen for screen in app.screens()
+                )
+            )
+        self._switch_layout_mode("wide" if self.width() >= 1000 else "compact")
         self._recheck_screen.connect(
             self._ensure_on_screen, Qt.ConnectionType.QueuedConnection
         )
         app.screenRemoved.connect(self._screen_removed)
         app.installEventFilter(self)
 
-    def set_selection_stats(self, text: str, tooltip: str) -> None:
-        """Mirror the current canvas selection in the permanent status area."""
-        self.selection_stats_status.setText(text)
-        self.selection_stats_status.setToolTip(tooltip)
-        self.selection_stats_status.setVisible(bool(text))
+    def set_image_stats(self, stats):
+        """Update the current-image panel and the persistent summary."""
+        self._image_stats = stats
+        self.image_stats_panel.set_stats(stats)
+        self._update_summary()
+
+    def set_selection_stats(self, rows):
+        """Display the complete current selection and update its summary count."""
+        self._selected_count = sum(count for _, count in rows)
+        self.selection_heading.setText(
+            self.tr("Selected {count}").format(count=self._selected_count)
+            if rows
+            else self.tr("No objects selected")
+        )
+        self.selection_rows.clear()
+        self.selection_rows.addItems(
+            [f"{label}: {count}" for label, count in rows]
+        )
+        self._update_summary()
+
+    def _update_summary(self):
+        stats = self._image_stats
+        if stats is None:
+            return
+        objects = (
+            f"{stats.visible_count}/{stats.total_count}"
+            if stats.filter_active
+            else stats.total_count
+        )
+        self.summary.setText(
+            self.tr(
+                "Objects {objects} · {categories} classes · {groups} groups · Selected {selected}"
+            ).format(
+                objects=objects,
+                categories=len(stats.category_rows),
+                groups=stats.valid_group_count,
+                selected=self._selected_count,
+            )
+        )
+        self.summary.setToolTip(self.summary.text())
+
+    def _remember_active_tab(self, index):
+        if not self._switching_layout_mode and index >= 0:
+            self._active_tab = index
+
+    def _cache_outer_splitter(self):
+        sizes = self.outer_splitter.sizes()
+        if len(sizes) == 2 and all(size > 0 for size in sizes):
+            self._cached_outer_splitter_state = self.outer_splitter.saveState()
+
+    def _switch_layout_mode(self, mode):
+        previous = self._layout_mode
+        if previous == "wide":
+            self._cache_outer_splitter()
+        if previous is not None and self.ops_container.isVisible():
+            self._save_splitters()
+        self._visibility_timer.stop()
+        focus = QtWidgets.QApplication.focusWidget()
+        self._switching_layout_mode = True
+        try:
+            self._layout_mode = mode
+            if mode == "wide":
+                while self.mode_tabs.count():
+                    self.mode_tabs.removeTab(0)
+                self.outer_splitter.addWidget(self.ops_container)
+                self.outer_splitter.addWidget(self.stats_container)
+                self.ops_container.show()
+                self.stats_container.show()
+                self._content.setCurrentWidget(self.outer_splitter)
+                state = self._cached_outer_splitter_state
+                if not isinstance(
+                    state, QtCore.QByteArray
+                ) or not self.outer_splitter.restoreState(state):
+                    self.outer_splitter.setSizes([690, 460])
+            else:
+                self.mode_tabs.addTab(
+                    self.ops_container, self.tr("Operations")
+                )
+                self.mode_tabs.addTab(
+                    self.stats_container, self.tr("Statistics")
+                )
+                self.mode_tabs.setCurrentIndex(self._active_tab)
+                self._content.setCurrentWidget(self.mode_tabs)
+            self._update_column_visibility()
+        finally:
+            self._switching_layout_mode = False
+        if focus is not None and focus.window() is self and focus.isVisible():
+            focus.setFocus()
+
+    def resizeEvent(self, event):
+        """Switch layout only when the width crosses a hysteresis threshold."""
+        super().resizeEvent(event)
+        if self._switching_layout_mode:
+            return
+        width = event.size().width()
+        if self._layout_mode == "wide" and width <= 980:
+            self._switch_layout_mode("compact")
+        elif self._layout_mode == "compact" and width >= 1020:
+            self._switch_layout_mode("wide")
 
     def _take_sidebar_panels(self):
         view = self._view
@@ -414,7 +797,8 @@ class CompanionBarWindow(QtWidgets.QWidget):
 
     def _save_splitters(self):
         for key, splitter in self._splitters():
-            self._settings.setValue(key, splitter.saveState())
+            if any(splitter.sizes()):
+                self._settings.setValue(key, splitter.saveState())
 
     def save_layout(self):
         """Persist geometry and the current mode before returning the panels."""
@@ -426,6 +810,14 @@ class CompanionBarWindow(QtWidgets.QWidget):
             f"{_SETTINGS}/column_count", self._column_count
         )
         self._save_splitters()
+        if self._layout_mode == "wide":
+            self._cache_outer_splitter()
+        if isinstance(self._cached_outer_splitter_state, QtCore.QByteArray):
+            self._settings.setValue(
+                f"{_SETTINGS}/outer_splitter",
+                self._cached_outer_splitter_state,
+            )
+        self._settings.setValue(f"{_SETTINGS}/active_tab", self._active_tab)
 
     def _ensure_on_screen(self, force=False):
         screens = QtGui.QGuiApplication.screens()
@@ -454,12 +846,17 @@ class CompanionBarWindow(QtWidgets.QWidget):
     def eventFilter(self, watched, event):
         """Track hidden panels and route labeling shortcuts from this window."""
         event_type = event.type()
-        if event_type in (
-            QtCore.QEvent.Type.ShowToParent,
-            QtCore.QEvent.Type.HideToParent,
-        ) and (
-            watched in self._panels.values()
-            or watched is self._view.scroll_area
+        if (
+            not self._switching_layout_mode
+            and event_type
+            in (
+                QtCore.QEvent.Type.ShowToParent,
+                QtCore.QEvent.Type.HideToParent,
+            )
+            and (
+                watched in self._panels.values()
+                or watched is self._view.scroll_area
+            )
         ):
             self._visibility_timer.start()
         if (

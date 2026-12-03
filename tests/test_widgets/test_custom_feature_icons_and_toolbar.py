@@ -161,10 +161,12 @@ def test_top_toolbar_custom_feature_buttons_placement(open_window):
         inspector_action,
     ]
 
-    # Companion bar widget action sits immediately before the separator
+    # The Hub widget action sits immediately before the separator.
     companion_widget_action = tool_items[-6]
     assert isinstance(companion_widget_action, QtWidgets.QWidgetAction)
     assert companion_widget_action.defaultWidget() is view.companion_bar_button
+    assert view.companion_bar_action.text() == "Info && Filter Hub"
+    assert view.companion_bar_button.toolTip() == "Info & Filter Hub"
 
     # Live ToolBar contains QToolButtons bound to all four actions
     toolbar_actions = view.tools.actions()

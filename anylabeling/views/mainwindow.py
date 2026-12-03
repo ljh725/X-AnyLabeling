@@ -67,7 +67,7 @@ class MainWindow(QMainWindow):
         )
         self._restore_window_geometry()
         self._restore_companion_on_show = self.settings.value(
-            "companion_bar/open", False, type=bool
+            "info_filter_hub/open", False, type=bool
         )
 
     def showEvent(self, event):

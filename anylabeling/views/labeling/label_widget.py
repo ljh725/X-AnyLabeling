@@ -62,6 +62,10 @@ from .correction_metrics.hooks import (
     metrics_pending_message,
     notify_metrics,
 )
+from .image_shape_stats import (
+    summarize_image_shapes,
+    summarize_selected_shapes,
+)
 from .logger import logger
 from .schema import IMAGE_TAGS_FIELD
 from .selection_category_stats import format_selection_category_stats
@@ -80,6 +84,7 @@ from .shape_filter import (
     VISIBILITY_DIMMED,
     VISIBILITY_HIDDEN,
     VISIBILITY_VISIBLE,
+    has_active_stats_filter,
     resolve_shape_display,
 )
 from .shared_view_state import SharedViewState, SharedViewStateStore
@@ -438,6 +443,11 @@ class LabelingWidget(LabelDialog):
         self._manually_hidden_shapes = set()
         self._invert_filter_actions = []
         self._companion_bar = None
+        self._stats_filter = None
+        self._hub_visible_count = 0
+        self._hub_stats_timer = QtCore.QTimer(self, singleShot=True)
+        self._hub_stats_timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self._hub_stats_timer.timeout.connect(self._refresh_hub_stats)
 
         self.brightness_contrast_processor = BrightnessContrastProcessor()
 
@@ -2736,13 +2746,16 @@ class LabelingWidget(LabelDialog):
             self.canvas.set_hover_spotlight_enabled,
             icon="spotlight",
         )
+        hub_title = self.tr("Info & Filter Hub")
         self.companion_bar_action = action(
-            self.tr("Companion Bar"),
+            hub_title.replace("&", "&&"),
             self.toggle_companion_bar,
             icon="monitor",
+            tip=hub_title,
             checkable=True,
         )
         self.menus.view.addAction(self.companion_bar_action)
+        self.menus.view.addAction(self.actions.overview)
         self._add_keypoint_display_actions()
         self._add_rectangle_center_display_actions()
 
@@ -2937,7 +2950,7 @@ class LabelingWidget(LabelDialog):
         self.companion_bar_button.setFixedSize(26, 26)
         self.companion_bar_button.setFocusPolicy(Qt.FocusPolicy.NoFocus)
         self.companion_bar_button.setAccessibleName(
-            self.companion_bar_action.text()
+            self.companion_bar_action.toolTip()
         )
         self.shortcuts_button = QtWidgets.QToolButton()
         self.shortcuts_button.setIcon(
@@ -3438,11 +3451,18 @@ class LabelingWidget(LabelDialog):
         self._companion_bar.return_requested.connect(
             self.attach_from_companion_bar
         )
+        self._companion_bar.stats_filter_clicked.connect(
+            self._toggle_stats_filter
+        )
         self.statusBar().hide()
         self.sidebar_toggle_button.setEnabled(False)
         self.companion_bar_action.setChecked(True)
-        self.settings.setValue("companion_bar/open", True)
+        self.settings.setValue("info_filter_hub/open", True)
+        self._hub_visible_count = sum(
+            map(self.canvas.is_visible, self._hub_image_shapes())
+        )
         self._update_selection_stats()
+        self._refresh_hub_stats()
         self._companion_bar.show()
         self.update_thumbnail_pixmap()
 
@@ -3452,7 +3472,8 @@ class LabelingWidget(LabelDialog):
         if bar is None:
             return
         bar.save_layout()
-        self.settings.setValue("companion_bar/open", exiting)
+        self.settings.setValue("info_filter_hub/open", exiting)
+        self._hub_stats_timer.stop()
         bar.return_panels()
         self.right_sidebar.setVisible(self._sidebar_was_visible)
         self.statusBar().setVisible(self._status_bar_was_visible)
@@ -3470,6 +3491,10 @@ class LabelingWidget(LabelDialog):
         self.sidebar_toggle_button.setEnabled(True)
         self.companion_bar_action.setChecked(False)
         self._companion_bar = None
+        if self._stats_filter is not None:
+            self._stats_filter = None
+            self._apply_shape_filter_visibility()
+        self._update_selection_stats()
         self.update_thumbnail_pixmap()
 
     def restore_navigator_state(self) -> None:
@@ -4353,6 +4378,8 @@ class LabelingWidget(LabelDialog):
             self.canvas_adjustment.set_status_enabled(False)
         self.compare_view_manager.reset()
         self._temp_exempt_shapes.clear()
+        self._stats_filter = None
+        self._hub_visible_count = 0
         self.selected_polygon_stack.clear()
         if not self._persist_label_filter_across_files:
             self._active_label_filters.clear()
@@ -4363,6 +4390,7 @@ class LabelingWidget(LabelDialog):
         self._update_selection_stats([])
         self._sync_invert_filter_actions()
         self.refresh_filter_menus()
+        self._schedule_hub_stats_refresh()
         self._update_select_toggle_button_tooltip()
 
     def toggle_select_all(self):
@@ -6049,7 +6077,8 @@ class LabelingWidget(LabelDialog):
             del blocker
 
     def clear_shape_filters(self):
-        """Reset the label, group and inversion before updating visibility."""
+        """Clear both filter sources and the filter bar's inversion."""
+        self._stats_filter = None
         self.set_label_filter_value("", block_signal=True)
         self.set_gid_filter_value("-1", block_signal=True)
         self.set_invert_shape_filter(False)
@@ -6833,6 +6862,14 @@ class LabelingWidget(LabelDialog):
     def _update_selection_stats(self, selected_shapes=None):
         if selected_shapes is None:
             selected_shapes = self.canvas.selected_shapes
+        if self._companion_bar is not None:
+            self.selection_stats_status.hide()
+            self._companion_bar.set_selection_stats(
+                summarize_selected_shapes(
+                    selected_shapes, unlabeled=self.tr("(Unlabeled)")
+                )
+            )
+            return
         text, tooltip = format_selection_category_stats(
             selected_shapes,
             unlabeled=self.tr("(Unlabeled)"),
@@ -6845,8 +6882,6 @@ class LabelingWidget(LabelDialog):
         self.selection_stats_status.setText(text)
         self.selection_stats_status.setToolTip(tooltip)
         self.selection_stats_status.setVisible(bool(text))
-        if self._companion_bar is not None:
-            self._companion_bar.set_selection_stats(text, tooltip)
 
     # React to canvas signals.
     def shape_selection_changed(self, selected_shapes):
@@ -7157,6 +7192,7 @@ class LabelingWidget(LabelDialog):
                 labels=self._active_label_filters,
                 gid=self.gid_filter_combobox.gid_box.currentText(),
                 invert=self._invert_shape_filter,
+                stats_filter=self._stats_filter,
             )
             == VISIBILITY_VISIBLE
         ):
@@ -7178,11 +7214,12 @@ class LabelingWidget(LabelDialog):
         self._apply_shape_filter_visibility()
 
     def _apply_shape_filter_visibility(self):
-        """Apply the combined label/group filter, invert and manual hides."""
+        """Apply the combined filters and record the fully visible shapes."""
         gid = self.gid_filter_combobox.gid_box.currentText()
         show_shapes = self._config.get("show_shapes", True)
         displays = {}
         filtered_count = 0
+        visible_count = 0
         for item in self.label_list:
             shape = item.shape()
             label_visible = show_shapes and self.label_info.get(
@@ -7199,8 +7236,10 @@ class LabelingWidget(LabelDialog):
                 filter_mode=self._shape_filter_mode,
                 temp_exempt=shape.xanylabeling_shape_id
                 in self._temp_exempt_shapes,
+                stats_filter=self._stats_filter,
             )
             displays[shape] = display
+            visible_count += display == VISIBILITY_VISIBLE
             if (
                 label_visible
                 and not manually_hidden
@@ -7218,6 +7257,43 @@ class LabelingWidget(LabelDialog):
         self._update_shape_filter_status(filtered_count)
         self._sync_invert_filter_actions()
         self._sync_filter_menus()
+        self._hub_visible_count = visible_count
+        self._schedule_hub_stats_refresh()
+
+    def has_active_stats_filter(self):
+        """Return whether a single-image statistics filter is active."""
+        return has_active_stats_filter(self._stats_filter)
+
+    def _toggle_stats_filter(self, criteria):
+        self._stats_filter = (
+            None if criteria == self._stats_filter else criteria
+        )
+        self._apply_shape_filter_visibility()
+
+    def _hub_image_shapes(self):
+        # After reset, the canvas keeps the previous shapes for keep_prev.
+        return self.canvas.shapes if self.label_list else ()
+
+    def _schedule_hub_stats_refresh(self):
+        if self._companion_bar is not None:
+            self._companion_bar.image_stats_panel.set_active_filter(
+                self._stats_filter
+            )
+            self._hub_stats_timer.start(
+                50 if len(self._hub_image_shapes()) > 500 else 0
+            )
+
+    def _refresh_hub_stats(self):
+        if self._companion_bar is not None:
+            self._companion_bar.set_image_stats(
+                summarize_image_shapes(
+                    self._hub_image_shapes(),
+                    visible_count=self._hub_visible_count,
+                    filter_active=self._has_active_shape_filter()
+                    or self.has_active_stats_filter(),
+                    unlabeled=self.tr("(Unlabeled)"),
+                )
+            )
 
     def _update_shape_filter_status(self, count):
         text = ""

@@ -44,16 +44,24 @@ def _rectangle(label, x=5):
 
 
 def _assert_stats(view, text, tooltip):
-    labels = [view.selection_stats_status]
-    if view._companion_bar is not None:
-        labels.append(view._companion_bar.selection_stats_status)
-    for label in labels:
-        assert label.text() == text
-        assert label.toolTip() == tooltip
-        assert label.isHidden() == (not text)
+    status = view.selection_stats_status
+    bar = view._companion_bar
+    if bar is None:
+        assert status.text() == text
+        assert status.toolTip() == tooltip
+        assert status.isHidden() == (not text)
+        return
+    assert status.isHidden()
+    details = tooltip.splitlines()[1:]
+    assert [bar.selection_rows.item(i).text() for i in range(bar.selection_rows.count())] == details
+    total = sum(int(row.rsplit(": ", 1)[1]) for row in details)
+    assert bar.selection_heading.text() == (
+        bar.tr("Selected {count}").format(count=total)
+        if total else bar.tr("No objects selected")
+    )
 
 
-def test_status_bars_follow_canvas_and_object_list(view):
+def test_selection_surfaces_follow_canvas_and_object_list(view):
     car, bike = _rectangle("car"), _rectangle("Bike", x=20)
     view.load_shapes([car, bike])
     _assert_stats(view, "", "")
@@ -66,13 +74,12 @@ def test_status_bars_follow_canvas_and_object_list(view):
     undo = list(view.canvas.shapes_backups)
     view.companion_bar_action.trigger()
     bar = view._companion_bar
-    assert bar.selection_stats_status.parent() is bar.status_bar
-    assert bar.selection_stats_status.isVisible()
+    assert not bar.status_bar.findChildren(type(view.selection_stats_status))
     _assert_stats(view, summary, tooltip)
 
     view.statusBar().showMessage("Temporary message")
     assert bar.status_bar.currentMessage() == "Temporary message"
-    assert bar.selection_stats_status.isVisible()
+    _assert_stats(view, summary, tooltip)
     view.canvas.deselect_shape()
     _assert_stats(view, "", "")
     view.label_list.select_item(view.label_list.find_item_by_shape(car))
@@ -143,7 +150,7 @@ def test_relabel_undo_redo_and_switch_image(
     _assert_stats(view, "", "")
 
 
-def test_single_edit_updates_both_status_bars(view, monkeypatch):
+def test_single_edit_updates_hub_selection(view, monkeypatch):
     shape = _rectangle("car")
     view.load_shapes([shape])
     view.canvas.select_shapes([shape])
