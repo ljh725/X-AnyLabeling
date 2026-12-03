@@ -443,6 +443,7 @@ class LabelingWidget(LabelDialog):
         self._manually_hidden_shapes = set()
         self._invert_filter_actions = []
         self._companion_bar = None
+        self._overview_dialog = None
         self._stats_filter = None
         self._hub_visible_count = 0
         self._hub_stats_timer = QtCore.QTimer(self, singleShot=True)
@@ -4720,8 +4721,41 @@ class LabelingWidget(LabelDialog):
 
     # Tools
     def overview(self):
-        if self.filename:
-            OverviewDialog(parent=self)
+        """Show or activate the independent dataset overview window."""
+        if self._overview_dialog is None:
+            self._overview_dialog = OverviewDialog(parent=self)
+            self._overview_dialog.closed.connect(self._forget_overview)
+            self._overview_dialog.show()
+            return
+        self._overview_dialog.showNormal()
+        self._overview_dialog.raise_()
+        self._overview_dialog.activateWindow()
+
+    def _forget_overview(self):
+        self._overview_dialog = None
+
+    def _invalidate_overview(self):
+        dialog = getattr(self, "_overview_dialog", None)
+        if dialog is not None:
+            dialog.source_changed()
+
+    def _overview_image_files(self):
+        if self._view_timer.isActive():
+            return None
+        paths = tuple(self.image_list)
+        if not paths and not self._full_image_dir and self.filename:
+            return (self.image_path or self.filename,)
+        return paths
+
+    def _open_overview_image(self, path):
+        if path == self.filename:
+            return
+        row = self.fn_to_index.get(path)
+        if row is not None and row != self.file_list_widget.currentRow():
+            # The file-list selection path already guards unsaved annotations.
+            self.file_list_widget.setCurrentRow(row)
+        elif self.may_continue():
+            self.load_file(path)
 
     def digit_shortcut_manager(self):
         from anylabeling import user_config
@@ -9031,7 +9065,11 @@ class LabelingWidget(LabelDialog):
         return False
 
     def _close_review_windows(self):
-        for dialog in (self.inspector_window, self._shape_id_dialog):
+        for dialog in (
+            self.inspector_window,
+            self._shape_id_dialog,
+            getattr(self, "_overview_dialog", None),
+        ):
             if dialog is not None:
                 dialog.close()
 
@@ -9100,6 +9138,9 @@ class LabelingWidget(LabelDialog):
                     return
         if self.pointcloud_window is not None:
             self.pointcloud_window.close_after_approval()
+        # A deferred EXIF scan may still be queued without a running thread.
+        self._exif_generation += 1
+        self._exif_pending = False
         self._close_review_windows()
         self._save_close_settings()
 
@@ -9312,6 +9353,7 @@ class LabelingWidget(LabelDialog):
         if file_dialog.exec():
             filename = file_dialog.selectedFiles()[0]
             if filename:
+                self._invalidate_overview()
                 self._view_controller.cancel()
                 self._view_timer.stop()
                 self._metadata_controller.cancel()
@@ -9350,6 +9392,7 @@ class LabelingWidget(LabelDialog):
 
         if not self.may_continue():
             return
+        self._invalidate_overview()
 
         current_filename = self.filename
         if (
@@ -9870,6 +9913,7 @@ class LabelingWidget(LabelDialog):
         self._start_view(dirpath, pattern, load, True)
 
     def _start_view(self, dirpath, pattern, load, new_directory):
+        self._invalidate_overview()
         self._metadata_controller.cancel()
         self._metadata_generation = self._metadata_controller.generation
         self._metadata_results.clear()

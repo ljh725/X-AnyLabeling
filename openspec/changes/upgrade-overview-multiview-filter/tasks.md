@@ -14,15 +14,15 @@
 
 ## 3. 非模态 OverviewDialog 重构、下钻、原子导出与主窗口接入（可运行批次 3）
 
-- [ ] 3.1 重构 `anylabeling/views/labeling/widgets/overview_dialog.py`：移除 `self.exec()` 改为非模态独立顶层窗口（`Qt.WindowType.Window`），先行显示窗口并通过 `QTimer.singleShot(0, ...)` 启动后台扫描（若主窗口分阶段目录加载未完成则先等待列表就绪），内嵌进度条、状态提示与「取消 / 重新扫描」按钮，并在 `closeEvent` 中安全取消与回收在途扫描线程。
-- [ ] 3.2 在 `overview_dialog.py` 组装 `图片统计 | 类别统计 | 对象明细` 三页签 `QTabWidget` 与各自 `QTableView`：为「图片统计」开启 `setSectionsMovable(True)` 表头列拖拽与水平滚动条；将 `From ~ To` + `Go` 改为直接基于当前内存快照过滤刷新；保留基础双击行加载对应图片能力。
-- [ ] 3.3 实现「类别统计」非 `Total` 行正数单元格双击下钻至「对象明细」并自动填充 `Label`（及对应 `shape_type`）正向筛选条件的联动逻辑。
-- [ ] 3.4 重构 `export_to_csv()`：扫描未完成或 `incomplete=True` 时阻止按完整包导出并提示原因；基于全列表快照（不受局部筛选或 `From ~ To` 裁剪）以临时文件原子生成包含 `image_infos.csv`、`label_infos.csv`、`shape_infos.csv`、`classes.txt` 的 `export_data.zip`，导出后保持非模态总览窗口不关闭。
-- [ ] 3.5 在 `anylabeling/views/labeling/label_widget.py` 将 `overview()` 升级为非模态单实例管理（已打开则 `showNormal/raise_/activateWindow`；主窗口切换目录时通知已打开的总览窗口提示快照待重扫；主窗口退出时安全关闭总览窗口）。
-- [ ] 3.6 在 `anylabeling/resources/translations/zh_CN.ts` 补齐三页签名称、`类别: %s` / `形状: %s` 动态列前缀、各筛选控件及白名单越界模式、扫描进度/取消/不完整提示等简体中文翻译，并在 `x-anylabeling-cu12` 环境运行 `scripts/compile_languages.py` 重编资源产物。
+- [x] 3.1 重构 `anylabeling/views/labeling/widgets/overview_dialog.py`：移除 `self.exec()` 改为非模态独立顶层窗口（`Qt.WindowType.Window`），先行显示窗口并通过 `QTimer.singleShot(0, ...)` 启动后台扫描（若主窗口分阶段目录加载未完成则先等待列表就绪），内嵌进度条、状态提示与「取消 / 重新扫描」按钮，并在 `closeEvent` 中安全取消与回收在途扫描线程。
+- [x] 3.2 在 `overview_dialog.py` 组装 `图片统计 | 类别统计 | 对象明细` 三页签 `QTabWidget` 与各自 `QTableView`：为「图片统计」开启 `setSectionsMovable(True)` 表头列拖拽与水平滚动条；将 `From ~ To` + `Go` 改为直接基于当前内存快照过滤刷新；保留基础双击行加载对应图片能力。
+- [x] 3.3 实现「类别统计」非 `Total` 行正数单元格双击下钻至「对象明细」并自动填充 `Label`（及对应 `shape_type`）正向筛选条件的联动逻辑。
+- [x] 3.4 重构 `export_to_csv()`：扫描未完成或 `incomplete=True` 时阻止按完整包导出并提示原因；基于全列表快照（不受局部筛选或 `From ~ To` 裁剪）以临时文件原子生成包含 `image_infos.csv`、`label_infos.csv`、`shape_infos.csv`、`classes.txt` 的 `export_data.zip`，导出后保持非模态总览窗口不关闭。
+- [x] 3.5 在 `anylabeling/views/labeling/label_widget.py` 将 `overview()` 升级为非模态单实例管理（已打开则 `showNormal/raise_/activateWindow`；主窗口切换目录时通知已打开的总览窗口提示快照待重扫；主窗口退出时安全关闭总览窗口）。
+- [x] 3.6 在 `anylabeling/resources/translations/zh_CN.ts` 补齐三页签名称、`类别: %s` / `形状: %s` 动态列前缀、各筛选控件及白名单越界模式、扫描进度/取消/不完整提示等简体中文翻译，并在 `x-anylabeling-cu12` 环境运行 `scripts/compile_languages.py` 重编资源产物。
 
 ## 4. 隔离集成测试、性能基准与交付台账
 
-- [ ] 4.1 新增 `tests/test_widgets/test_overview_dialog.py`，覆盖非模态单实例激活、先显窗后异步扫描与取消、损坏 JSON 阻止完整导出、三页签切换与 `From ~ To` 零重扫、列拖拽移动、三大打法筛选、类别单元格双击下钻、以及 `export_data.zip` 四文件完整性校验。
+- [x] 4.1 新增 `tests/test_widgets/test_overview_dialog.py`，覆盖非模态单实例激活、先显窗后异步扫描与取消、损坏 JSON 阻止完整导出、三页签切换与 `From ~ To` 零重扫、列拖拽移动、三大打法筛选、类别单元格双击下钻、以及 `export_data.zip` 四文件完整性校验。
 - [ ] 4.2 在 `x-anylabeling-cu12` 环境运行分级回归与性能测量（真窗口测试附 `-vv -o faulthandler_timeout=30` 及外层硬超时，严守 `.tmp/` 配置写保护）：验证专项全绿、受影响目录（`tests/test_labeling/`、`tests/test_widgets/`，排除 CI 排除项）对照起点零新增失败；在万图/十万对象合成或真实样本上实测验证首次显窗 `< 100 ms`、扫描期 GUI 心跳最大间隔 `< 200 ms`、缓存态切换/排序/筛选 `< 200 ms`，将实测数据归档至 `reports/`。
 - [ ] 4.3 运行 `black --check`、`flake8`（零新增告警）与 `openspec validate upgrade-overview-multiview-filter --strict`；更新对应 `CUSTOM-144` 记录、`docs/custom_changes/README.md`、`openspec/PENDING_TASKS.md` 与 `docs/version-management/操作记录.md`，按最小可运行批次完成本地提交（远端推送、PR 与合入待用户明确授权）。

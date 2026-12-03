@@ -6423,6 +6423,74 @@ Continue?</source>
 </context><context>
     <name>OverviewDialog</name>
     <message>
+        <source>Images</source>
+        <translation>图片统计</translation>
+    </message>
+    <message>
+        <source>Labels</source>
+        <translation>类别统计</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>对象明细</translation>
+    </message>
+    <message>
+        <source>Rescan</source>
+        <translation>重新扫描</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>起始序号</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>结束序号</translation>
+    </message>
+    <message>
+        <source>Go</source>
+        <translation>应用范围</translation>
+    </message>
+    <message>
+        <source>Reset Filters</source>
+        <translation>重置筛选</translation>
+    </message>
+    <message>
+        <source>Preparing the file list…</source>
+        <translation>正在准备文件列表…</translation>
+    </message>
+    <message>
+        <source>No images in the current file list</source>
+        <translation>当前文件列表没有图片</translation>
+    </message>
+    <message>
+        <source>Scanning %d/%d (%d%%) · Errors: %d</source>
+        <translation>正在扫描 %d/%d（%d%%） · 异常 %d</translation>
+    </message>
+    <message>
+        <source>Scan cancelled. Rescan to export.</source>
+        <translation>扫描已取消。重新扫描后可导出。</translation>
+    </message>
+    <message>
+        <source>File list or annotation directory changed. Rescan to update.</source>
+        <translation>文件列表或标注目录已变更，请重新扫描。</translation>
+    </message>
+    <message>
+        <source>Incomplete scan: %d unreadable or damaged annotations. Repair them and rescan to export.</source>
+        <translation>统计不完整：%d 个标注文件不可读或已损坏。修复并重新扫描后可导出。</translation>
+    </message>
+    <message>
+        <source>Scan complete: %d images</source>
+        <translation>扫描完成，共 %d 张图片</translation>
+    </message>
+    <message>
+        <source>A complete scan of the current file list is required.</source>
+        <translation>导出需要当前文件列表的完整扫描结果。</translation>
+    </message>
+    <message>
+        <source>Error occurred while exporting annotations statistics file.</source>
+        <translation>导出标注统计文件失败。</translation>
+    </message>
+    <message>
         <location filename="..\..\views\labeling\widgets\overview_dialog.py" line="102" />
         <source>Overview</source>
         <translation>统计总览</translation>
@@ -6471,6 +6539,152 @@ Results have been saved to:
         <location filename="..\..\views\labeling\widgets\overview_dialog.py" line="513" />
         <source>Label</source>
         <translation>标签</translation>
+    </message>
+</context><context>
+    <name>LabelStatsTableModel</name>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Total</source>
+        <translation>总计</translation>
+    </message>
+</context><context>
+    <name>ShapeDetailsTableModel</name>
+    <message>
+        <source>Filename</source>
+        <translation>文件名</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>形状</translation>
+    </message>
+    <message>
+        <source>Linking</source>
+        <translation>关联</translation>
+    </message>
+    <message>
+        <source>Group ID</source>
+        <translation>组号</translation>
+    </message>
+    <message>
+        <source>Difficult</source>
+        <translation>困难对象</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>描述</translation>
+    </message>
+    <message>
+        <source>Flags</source>
+        <translation>标记</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>坐标</translation>
+    </message>
+</context><context>
+    <name>ImageFilterBar</name>
+    <message>
+        <source>Search filename</source>
+        <translation>搜索文件名</translation>
+    </message>
+    <message>
+        <source>Any</source>
+        <translation>不限</translation>
+    </message>
+    <message>
+        <source>Empty Images Only</source>
+        <translation>仅看空图</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>形状</translation>
+    </message>
+    <message>
+        <source>Reset Filters</source>
+        <translation>重置筛选</translation>
+    </message>
+    <message>
+        <source>Min Objects</source>
+        <translation>最少对象</translation>
+    </message>
+    <message>
+        <source>Max Objects</source>
+        <translation>最多对象</translation>
+    </message>
+    <message>
+        <source>Categories &gt;</source>
+        <translation>类别数大于</translation>
+    </message>
+</context><context>
+    <name>ObjectFilterBar</name>
+    <message>
+        <source>Search filename or description</source>
+        <translation>搜索文件名或描述</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>形状</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>Difficult Only</source>
+        <translation>仅困难对象</translation>
+    </message>
+    <message>
+        <source>Not Difficult</source>
+        <translation>非困难对象</translation>
+    </message>
+    <message>
+        <source>Reset Filters</source>
+        <translation>重置筛选</translation>
+    </message>
+    <message>
+        <source>Group ID</source>
+        <translation>组号</translation>
+    </message>
+    <message>
+        <source>Difficult</source>
+        <translation>困难对象</translation>
+    </message>
+    <message>
+        <source>Ungrouped</source>
+        <translation>未分组</translation>
+    </message>
+</context><context>
+    <name>MultiSelectFilterControl</name>
+    <message>
+        <source>Outside Whitelist</source>
+        <translation>白名单外</translation>
+    </message>
+    <message>
+        <source>Include Selected</source>
+        <translation>包含所选</translation>
+    </message>
+    <message>
+        <source>%s: %s (%d)</source>
+        <translation>%s：%s（%d）</translation>
+    </message>
+    <message>
+        <source>(Unlabeled)</source>
+        <translation>（未命名）</translation>
     </message>
 </context><context>
     <name>PPOCRApiSettingsDialog</name>
@@ -12192,6 +12406,42 @@ Response preview:
 </context>
 <context>
     <name>ImageStatsTableModel</name>
+    <message>
+        <source>No.</source>
+        <translation>序号</translation>
+    </message>
+    <message>
+        <source>Filename</source>
+        <translation>文件名</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>对象总数</translation>
+    </message>
+    <message>
+        <source>Categories</source>
+        <translation>类别种类数</translation>
+    </message>
+    <message>
+        <source>Shape Types</source>
+        <translation>形状种类数</translation>
+    </message>
+    <message>
+        <source>Groups</source>
+        <translation>组数</translation>
+    </message>
+    <message>
+        <source>Difficult</source>
+        <translation>困难对象数</translation>
+    </message>
+    <message>
+        <source>Label: %s</source>
+        <translation>类别: %s</translation>
+    </message>
+    <message>
+        <source>Type: %s</source>
+        <translation>形状: %s</translation>
+    </message>
     <message>
         <source>Category</source>
         <translation>类别</translation>

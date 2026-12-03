@@ -1,535 +1,491 @@
-import os
+"""Non-modal dataset statistics backed by a single annotation scan."""
+
 import csv
-import json
+import io
+import os
+import tempfile
 import zipfile
+from itertools import islice
+from pathlib import Path
 
-from PyQt6 import QtWidgets
+from PyQt6 import QtCore, QtWidgets
 from PyQt6.QtCore import Qt
-from PyQt6.QtGui import QBrush, QColor
-from PyQt6.QtWidgets import (
-    QSpinBox,
-    QFileDialog,
-    QHBoxLayout,
-    QLabel,
-    QPushButton,
-    QProgressDialog,
-    QTableWidget,
-    QTableWidgetItem,
-    QVBoxLayout,
+
+from ..logger import logger
+from ..utils.dataset_scan import ScanController, ScanRequest, aggregate_range
+from ..utils.qt import new_icon_path
+from ..utils.style import get_dialog_style, get_progress_dialog_style
+from .overview_filters import ImageFilterBar, ObjectFilterBar
+from .overview_models import (
+    IMAGE_COLUMNS,
+    OBJECT_COLUMNS,
+    ImageStatsProxyModel,
+    ImageStatsTableModel,
+    LabelStatsProxyModel,
+    LabelStatsTableModel,
+    ShapeDetailsProxyModel,
+    ShapeDetailsTableModel,
+    image_csv_row,
+    object_csv_row,
 )
+from .popup import Popup
 
-from anylabeling.views.labeling.logger import logger
-from anylabeling.views.labeling.utils.qt import new_icon_path
-from anylabeling.views.labeling.utils.style import (
-    get_dialog_style,
-    get_progress_dialog_style,
-)
-from anylabeling.views.labeling.widgets.popup import Popup
+TAB_IMAGES, TAB_LABELS, TAB_OBJECTS = range(3)
 
 
-def _get_overview_style() -> str:
-    """
-    Returns the combined stylesheet for the Overview dialog.
-
-    Builds on the unified get_dialog_style() and adds dialog-specific
-    QPushButton class selectors for primary/secondary variants.
-
-    Returns:
-        str: QSS stylesheet string for OverviewDialog.
-    """
-    from anylabeling.views.labeling.utils.theme import get_theme
-
-    t = get_theme()
-    return get_dialog_style() + f"""
-        .secondary-button {{
-            background-color: {t["surface"]};
-            color: {t["text"]};
-            border: 1px solid {t["border_light"]};
-            border-radius: 8px;
-            font-weight: 500;
-            min-width: 100px;
-            height: 36px;
-        }}
-        .secondary-button:hover {{
-            background-color: {t["surface_hover"]};
-        }}
-        .secondary-button:pressed {{
-            background-color: {t["surface_pressed"]};
-        }}
-        .primary-button {{
-            background-color: {t["primary"]};
-            color: white;
-            border: none;
-            border-radius: 8px;
-            font-weight: 500;
-            min-width: 100px;
-            height: 36px;
-        }}
-        .primary-button:hover {{
-            background-color: {t["primary_hover"]};
-        }}
-        .primary-button:pressed {{
-            background-color: {t["primary_pressed"]};
-        }}
-    """
+def _write_csv(archive, name, header, rows):
+    with archive.open(name, "w") as entry:
+        with io.TextIOWrapper(
+            entry, encoding="utf-8-sig", newline=""
+        ) as stream:
+            writer = csv.writer(stream)
+            writer.writerow(header)
+            writer.writerows(rows)
 
 
-class OverviewDialog(QtWidgets.QDialog):
-    """
-    This dialog displays an overview of the label information and shape information for the images in the current project.
-    It allows the user to select a range of images to display and export the data as a CSV file.
-    """
+def export_dataset_snapshot(snapshot, directory):
+    """Atomically replace the full export bundle after successful writing."""
+    if snapshot.incomplete:
+        raise ValueError("Cannot export an incomplete annotation scan")
+    data = aggregate_range(snapshot)
+    destination = Path(directory) / "export_data.zip"
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=".export_data-", suffix=".zip.tmp", dir=destination.parent
+    )
+    os.close(descriptor)
+    try:
+        with zipfile.ZipFile(temporary, "w", zipfile.ZIP_DEFLATED) as archive:
+            labels, kinds = data.labels, data.observed_shape_types
+            _write_csv(
+                archive,
+                "image_infos.csv",
+                (
+                    *IMAGE_COLUMNS,
+                    *(f"Label: {label}" for label in labels),
+                    *(f"Type: {kind}" for kind in kinds),
+                ),
+                (image_csv_row(image, labels, kinds) for image in data.images),
+            )
+            _write_csv(
+                archive,
+                "label_infos.csv",
+                ("Label", *data.shape_types, "Total"),
+                (
+                    (label, *counts, sum(counts))
+                    for label, counts in (
+                        *data.label_rows,
+                        ("Total", data.shape_totals),
+                    )
+                ),
+            )
+            _write_csv(
+                archive,
+                "shape_infos.csv",
+                OBJECT_COLUMNS,
+                map(object_csv_row, data.objects),
+            )
+            archive.writestr("classes.txt", "\n".join(labels))
+        os.replace(temporary, destination)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+    return destination
 
-    DIFFICULT_HIGHLIGHT_COLOR = QColor(255, 153, 0, 128)
+
+class _ExportResult(QtCore.QObject):
+    done = QtCore.pyqtSignal(object, object)
+
+
+class _ExportTask(QtCore.QRunnable):
+    def __init__(self, snapshot, directory):
+        super().__init__()
+        self._snapshot = snapshot
+        self._directory = directory
+        self.result = _ExportResult()
+
+    def run(self):
+        try:
+            path = export_dataset_snapshot(self._snapshot, self._directory)
+        except (OSError, ValueError, RuntimeError, zipfile.BadZipFile) as exc:
+            self.result.done.emit(None, exc)
+        else:
+            self.result.done.emit(path, None)
+
+
+class OverviewDialog(QtWidgets.QWidget):
+    """Show image, category and object statistics without blocking labeling."""
+
+    closed = QtCore.pyqtSignal()
 
     def __init__(self, parent):
-        super().__init__(parent)
-        self.parent = parent
-        self.supported_shape = parent.supported_shape
-        self.image_file_list = self.get_image_file_list()
-        self.start_index = 1
-        self.end_index = len(self.image_file_list)
-        self.showing_label_infos = True
-        self.current_shape_infos = []
-        self.shape_to_image_file = []
-        if self.image_file_list:
-            self.init_ui()
-
-    def init_ui(self):
-        """
-        Initialize the UI components for the overview dialog.
-        """
+        super().__init__(parent.window(), Qt.WindowType.Window)
+        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
         self.setWindowTitle(self.tr("Overview"))
-        self.setWindowFlags(
-            self.windowFlags()
-            | Qt.WindowType.WindowMinimizeButtonHint
-            | Qt.WindowType.WindowMaximizeButtonHint
+        self.resize(1180, 680)
+        self._view = parent
+        self._scan = ScanController(self)
+        self._scan.progress.connect(self._update_progress)
+        self._scan.completed.connect(self._accept_snapshot)
+        self._ready_timer = QtCore.QTimer(self, singleShot=True)
+        self._ready_timer.timeout.connect(self._start_when_ready)
+        self._request_id = 0
+        self._snapshot = None
+        self._state = "initial"
+        self._exporting = False
+        file_model = parent.file_list_widget.model()
+        file_model.rowsInserted.connect(self._file_list_changed)
+        file_model.rowsRemoved.connect(self._file_list_changed)
+        file_model.modelReset.connect(self._file_list_changed)
+
+        self.image_model = ImageStatsTableModel(self)
+        self.label_model = LabelStatsTableModel(self)
+        self.object_model = ShapeDetailsTableModel(self)
+        self.image_proxy = ImageStatsProxyModel(self.image_model, self)
+        self.label_proxy = LabelStatsProxyModel(self.label_model, self)
+        self.object_proxy = ShapeDetailsProxyModel(self.object_model, self)
+
+        layout = QtWidgets.QVBoxLayout(self)
+        layout.addLayout(self._make_scan_bar())
+        layout.addLayout(self._make_range_bar())
+        self.tab_widget = QtWidgets.QTabWidget()
+        self.image_filters = ImageFilterBar()
+        self.object_filters = ObjectFilterBar()
+        self.image_filters.changed.connect(self._apply_image_filters)
+        self.object_filters.changed.connect(self._apply_object_filters)
+        self.image_table = self._add_tab(
+            self.tr("Images"), self.image_proxy, self.image_filters
         )
-        self.resize(960, 480)
-        self.move_to_center()
-
-        layout = QVBoxLayout(self)
-        self.table = QTableWidget(self)
-
-        self.populate_table()
-
-        layout.addWidget(self.table)
-        self.table.setEditTriggers(
-            QtWidgets.QAbstractItemView.EditTrigger.NoEditTriggers
+        self.label_table = self._add_tab(self.tr("Labels"), self.label_proxy)
+        self.object_table = self._add_tab(
+            self.tr("Objects"), self.object_proxy, self.object_filters
         )
-        self.table.horizontalHeader().setSectionResizeMode(
-            QtWidgets.QHeaderView.ResizeMode.ResizeToContents
+        self.image_table.horizontalHeader().setSectionsMovable(True)
+        self.image_table.doubleClicked.connect(
+            lambda index: self._navigate(index, self.image_proxy)
         )
-        self.table.cellDoubleClicked.connect(self.on_cell_double_clicked)
+        self.object_table.doubleClicked.connect(
+            lambda index: self._navigate(index, self.object_proxy)
+        )
+        self.label_table.doubleClicked.connect(self._drill_down)
+        layout.addWidget(self.tab_widget, 1)
+        self.setStyleSheet(get_dialog_style())
+        self._sync_buttons()
 
-        range_layout = QHBoxLayout()
-        range_layout.addStretch(1)
+    def _make_scan_bar(self):
+        row = QtWidgets.QHBoxLayout()
+        self.status_label = QtWidgets.QLabel()
+        self.status_label.setTextFormat(Qt.TextFormat.PlainText)
+        self.status_label.setWordWrap(True)
+        self.progress_bar = QtWidgets.QProgressBar()
+        self.progress_bar.setTextVisible(False)
+        self.progress_bar.setStyleSheet(get_progress_dialog_style(height=12))
+        self.progress_bar.hide()
+        self.cancel_button = QtWidgets.QPushButton(self.tr("Cancel"))
+        self.rescan_button = QtWidgets.QPushButton(self.tr("Rescan"))
+        self.cancel_button.clicked.connect(self.cancel_scan)
+        self.rescan_button.clicked.connect(self.request_scan)
+        row.addWidget(self.status_label, 2)
+        row.addWidget(self.progress_bar, 1)
+        row.addWidget(self.cancel_button)
+        row.addWidget(self.rescan_button)
+        return row
 
-        from_label = QLabel("From:")
-        self.from_input = QSpinBox()
-        self.from_input.setMinimum(1)
-        self.from_input.setMaximum(len(self.image_file_list))
-        self.from_input.setSingleStep(1)
-        self.from_input.setValue(self.start_index)
-        self.from_input.setProperty("class", "")
-        range_layout.addWidget(from_label)
-        range_layout.addWidget(self.from_input)
-
-        to_label = QLabel("To:")
-        self.to_input = QSpinBox()
-        self.to_input.setMinimum(1)
-        self.to_input.setMaximum(len(self.image_file_list))
-        self.to_input.setSingleStep(1)
-        self.to_input.setValue(len(self.image_file_list))
-        self.to_input.setProperty("class", "")
-        range_layout.addWidget(to_label)
-        range_layout.addWidget(self.to_input)
-
-        self.range_button = QPushButton("Go")
-        self.range_button.setProperty("class", "primary-button")
-        range_layout.addWidget(self.range_button)
+    def _make_range_bar(self):
+        row = QtWidgets.QHBoxLayout()
+        self.from_input = QtWidgets.QSpinBox()
+        self.to_input = QtWidgets.QSpinBox()
+        for caption, control in (
+            (self.tr("From"), self.from_input),
+            (self.tr("To"), self.to_input),
+        ):
+            label = QtWidgets.QLabel(caption)
+            label.setBuddy(control)
+            control.setRange(1, 1)
+            row.addWidget(label)
+            row.addWidget(control)
+        self.range_button = QtWidgets.QPushButton(self.tr("Go"))
         self.range_button.clicked.connect(self.update_range)
-
-        range_layout.addStretch(1)
-
-        # Add export button for exporting data
-        self.export_button = QPushButton(self.tr("Export"))
-        self.export_button.setProperty("class", "secondary-button")
-
-        # Add toggle button to switch between label_infos and shape_infos
-        self.toggle_button = QPushButton(self.tr("Shape"))
-        self.toggle_button.setProperty("class", "secondary-button")
-        self.toggle_button.clicked.connect(self.toggle_info)
-
-        range_and_export_layout = QHBoxLayout()
-        range_and_export_layout.addWidget(
-            self.toggle_button, 0, Qt.AlignmentFlag.AlignLeft
-        )
-        range_and_export_layout.addStretch(1)
-        range_and_export_layout.addLayout(range_layout)
-        range_and_export_layout.addStretch(1)
-        range_and_export_layout.addWidget(
-            self.export_button, 0, Qt.AlignmentFlag.AlignRight
-        )
-
-        layout.addLayout(range_and_export_layout)
-
+        row.addWidget(self.range_button)
+        row.addStretch()
+        self.export_button = QtWidgets.QPushButton(self.tr("Export"))
         self.export_button.clicked.connect(self.export_to_csv)
+        row.addWidget(self.export_button)
+        return row
 
-        self.setStyleSheet(_get_overview_style())
-
-        self.exec()
-
-    def move_to_center(self):
-        """
-        Move the dialog to the center of the screen.
-        """
-        qr = self.frameGeometry()
-        cp = self.screen().availableGeometry().center()
-        qr.moveCenter(cp)
-        self.move(qr.topLeft())
-
-    def get_image_file_list(self):
-        """
-        Get the list of image files in the current project.
-        """
-        image_file_list = []
-        count = self.parent.file_list_widget.count()
-        for c in range(count):
-            image_file = self.parent.file_list_widget.item(c).text()
-            image_file_list.append(image_file)
-        return image_file_list
-
-    def get_label_infos(self, start_index: int = -1, end_index: int = -1):
-        """
-        Get the label information for the images in the current project.
-        """
-        initial_nums = [0 for _ in range(len(self.supported_shape))]
-        label_infos = {}
-        shape_infos = []
-        self.shape_to_image_file = []
-
-        progress_dialog = QProgressDialog(
-            self.tr("Loading..."),
-            self.tr("Cancel"),
-            0,
-            len(self.image_file_list),
-            self,
-        )
-        progress_dialog.setWindowModality(Qt.WindowModality.WindowModal)
-        progress_dialog.setWindowTitle(self.tr("Progress"))
-        progress_dialog.setMinimumWidth(400)
-        progress_dialog.setMinimumHeight(150)
-        progress_dialog.setStyleSheet(
-            get_progress_dialog_style(color="#1d1d1f", height=20)
-        )
-
-        if start_index == -1:
-            start_index = self.start_index
-        if end_index == -1:
-            end_index = self.end_index
-        for i, image_file in enumerate(self.image_file_list):
-            if i < start_index - 1 or i > end_index - 1:
-                continue
-            label_dir, filename = os.path.split(image_file)
-            if self.parent.output_dir:
-                label_dir = self.parent.output_dir
-            label_file = os.path.join(
-                label_dir, os.path.splitext(filename)[0] + ".json"
-            )
-            if not os.path.exists(label_file):
-                continue
-            with open(label_file, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            filename = data["imagePath"]
-            shapes = data.get("shapes", [])
-            for shape in shapes:
-                if "label" not in shape or "shape_type" not in shape:
-                    continue
-                shape_type = shape["shape_type"]
-                if shape_type not in self.supported_shape:
-                    logger.warning(
-                        f"Invalid shape_type {shape_type} of {label_file}!"
-                    )
-                    continue
-                label = shape["label"]
-                score = shape.get("score", 0.0)
-                flags = shape.get("flags", {})
-                points = shape.get("points", [])
-                group_id = shape.get("group_id", -1)
-                difficult = shape.get("difficult", False)
-                description = shape.get("description", "")
-                kie_linking = shape.get("kie_linking", [])
-                if label not in label_infos:
-                    label_infos[label] = dict(
-                        zip(self.supported_shape, initial_nums)
-                    )
-                label_infos[label][shape_type] += 1
-                current_shape = dict(
-                    filename=filename,
-                    label=label,
-                    score=score,
-                    flags=flags,
-                    points=points,
-                    group_id=group_id,
-                    difficult=difficult,
-                    shape_type=shape_type,
-                    description=description,
-                    kie_linking=kie_linking,
-                )
-                shape_infos.append(current_shape)
-                self.shape_to_image_file.append(image_file)
-
-            progress_dialog.setValue(i)
-            if progress_dialog.wasCanceled():
-                break
-        progress_dialog.close()
-
-        label_infos = {k: label_infos[k] for k in sorted(label_infos)}
-        return label_infos, shape_infos
-
-    def get_total_infos(self, start_index: int = -1, end_index: int = -1):
-        """
-        Get the total information for the images in the current project.
-        """
-        label_infos, shape_infos = self.get_label_infos(start_index, end_index)
-        total_infos = [["Label"] + self.supported_shape + ["Total"]]
-        shape_counter = [0 for _ in range(len(self.supported_shape) + 1)]
-
-        for label, infos in label_infos.items():
-            counter = [
-                infos[shape_type] for shape_type in self.supported_shape
-            ]
-            counter.append(sum(counter))
-            row = [label] + counter
-            total_infos.append(row)
-            shape_counter = [x + y for x, y in zip(counter, shape_counter)]
-
-        total_infos.append(["Total"] + shape_counter)
-        return total_infos, shape_infos
-
-    def get_shape_infos_table(self, shape_infos):
-        """
-        Get the shape information table for the images in the current project.
-        """
-        headers = [
-            "Filename",
-            "Label",
-            "Type",
-            "Linking",
-            "Group ID",
-            "Difficult",
-            "Description",
-            "Flags",
-            "Points",
-        ]
-        table_data = []
-        for shape in shape_infos:
-            row = [
-                shape["filename"],
-                shape["label"],
-                shape["shape_type"],
-                str(shape["kie_linking"]),
-                str(shape["group_id"]),
-                str(shape["difficult"]),
-                shape["description"],
-                str(shape["flags"]),
-                str(shape["points"]),
-            ]
-            table_data.append(row)
-        return headers, table_data
-
-    def populate_table(self, start_index: int = -1, end_index: int = -1):
-        """
-        Populate the table with the label or shape information.
-        """
-        if self.showing_label_infos:
-            self.current_shape_infos = []
-            self.shape_to_image_file = []
-            total_infos, _ = self.get_total_infos(start_index, end_index)
-            rows = len(total_infos) - 1
-            cols = len(total_infos[0])
-            self.table.setRowCount(rows)
-            self.table.setColumnCount(cols)
-            self.table.setHorizontalHeaderLabels(total_infos[0])
-
-            data = [list(map(str, info)) for info in total_infos[1:]]
-
-            for row, info in enumerate(data):
-                for col, value in enumerate(info):
-                    item = QTableWidgetItem(value)
-                    self.table.setItem(row, col, item)
+    def _add_tab(self, name, proxy, filters=None):
+        container = QtWidgets.QWidget()
+        layout = QtWidgets.QVBoxLayout(container)
+        if filters is not None:
+            layout.addWidget(filters)
         else:
-            _, shape_infos = self.get_label_infos(start_index, end_index)
-            self.current_shape_infos = shape_infos
-            headers, table_data = self.get_shape_infos_table(shape_infos)
-            self.table.setRowCount(len(table_data))
-            self.table.setColumnCount(len(headers))
-            self.table.setHorizontalHeaderLabels(headers)
+            row = QtWidgets.QHBoxLayout()
+            row.addStretch()
+            reset = QtWidgets.QPushButton(self.tr("Reset Filters"))
+            reset.clicked.connect(self._reset_label_view)
+            row.addWidget(reset)
+            layout.addLayout(row)
+        table = QtWidgets.QTableView()
+        table.setModel(proxy)
+        table.horizontalHeader().setSectionResizeMode(
+            QtWidgets.QHeaderView.ResizeMode.Interactive
+        )
+        table.horizontalHeader().setDefaultSectionSize(110)
+        table.horizontalHeader().setSortIndicator(
+            0, Qt.SortOrder.AscendingOrder
+        )
+        table.setHorizontalScrollMode(
+            QtWidgets.QAbstractItemView.ScrollMode.ScrollPerPixel
+        )
+        table.setSortingEnabled(True)
+        table.setSelectionBehavior(
+            QtWidgets.QAbstractItemView.SelectionBehavior.SelectRows
+        )
+        table.setSelectionMode(
+            QtWidgets.QAbstractItemView.SelectionMode.SingleSelection
+        )
+        table.verticalHeader().setSectionResizeMode(
+            QtWidgets.QHeaderView.ResizeMode.Fixed
+        )
+        layout.addWidget(table)
+        self.tab_widget.addTab(container, name)
+        return table
 
-            difficult_col_index = headers.index("Difficult")
-            difficult_header_item = self.table.horizontalHeaderItem(
-                difficult_col_index
-            )
-            if difficult_header_item:
-                difficult_header_item.setBackground(
-                    QBrush(self.DIFFICULT_HIGHLIGHT_COLOR)
-                )
+    def showEvent(self, event):
+        """Schedule the first scan after showing the independent window."""
+        super().showEvent(event)
+        if self._state == "initial":
+            self.request_scan()
 
-            highlight_brush = QBrush(self.DIFFICULT_HIGHLIGHT_COLOR)
-            for row, data in enumerate(table_data):
-                is_difficult = row < len(shape_infos) and shape_infos[row].get(
-                    "difficult", False
-                )
-                for col, value in enumerate(data):
-                    item = QTableWidgetItem(value)
-                    item.setToolTip(value)
-                    if is_difficult:
-                        item.setBackground(highlight_brush)
-                    self.table.setItem(row, col, item)
-            self.table.horizontalHeader().setSectionResizeMode(
-                QtWidgets.QHeaderView.ResizeMode.Stretch
+    def request_scan(self):
+        """Cancel any obsolete request and wait until the file list is ready."""
+        self._scan.cancel()
+        self._request_id += 1
+        self._state = "waiting"
+        self.status_label.setText(self.tr("Preparing the file list…"))
+        self.status_label.setToolTip("")
+        self.progress_bar.hide()
+        self._sync_buttons()
+        self._ready_timer.start(0)
+
+    def _start_when_ready(self):
+        if self._state != "waiting":
+            return
+        image_files = self._view._overview_image_files()
+        if image_files is None:
+            self._ready_timer.start(50)
+            return
+        if not image_files:
+            self._state = "empty"
+            self.status_label.setText(
+                self.tr("No images in the current file list")
             )
+            self._sync_buttons()
+            return
+        request = ScanRequest(
+            self._request_id,
+            image_files,
+            self._view.output_dir,
+            tuple(self._view.supported_shape),
+        )
+        self._state = "scanning"
+        self._update_progress(0, len(image_files), 0)
+        self.progress_bar.show()
+        self._scan.start(request)
+
+    def _update_progress(self, scanned, total, errors):
+        self.progress_bar.setRange(0, total)
+        self.progress_bar.setValue(scanned)
+        percent = scanned * 100 // total
+        self.status_label.setText(
+            self.tr("Scanning %d/%d (%d%%) · Errors: %d")
+            % (
+                scanned,
+                total,
+                percent,
+                errors,
+            )
+        )
+
+    def _end_scan(self, state, text):
+        self._ready_timer.stop()
+        self._scan.cancel()
+        self._state = state
+        self.progress_bar.hide()
+        self.status_label.setText(text)
+        self.status_label.setToolTip("")
+        self._sync_buttons()
+
+    def cancel_scan(self):
+        """Cancel current work without presenting partial data as a result."""
+        self._end_scan(
+            "cancelled", self.tr("Scan cancelled. Rescan to export.")
+        )
+
+    def source_changed(self):
+        """Invalidate work tied to the old file list or annotation directory."""
+        self._end_scan(
+            "stale",
+            self.tr(
+                "File list or annotation directory changed. Rescan to update."
+            ),
+        )
+
+    @QtCore.pyqtSlot()
+    def _file_list_changed(self):
+        if (
+            self._state not in ("stale", "closed")
+            and not self._view._view_timer.isActive()
+        ):
+            self.source_changed()
+
+    def _accept_snapshot(self, snapshot):
+        self._snapshot = snapshot
+        self._state = "ready"
+        self.progress_bar.hide()
+        total = len(snapshot.records)
+        for control in (self.from_input, self.to_input):
+            control.setRange(1, total)
+        self.from_input.setValue(1)
+        self.to_input.setValue(total)
+        self._apply_slice()
+        if snapshot.incomplete:
+            self.status_label.setText(
+                self.tr(
+                    "Incomplete scan: %d unreadable or damaged annotations. Repair them and rescan to export."
+                )
+                % snapshot.error_count
+            )
+            errors = islice(
+                (row.error for row in snapshot.records if row.error), 5
+            )
+            self.status_label.setToolTip("\n".join(errors))
+        else:
+            self.status_label.setText(
+                self.tr("Scan complete: %d images") % total
+            )
+        self._sync_buttons()
+
+    def _sync_buttons(self):
+        self.cancel_button.setEnabled(self._state in ("waiting", "scanning"))
+        self.range_button.setEnabled(self._snapshot is not None)
+        self.export_button.setEnabled(self._can_export())
+        self.export_button.setToolTip(
+            ""
+            if self._can_export()
+            else self.tr(
+                "A complete scan of the current file list is required."
+            )
+        )
 
     def update_range(self):
-        """
-        Update the range of images to display in the table.
-        """
-        from_value = (
-            int(self.from_input.text())
-            if self.from_input.text()
-            else self.start_index
-        )
-        to_value = (
-            int(self.to_input.text())
-            if self.to_input.text()
-            else self.end_index
-        )
-        if (
-            (from_value > to_value)
-            or (from_value < 1)
-            or (to_value > len(self.image_file_list))
-        ):
+        """Apply the requested inclusive image range without rereading files."""
+        if self.from_input.value() > self.to_input.value():
             self.from_input.setValue(1)
-            self.to_input.setValue(len(self.image_file_list))
-            self.populate_table(1, len(self.image_file_list))
-        else:
-            self.start_index = from_value
-            self.end_index = to_value
-            self.populate_table()
+            self.to_input.setValue(self.to_input.maximum())
+        self._apply_slice()
+
+    def _apply_slice(self):
+        if self._snapshot is None:
+            return
+        data = aggregate_range(
+            self._snapshot, self.from_input.value(), self.to_input.value()
+        )
+        for controls in (self.image_filters, self.object_filters):
+            controls.labels.set_options(data.labels)
+            controls.kinds.set_options(data.observed_shape_types)
+        self.object_filters.set_groups(
+            group for record in data.images for group in record.valid_group_ids
+        )
+        self.image_proxy.set_slice(data)
+        self.label_model.set_slice(data)
+        self.object_proxy.set_slice(data)
+
+    def _apply_image_filters(self):
+        self.image_proxy.set_filters(self.image_filters.criteria())
+
+    def _apply_object_filters(self):
+        self.object_proxy.set_filters(self.object_filters.criteria())
+
+    def _reset_label_view(self):
+        self.from_input.setValue(1)
+        self.to_input.setValue(self.to_input.maximum())
+        self.label_table.sortByColumn(0, Qt.SortOrder.AscendingOrder)
+        self.update_range()
+
+    def _drill_down(self, index):
+        if not index.isValid() or index.column() == 0 or index.data() <= 0:
+            return
+        source = self.label_proxy.mapToSource(index)
+        label, _counts = self.label_model.record_at(source.row())
+        if label is None:
+            return
+        column = source.column() - 1
+        types = self.label_model.shape_types
+        kind = types[column] if column < len(types) else None
+        self.object_filters.reset(label=label, kind=kind)
+        self.tab_widget.setCurrentIndex(TAB_OBJECTS)
+
+    def _navigate(self, index, proxy):
+        if index.isValid() and self._state == "ready":
+            self._view._open_overview_image(proxy.record_at(index).image_path)
+
+    def _can_export(self):
+        return (
+            not self._exporting
+            and self._state == "ready"
+            and self._snapshot is not None
+            and not self._snapshot.incomplete
+        )
 
     def export_to_csv(self):
-        """
-        Export the label and shape information to a CSV file.
-        """
-        directory = QFileDialog.getExistingDirectory(
-            self, self.tr("Select Directory"), ""
-        )
-        if not directory:
-            return
-
-        self.accept()
-
-        try:
-            label_infos, shape_infos = self.get_total_infos(
-                1, len(self.image_file_list)
-            )
-            headers, shape_infos_data = self.get_shape_infos_table(shape_infos)
-
-            label_infos_path = os.path.join(directory, "label_infos.csv")
-            shape_infos_path = os.path.join(directory, "shape_infos.csv")
-            classes_path = os.path.join(directory, "classes.txt")
-            zip_path = os.path.join(directory, "export_data.zip")
-
-            # Write label_infos.csv
-            with open(
-                label_infos_path, "w", newline="", encoding="utf-8-sig"
-            ) as csvfile:
-                writer = csv.writer(csvfile)
-                for row in label_infos:
-                    writer.writerow(row)
-
-            # Write shape_infos.csv
-            with open(
-                shape_infos_path, "w", newline="", encoding="utf-8-sig"
-            ) as csvfile:
-                writer = csv.writer(csvfile)
-                writer.writerow(headers)
-                for row in shape_infos_data:
-                    writer.writerow(row)
-
-            # Write classes.txt
-            classes = [
-                row[0] for row in label_infos[1:-1]
-            ]  # Exclude header and total
-            with open(classes_path, "w", encoding="utf-8") as f:
-                f.write("\n".join(classes))
-
-            # Create zip file
-            with zipfile.ZipFile(zip_path, "w") as zf:
-                zf.write(label_infos_path, os.path.basename(label_infos_path))
-                zf.write(shape_infos_path, os.path.basename(shape_infos_path))
-                zf.write(classes_path, os.path.basename(classes_path))
-
-            # Clean up temporary files
-            os.remove(label_infos_path)
-            os.remove(shape_infos_path)
-            os.remove(classes_path)
-
-            template = self.tr(
-                "Exporting annotations successfully!\n"
-                "Results have been saved to:\n"
-                "%s"
-            )
-            message_text = template % zip_path
-            popup = Popup(
-                message_text,
-                self,
-                msec=5000,
-                icon=new_icon_path("copy-green", "svg"),
-            )
-            popup.show_popup(self, popup_height=65, position="center")
-
-        except Exception as e:
-            logger.error(f"Error occurred while exporting file: {e}")
-
-            popup = Popup(
+        """Export the complete cached dataset to a user-selected directory."""
+        if not self._can_export():
+            self.status_label.setToolTip(
                 self.tr(
-                    f"Error occurred while exporting annotations statistics file."
-                ),
-                self.parent,
-                icon=new_icon_path("error", "svg"),
+                    "A complete scan of the current file list is required."
+                )
             )
-            popup.show_popup(self.parent)
+            return
+        snapshot = self._snapshot
+        directory = QtWidgets.QFileDialog.getExistingDirectory(
+            self, self.tr("Select Directory")
+        )
+        if (
+            not directory
+            or not self._can_export()
+            or snapshot is not self._snapshot
+        ):
+            return
+        self._exporting = True
+        self._sync_buttons()
+        task = _ExportTask(snapshot, directory)
+        task.result.done.connect(self._finish_export)
+        QtCore.QThreadPool.globalInstance().start(task)
 
-    def toggle_info(self):
-        """
-        Toggle the display of label or shape information.
-        """
-        self.showing_label_infos = not self.showing_label_infos
-        if self.showing_label_infos:
-            self.toggle_button.setText(self.tr("Shape"))
+    @QtCore.pyqtSlot(object, object)
+    def _finish_export(self, path, error):
+        self._exporting = False
+        self._sync_buttons()
+        if error is not None:
+            logger.error("Error occurred while exporting overview: %s", error)
+            text = self.tr(
+                "Error occurred while exporting annotations statistics file."
+            )
+            icon = "error"
         else:
-            self.toggle_button.setText(self.tr("Label"))
-        self.populate_table(self.start_index, self.end_index)
+            text = (
+                self.tr(
+                    "Exporting annotations successfully!\nResults have been saved to:\n%s"
+                )
+                % path
+            )
+            icon = "copy-green"
+        popup = Popup(text, self, msec=5000, icon=new_icon_path(icon, "svg"))
+        popup.show_popup(self, popup_height=65, position="center")
 
-    def on_cell_double_clicked(self, row: int, col: int) -> None:
-        """
-        Handle double-click on table cell to navigate to corresponding image.
-
-        Args:
-            row (int): The row index of the clicked cell.
-            col (int): The column index of the clicked cell.
-        """
-        if not self.showing_label_infos and self.current_shape_infos:
-            if row < len(self.current_shape_infos):
-                shape_info = self.current_shape_infos[row]
-                filename = shape_info.get("filename")
-                if filename and self.parent:
-                    if not os.path.isabs(filename) and row < len(
-                        self.shape_to_image_file
-                    ):
-                        image_file = self.shape_to_image_file[row]
-                        image_dir = os.path.dirname(image_file)
-                        filename = os.path.join(image_dir, filename)
-                    self.parent.load_file(filename)
+    def closeEvent(self, event):
+        """Cancel pending work before allowing the window to be deleted."""
+        self._ready_timer.stop()
+        self._scan.cancel()
+        self._state = "closed"
+        self.closed.emit()
+        super().closeEvent(event)

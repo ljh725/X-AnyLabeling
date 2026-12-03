@@ -1,6 +1,7 @@
 """Table data and in-memory filtering for the three overview tabs."""
 
 from dataclasses import dataclass
+from functools import lru_cache
 from operator import attrgetter
 
 from PyQt6 import QtCore, QtGui
@@ -376,8 +377,8 @@ class LabelStatsProxyModel(QtCore.QSortFilterProxyModel):
         return super().lessThan(left, right)
 
 
-def _group_order(shape):
-    group_id = shape.group_id
+@lru_cache(maxsize=4096)
+def _group_order(group_id):
     if group_id is None:
         return (0, 0, "")
     try:
@@ -400,7 +401,7 @@ class ShapeDetailsProxyModel(_ProjectionProxy):
 
     def _sort_key(self, column):
         if column == 4:
-            return _group_order
+            return lambda shape: _group_order(shape.group_id)
         key = attrgetter(_OBJECT_FIELDS[column])
         if column == 5:
             return key
