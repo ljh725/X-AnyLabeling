@@ -107,6 +107,7 @@ from .rectangle_size import (
 )
 from .widgets.rectangle_size_rule_dialog import RectangleSizeRuleDialog
 from .widgets.toolbar import ToolBarScrollArea
+from .utils.dataset_scan import image_path_key, match_shapes_in_canvas
 from .utils.file_search import (
     parse_search_pattern,
     matches_filename,
@@ -440,6 +441,7 @@ class LabelingWidget(LabelDialog):
         )
         self._label_filter_counts = {}
         self._temp_exempt_shapes = set()
+        self._overview_visibility_exempt_ids = set()
         self._manually_hidden_shapes = set()
         self._invert_filter_actions = []
         self._companion_bar = None
@@ -4379,6 +4381,7 @@ class LabelingWidget(LabelDialog):
             self.canvas_adjustment.set_status_enabled(False)
         self.compare_view_manager.reset()
         self._temp_exempt_shapes.clear()
+        self._overview_visibility_exempt_ids.clear()
         self._stats_filter = None
         self._hub_visible_count = 0
         self.selected_polygon_stack.clear()
@@ -4747,15 +4750,107 @@ class LabelingWidget(LabelDialog):
             return (self.image_path or self.filename,)
         return paths
 
-    def _open_overview_image(self, path):
-        if path == self.filename:
-            return
+    def jump_and_select_from_overview(self, image_path, target_records=()):
+        """Load the overview image and select the reliably matched objects."""
+        current_path = self.image_path or self.filename
+        if not current_path or image_path_key(current_path) != image_path_key(
+            image_path
+        ):
+            if not self.may_continue() or not self._load_overview_image(
+                image_path, bool(target_records)
+            ):
+                return None
+        if not target_records:
+            return None
+        if self.canvas.drawing() or self.canvas.is_brush_mode:
+            self.toggle_draw_mode(edit=True)
+        result = match_shapes_in_canvas(target_records, self.canvas.shapes)
+        if result.matched_shapes:
+            self._reveal_overview_shapes(result.matched_shapes)
+        self.canvas.select_shapes(result.matched_shapes)
+        if result.matched_shapes:
+            self._ensure_overview_shapes_visible(result.matched_shapes)
+        return result
+
+    def _load_overview_image(self, path, selecting_objects):
         row = self.fn_to_index.get(path)
-        if row is not None and row != self.file_list_widget.currentRow():
-            # The file-list selection path already guards unsaved annotations.
-            self.file_list_widget.setCurrentRow(row)
-        elif self.may_continue():
-            self.load_file(path)
+        if row is not None:
+            # The dirty-state check has already run for this jump.
+            with QtCore.QSignalBlocker(self.file_list_widget):
+                self.file_list_widget.setCurrentRow(row)
+        keep_prev = self._config["keep_prev"]
+        if not selecting_objects or not keep_prev:
+            return self.load_file(path)
+        # A deleted annotation must not match carried-over shapes.
+        self._config["keep_prev"] = False
+        try:
+            return self.load_file(path)
+        finally:
+            self._config["keep_prev"] = keep_prev
+
+    def _reveal_overview_shapes(self, shapes):
+        show_shapes = self._config.get("show_shapes", True)
+        for shape in shapes:
+            self._manually_hidden_shapes.discard(shape)
+            if not shape.xanylabeling_shape_id:
+                shape.xanylabeling_shape_id = Shape.new_shape_id()
+            shape_id = shape.xanylabeling_shape_id
+            self._temp_exempt_shapes.add(shape_id)
+            if not show_shapes or not self.label_info.get(shape.label, {}).get(
+                "visible", True
+            ):
+                self._overview_visibility_exempt_ids.add(shape_id)
+        self._apply_shape_filter_visibility()
+
+    def _ensure_overview_shapes_visible(self, shapes):
+        boxes = [
+            shape.bounding_rect().adjusted(-0.5, -0.5, 0.5, 0.5)
+            for shape in shapes
+            if shape.points
+        ]
+        if not boxes:
+            return
+        bounds = boxes[0]
+        for box in boxes[1:]:
+            bounds = bounds.united(box)
+        target = self.canvas._image_to_widget_transform().mapRect(bounds)
+        area = self._canvas_scroll_area
+        viewport = area.viewport()
+        visible = QtCore.QRectF(viewport.rect()).translated(
+            -QtCore.QPointF(self.canvas.pos())
+        )
+        if visible.intersects(target):
+            return
+        center = visible.center()
+        focus = QtCore.QPointF(
+            min(max(center.x(), target.left()), target.right()),
+            min(max(center.y(), target.top()), target.bottom()),
+        )
+        margin_x = min(48, max(0, (viewport.width() - 1) // 2))
+        margin_y = min(48, max(0, (viewport.height() - 1) // 2))
+        area.ensureVisible(
+            round(focus.x()), round(focus.y()), margin_x, margin_y
+        )
+        for orientation, bar in self.scroll_bars.items():
+            self.scroll_values[orientation][self.filename] = bar.value()
+
+        # Direct navigation can place image pixels beyond the scrollable widget.
+        visible = QtCore.QRectF(viewport.rect()).translated(
+            -QtCore.QPointF(self.canvas.pos())
+        )
+        if (
+            not visible.intersects(target)
+            and self.canvas.wheel_navigation_mode != "traditional"
+        ):
+            safe = visible.adjusted(margin_x, margin_y, -margin_x, -margin_y)
+            destination = QtCore.QPointF(
+                min(max(focus.x(), safe.left()), safe.right()),
+                min(max(focus.y(), safe.top()), safe.bottom()),
+            )
+            self.pan_canvas(destination - focus)
+        else:
+            self.update_navigator_viewport()
+            self._remember_shared_view()
 
     def digit_shortcut_manager(self):
         from anylabeling import user_config
@@ -6113,6 +6208,8 @@ class LabelingWidget(LabelDialog):
     def clear_shape_filters(self):
         """Clear both filter sources and the filter bar's inversion."""
         self._stats_filter = None
+        self._temp_exempt_shapes.clear()
+        self._overview_visibility_exempt_ids.clear()
         self.set_label_filter_value("", block_signal=True)
         self.set_gid_filter_value("-1", block_signal=True)
         self.set_invert_shape_filter(False)
@@ -7251,6 +7348,7 @@ class LabelingWidget(LabelDialog):
         """Apply the combined filters and record the fully visible shapes."""
         gid = self.gid_filter_combobox.gid_box.currentText()
         show_shapes = self._config.get("show_shapes", True)
+        overview_exempt = getattr(self, "_overview_visibility_exempt_ids", ())
         displays = {}
         filtered_count = 0
         visible_count = 0
@@ -7264,7 +7362,8 @@ class LabelingWidget(LabelDialog):
                 shape,
                 labels=self._active_label_filters,
                 gid=gid,
-                label_visible=label_visible,
+                label_visible=label_visible
+                or shape.xanylabeling_shape_id in overview_exempt,
                 invert=self._invert_shape_filter,
                 manually_hidden=manually_hidden,
                 filter_mode=self._shape_filter_mode,

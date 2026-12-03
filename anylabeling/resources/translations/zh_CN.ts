@@ -6423,6 +6423,38 @@ Continue?</source>
 </context><context>
     <name>OverviewDialog</name>
     <message>
+        <source>Jump and Select</source>
+        <translation>跳转并选中</translation>
+    </message>
+    <message>
+        <source>Refresh Current Image</source>
+        <translation>刷新当前图</translation>
+    </message>
+    <message>
+        <source>Batch selection is only available for objects in the same image.</source>
+        <translation>批量选中仅支持同一张图片内的多个对象。</translation>
+    </message>
+    <message>
+        <source>Selected %d objects. Skipped %d changed or deleted objects. Refresh Current Image or rescan.</source>
+        <translation>已选中 %d 个对象，跳过 %d 个已变更或删除的对象。请刷新当前图或重新扫描。</translation>
+    </message>
+    <message>
+        <source>Target objects changed or were deleted. Refresh Current Image or rescan.</source>
+        <translation>目标对象已变更或被删除，请刷新当前图或重新扫描。</translation>
+    </message>
+    <message>
+        <source>The current image is not in this scan.</source>
+        <translation>当前图片不在本次扫描列表范围内。</translation>
+    </message>
+    <message>
+        <source>Save changes to the current image before refreshing statistics.</source>
+        <translation>请先保存当前图片的修改，再刷新统计。</translation>
+    </message>
+    <message>
+        <source>Current image refreshed</source>
+        <translation>当前图片已刷新</translation>
+    </message>
+    <message>
         <source>Images</source>
         <translation>图片统计</translation>
     </message>

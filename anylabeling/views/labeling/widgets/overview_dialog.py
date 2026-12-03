@@ -8,11 +8,17 @@ import zipfile
 from itertools import islice
 from pathlib import Path
 
-from PyQt6 import QtCore, QtWidgets
+from PyQt6 import QtCore, QtGui, QtWidgets
 from PyQt6.QtCore import Qt
 
 from ..logger import logger
-from ..utils.dataset_scan import ScanController, ScanRequest, aggregate_range
+from ..utils.dataset_scan import (
+    ScanController,
+    ScanRequest,
+    aggregate_range,
+    image_path_key,
+    scan_single_image_record,
+)
 from ..utils.qt import new_icon_path
 from ..utils.style import get_dialog_style, get_progress_dialog_style
 from .overview_filters import ImageFilterBar, ObjectFilterBar
@@ -149,6 +155,8 @@ class OverviewDialog(QtWidgets.QWidget):
         self.tab_widget = QtWidgets.QTabWidget()
         self.image_filters = ImageFilterBar()
         self.object_filters = ObjectFilterBar()
+        self.jump_button = QtWidgets.QPushButton(self.tr("Jump and Select"))
+        self.jump_button.clicked.connect(self.jump_to_selected_objects)
         self.image_filters.changed.connect(self._apply_image_filters)
         self.object_filters.changed.connect(self._apply_object_filters)
         self.image_table = self._add_tab(
@@ -156,8 +164,22 @@ class OverviewDialog(QtWidgets.QWidget):
         )
         self.label_table = self._add_tab(self.tr("Labels"), self.label_proxy)
         self.object_table = self._add_tab(
-            self.tr("Objects"), self.object_proxy, self.object_filters
+            self.tr("Objects"),
+            self.object_proxy,
+            self.object_filters,
+            action=self.jump_button,
         )
+        self.object_table.setSelectionMode(
+            QtWidgets.QAbstractItemView.SelectionMode.ExtendedSelection
+        )
+        self.object_table.selectionModel().selectionChanged.connect(
+            self._sync_jump_button
+        )
+        self.object_proxy.modelReset.connect(self._sync_jump_button)
+        self._jump_shortcuts = [
+            self._make_jump_shortcut(key)
+            for key in (Qt.Key.Key_Enter, Qt.Key.Key_Return)
+        ]
         self.image_table.horizontalHeader().setSectionsMovable(True)
         self.image_table.doubleClicked.connect(
             lambda index: self._navigate(index, self.image_proxy)
@@ -181,11 +203,16 @@ class OverviewDialog(QtWidgets.QWidget):
         self.progress_bar.hide()
         self.cancel_button = QtWidgets.QPushButton(self.tr("Cancel"))
         self.rescan_button = QtWidgets.QPushButton(self.tr("Rescan"))
+        self.refresh_button = QtWidgets.QPushButton(
+            self.tr("Refresh Current Image")
+        )
         self.cancel_button.clicked.connect(self.cancel_scan)
         self.rescan_button.clicked.connect(self.request_scan)
+        self.refresh_button.clicked.connect(self.refresh_current_image)
         row.addWidget(self.status_label, 2)
         row.addWidget(self.progress_bar, 1)
         row.addWidget(self.cancel_button)
+        row.addWidget(self.refresh_button)
         row.addWidget(self.rescan_button)
         return row
 
@@ -211,7 +238,7 @@ class OverviewDialog(QtWidgets.QWidget):
         row.addWidget(self.export_button)
         return row
 
-    def _add_tab(self, name, proxy, filters=None):
+    def _add_tab(self, name, proxy, filters=None, *, action=None):
         container = QtWidgets.QWidget()
         layout = QtWidgets.QVBoxLayout(container)
         if filters is not None:
@@ -223,6 +250,8 @@ class OverviewDialog(QtWidgets.QWidget):
             reset.clicked.connect(self._reset_label_view)
             row.addWidget(reset)
             layout.addLayout(row)
+        if action is not None:
+            layout.addWidget(action, alignment=Qt.AlignmentFlag.AlignRight)
         table = QtWidgets.QTableView()
         table.setModel(proxy)
         table.horizontalHeader().setSectionResizeMode(
@@ -248,6 +277,13 @@ class OverviewDialog(QtWidgets.QWidget):
         layout.addWidget(table)
         self.tab_widget.addTab(container, name)
         return table
+
+    def _make_jump_shortcut(self, key):
+        shortcut = QtGui.QShortcut(QtGui.QKeySequence(key), self.object_table)
+        shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        shortcut.setAutoRepeat(False)
+        shortcut.activated.connect(self.jump_to_selected_objects)
+        return shortcut
 
     def showEvent(self, event):
         """Schedule the first scan after showing the independent window."""
@@ -347,6 +383,11 @@ class OverviewDialog(QtWidgets.QWidget):
         self.from_input.setValue(1)
         self.to_input.setValue(total)
         self._apply_slice()
+        self._show_snapshot_status(self.tr("Scan complete: %d images") % total)
+        self._sync_buttons()
+
+    def _show_snapshot_status(self, success_text):
+        snapshot = self._snapshot
         if snapshot.incomplete:
             self.status_label.setText(
                 self.tr(
@@ -359,14 +400,14 @@ class OverviewDialog(QtWidgets.QWidget):
             )
             self.status_label.setToolTip("\n".join(errors))
         else:
-            self.status_label.setText(
-                self.tr("Scan complete: %d images") % total
-            )
-        self._sync_buttons()
+            self.status_label.setText(success_text)
+            self.status_label.setToolTip("")
 
     def _sync_buttons(self):
         self.cancel_button.setEnabled(self._state in ("waiting", "scanning"))
         self.range_button.setEnabled(self._snapshot is not None)
+        self.refresh_button.setEnabled(self._state == "ready")
+        self._sync_jump_button()
         self.export_button.setEnabled(self._can_export())
         self.export_button.setToolTip(
             ""
@@ -374,6 +415,12 @@ class OverviewDialog(QtWidgets.QWidget):
             else self.tr(
                 "A complete scan of the current file list is required."
             )
+        )
+
+    def _sync_jump_button(self):
+        selection = self.object_table.selectionModel()
+        self.jump_button.setEnabled(
+            self._state == "ready" and bool(selection.selectedRows())
         )
 
     def update_range(self):
@@ -426,7 +473,155 @@ class OverviewDialog(QtWidgets.QWidget):
 
     def _navigate(self, index, proxy):
         if index.isValid() and self._state == "ready":
-            self._view._open_overview_image(proxy.record_at(index).image_path)
+            record = proxy.record_at(index)
+            if proxy is self.object_proxy:
+                self._jump_to_objects(record.image_path, (record,))
+            else:
+                self._view.jump_and_select_from_overview(record.image_path)
+
+    def jump_to_selected_objects(self):
+        """Jump from the object table to the selected rows on a single image."""
+        if self._state != "ready":
+            return
+        indices = self.object_table.selectionModel().selectedRows()
+        if not indices:
+            return
+        records = tuple(
+            self.object_proxy.record_at(index) for index in indices
+        )
+        source = records[0].image_path
+        key = image_path_key(source)
+        if any(
+            image_path_key(record.image_path) != key for record in records[1:]
+        ):
+            self._show_notice(
+                self.tr(
+                    "Batch selection is only available for objects in the same image."
+                )
+            )
+            return
+        self._jump_to_objects(source, records)
+
+    def _jump_to_objects(self, source, records):
+        result = self._view.jump_and_select_from_overview(source, records)
+        if result is None or not result.missing_count:
+            return
+        if result.matched_shapes:
+            text = self.tr(
+                "Selected %d objects. Skipped %d changed or deleted objects. Refresh Current Image or rescan."
+            ) % (len(result.matched_shapes), result.missing_count)
+        else:
+            text = self.tr(
+                "Target objects changed or were deleted. Refresh Current Image or rescan."
+            )
+        self._show_notice(text)
+
+    def _show_notice(self, text):
+        popup = Popup(text, self, msec=5000)
+        popup.show_popup(self, position="center")
+
+    def _current_image_key(self):
+        path = self._view.image_path or self._view.filename
+        return image_path_key(path) if path else None
+
+    def refresh_current_image(self):
+        """Replace the current image record from disk and preserve the view."""
+        old = self._snapshot
+        if self._state != "ready" or old is None:
+            return
+        current_key = self._current_image_key()
+        record = (
+            next(
+                (
+                    entry
+                    for entry in old.records
+                    if image_path_key(entry.image_path) == current_key
+                ),
+                None,
+            )
+            if current_key is not None
+            else None
+        )
+        if record is None:
+            self._show_notice(
+                self.tr("The current image is not in this scan.")
+            )
+            return
+        if self._view.dirty:
+            if not self._view.may_continue():
+                return
+            if self._view.dirty:
+                self._show_notice(
+                    self.tr(
+                        "Save changes to the current image before refreshing statistics."
+                    )
+                )
+                return
+        if (
+            self._state != "ready"
+            or self._snapshot is not old
+            or self._current_image_key() != current_key
+        ):
+            return
+        new_record = scan_single_image_record(
+            record.image_path,
+            old.request.output_dir,
+            index_1based=record.index_1based,
+        )
+        state = self._capture_table_views()
+        self._snapshot = old.with_replaced_image(new_record)
+        self._apply_slice()
+        self._restore_table_views(state)
+        self._show_snapshot_status(self.tr("Current image refreshed"))
+        self._sync_buttons()
+
+    def _capture_table_views(self):
+        states = []
+        for table in (self.image_table, self.label_table, self.object_table):
+            header = table.horizontalHeader()
+            column = header.sortIndicatorSection()
+            title = (
+                table.model().headerData(column, Qt.Orientation.Horizontal)
+                if column >= 0
+                else None
+            )
+            states.append(
+                (
+                    table,
+                    column,
+                    title,
+                    header.sortIndicatorOrder(),
+                    table.horizontalScrollBar().value(),
+                    table.verticalScrollBar().value(),
+                )
+            )
+        return states
+
+    @staticmethod
+    def _restore_table_views(states):
+        for table, old_column, title, order, horizontal, vertical in states:
+            if title is not None:
+                model = table.model()
+                column = next(
+                    (
+                        i
+                        for i in range(model.columnCount())
+                        if model.headerData(i, Qt.Orientation.Horizontal)
+                        == title
+                    ),
+                    0,
+                )
+                header = table.horizontalHeader()
+                if (
+                    column != old_column
+                    or column != header.sortIndicatorSection()
+                    or order != header.sortIndicatorOrder()
+                ):
+                    table.sortByColumn(column, order)
+            if horizontal or vertical:
+                table.doItemsLayout()
+            table.horizontalScrollBar().setValue(horizontal)
+            table.verticalScrollBar().setValue(vertical)
 
     def _can_export(self):
         return (
