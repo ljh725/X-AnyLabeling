@@ -14,6 +14,7 @@ from typing import Mapping
 from PyQt6 import QtCore
 
 from ..image_shape_stats import group_key
+from .shape import rectangle_from_diagonal
 from .staged_annotation_loading import annotation_path
 
 
@@ -81,6 +82,37 @@ class DatasetScanSnapshot:
         """Return whether any annotation file failed validation or reading."""
         return self.error_count > 0
 
+    def with_replaced_image(self, record):
+        """Return an updated snapshot sharing all other image records."""
+        index = record.index_1based - 1
+        if not 0 <= index < len(self.records):
+            raise ValueError("Image index is outside the scan snapshot")
+        old = self.records[index]
+        if old.image_path != record.image_path:
+            raise ValueError(
+                "Replacement image path must match the scan snapshot"
+            )
+        records = (*self.records[:index], record, *self.records[index + 1 :])
+        errors = (
+            self.error_count
+            - (old.error is not None)
+            + (record.error is not None)
+        )
+        return DatasetScanSnapshot(self.request, records, errors)
+
+
+@dataclass(frozen=True, slots=True)
+class ShapeMatchResult:
+    """Matched canvas objects in request order and the number left unmatched."""
+
+    matched_shapes: tuple[object, ...]
+    missing_count: int
+
+
+def image_path_key(path):
+    """Normalize a path for same-image comparisons in the overview."""
+    return os.path.normcase(os.path.abspath(path))
+
 
 @dataclass(frozen=True, slots=True)
 class DatasetScanSlice:
@@ -147,6 +179,126 @@ def _signature(coordinates):
 def compute_points_signature(points):
     """Return the same point signature for JSON pairs and canvas points."""
     return _signature(_point_coordinates(points))
+
+
+def _shape_kind(shape):
+    return shape.label, shape.shape_type
+
+
+def _match_coordinates(points, shape_type):
+    coordinates = _point_coordinates(points)
+    if shape_type == "rectangle" and len(coordinates) == 2:
+        # LabelFile expands legacy diagonal rectangles before they reach Canvas.
+        return tuple(map(tuple, rectangle_from_diagonal(coordinates)))
+    return coordinates
+
+
+def _record_coordinates(record):
+    try:
+        return _match_coordinates(
+            json.loads(record.points_str), record.shape_type
+        )
+    except (ValueError, TypeError, IndexError):
+        return ()
+
+
+def _near_coordinates(first, second):
+    return len(first) == len(second) and all(
+        abs(ax - bx) <= 0.01 and abs(ay - by) <= 0.01
+        for (ax, ay), (bx, by) in zip(first, second)
+    )
+
+
+def match_shapes_in_canvas(records, canvas_shapes):
+    """Match by persistent ID, verified index, or unambiguous geometry."""
+    records = tuple(records)
+    shapes = tuple(canvas_shapes)
+    matched = {}
+    used = set()
+    by_id = defaultdict(list)
+    for shape in shapes:
+        shape_id = getattr(shape, "xanylabeling_shape_id", None)
+        if shape_id:
+            by_id[shape_id].append(shape)
+
+    # Reserve all explicit identities before id-less records can claim objects.
+    for row, record in enumerate(records):
+        if record.shape_id:
+            shape = next(
+                (
+                    shape
+                    for shape in by_id.get(record.shape_id, ())
+                    if id(shape) not in used
+                ),
+                None,
+            )
+            if shape is not None:
+                matched[row] = shape
+                used.add(id(shape))
+
+    for row, record in enumerate(records):
+        if record.shape_id or not 0 <= record.shape_index < len(shapes):
+            continue
+        shape = shapes[record.shape_index]
+        if (
+            id(shape) not in used
+            and _shape_kind(shape) == _shape_kind(record)
+            and compute_points_signature(shape.points)
+            == record.points_signature
+        ):
+            matched[row] = shape
+            used.add(id(shape))
+
+    unresolved = [
+        (row, record)
+        for row, record in enumerate(records)
+        if row not in matched and not record.shape_id
+    ]
+    _match_remaining_geometry(unresolved, shapes, matched, used)
+    return ShapeMatchResult(
+        tuple(matched[row] for row in range(len(records)) if row in matched),
+        len(records) - len(matched),
+    )
+
+
+def _match_remaining_geometry(unresolved, shapes, matched, used):
+    if not unresolved:
+        return
+    pending = []
+    duplicate_indices = defaultdict(set)
+    for row, record in unresolved:
+        coordinates = _record_coordinates(record)
+        if coordinates:
+            key = (_shape_kind(record), coordinates)
+            pending.append((row, key))
+            duplicate_indices[key].add(record.shape_index)
+
+    requested = {kind for _, (kind, _) in pending}
+    candidates_by_kind = defaultdict(list)
+    for shape in shapes:
+        kind = _shape_kind(shape)
+        if id(shape) not in used and kind in requested:
+            points = _match_coordinates(shape.points, shape.shape_type)
+            candidates_by_kind[kind].append((shape, points))
+
+    for row, key in pending:
+        kind, points = key
+        candidates = [
+            (shape, coordinates)
+            for shape, coordinates in candidates_by_kind[kind]
+            if id(shape) not in used and _near_coordinates(points, coordinates)
+        ]
+        # A batch can consume exact duplicates, but a single ambiguous request
+        # or multiple slightly different candidates cannot identify a target.
+        if len(candidates) > 1 and (
+            len(duplicate_indices[key]) < len(candidates)
+            or any(coords != candidates[0][1] for _, coords in candidates[1:])
+        ):
+            continue
+        if candidates:
+            shape = candidates[0][0]
+            matched[row] = shape
+            used.add(id(shape))
 
 
 def _shape_record(raw, index, path, filename, shape_index):
@@ -233,6 +385,11 @@ def _scan_image(index, image_path, output_dir, cancelled):
         MappingProxyType(kinds),
         tuple(shapes),
     )
+
+
+def scan_single_image_record(image_path, output_dir=None, *, index_1based=1):
+    """Read the current annotation for one image using the full scan rules."""
+    return _scan_image(index_1based, image_path, output_dir, Event())
 
 
 def scan_dataset(request, cancelled, progress):

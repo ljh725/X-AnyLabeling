@@ -1,9 +1,9 @@
 ## 1. 三级对象匹配与快照单图增量更新底座（可独立验证批次 1）
 
-- [ ] 1.1 实施开工前确认前置变更 `upgrade-overview-multiview-filter` 已就位，从对应已保存节点建立独立工作分支 `codex/4.2.1/add-overview-jump-and-selection` 并核对无关未提交文件；使用 Serena `s.lsp` 复核 `Canvas.select_shapes`、`LabelingWidget.may_continue`、`LabelingWidget.load_file`、`scroll_area` 及 `_temp_exempt_shapes` 接口。
-- [ ] 1.2 在 `anylabeling/views/labeling/utils/dataset_scan.py` 实现三级对象匹配纯函数 `match_shapes_in_canvas(records, canvas_shapes)`（① 非空 `xanylabeling_shape_id` 精确匹配 → ② `shape_index + label + shape_type + points_signature` 校验 → ③ 同图 `label + shape_type + 坐标容差` 回退，并以已消费实例集合保证同坐标重复框逐一独立命中，未命中返回明确缺失计数而不按旧序号盲选）。
-- [ ] 1.3 在 `dataset_scan.py` 实现单图增量扫描与替换函数 `scan_single_image_record(...)` 及 `DatasetScanSnapshot.with_replaced_image(...)`，支持仅替换单张 `ImageScanRecord` 并重算快照统计。
-- [ ] 1.4 新增单元测试 `tests/test_labeling/test_overview_shape_matching.py`，覆盖有 `shape_id` 改位置命中、无 `shape_id` 删前序框导致序号前移后的几何回退命中、两个完全重合重复框同时批量命中、目标框已删除或改类后的安全熔断不误选、以及单图增量替换前后统计一致性。
+- [x] 1.1 实施开工前确认前置变更 `upgrade-overview-multiview-filter` 已就位，从对应已保存节点建立独立工作分支 `codex/4.2.1/add-overview-jump-and-selection` 并核对无关未提交文件；使用 Serena `s.lsp` 复核 `Canvas.select_shapes`、`LabelingWidget.may_continue`、`LabelingWidget.load_file`、`scroll_area` 及 `_temp_exempt_shapes` 接口。
+- [x] 1.2 在 `anylabeling/views/labeling/utils/dataset_scan.py` 实现三级对象匹配纯函数 `match_shapes_in_canvas(records, canvas_shapes)`（① 非空 `xanylabeling_shape_id` 精确匹配 → ② `shape_index + label + shape_type + points_signature` 校验 → ③ 同图 `label + shape_type + 坐标容差` 回退，并以已消费实例集合保证同坐标重复框逐一独立命中，未命中返回明确缺失计数而不按旧序号盲选）。
+- [x] 1.3 在 `dataset_scan.py` 实现单图增量扫描与替换函数 `scan_single_image_record(...)` 及 `DatasetScanSnapshot.with_replaced_image(...)`，支持仅替换单张 `ImageScanRecord` 并重算快照统计。
+- [x] 1.4 新增单元测试 `tests/test_labeling/test_overview_shape_matching.py`，覆盖有 `shape_id` 改位置命中、无 `shape_id` 删前序框导致序号前移后的几何回退命中、两个完全重合重复框同时批量命中、目标框已删除或改类后的安全熔断不误选、以及单图增量替换前后统计一致性。
 
 ## 2. 主窗口定位协调、遮蔽豁免与视口最小平移（与第 3 节同一可运行批次提交）
 
