@@ -44,7 +44,16 @@
 - **决策**：
   - 删除 `tests/test_canvas/test_dimmed_shapes.py` 中 3 个纯四角括号专属用例。
   - 更新 `tests/test_canvas/test_rectangle_edge_migration.py`、`tests/test_widgets/test_companion_bar.py` 与 `tests/test_widgets/test_custom_feature_icons_and_toolbar.py`，移除对 `corner_brackets` 的调用与断言，保留其余核心断言。
-  - 新增兼容回归测试：在隔离 `QSettings` 中预先写入 `dense_visual_inspection/corner_brackets=true` 后打开主窗口，验证 `View` 菜单与 `Companion Bar` 均无四角括号入口、`Canvas` 不存在该渲染开关、未选中矩形完整绘制四边，且 `hover_spotlight_action` 仍正常工作。
+  - 新增兼容回归测试：在隔离 `QSettings` 中预先写入 `dense_visual_inspection/corner_brackets=true` 与 `dense_visual_inspection/hover_spotlight=true` 后打开主窗口，验证 `View` 菜单与 `Companion Bar` 均无四角括号入口、`hover_spotlight` 正常恢复并双向同步、历史 `corner_brackets` 键保持静默忽略而不破坏同组其他键，且未选中矩形（含 `show_masks=True`）、多标签筛选退隐矩形与悬停聚光灯退隐矩形均绘制完整四边。
+
+### 5. 提交批次边界（可运行最小批次）
+- **决策**：
+  - **批次 A（核心代码移除与测试更新，同一可运行提交）**：`shape.py`（2.1）、`canvas.py`（2.2）、`label_widget.py`（3.1）、`companion_bar.py`（3.2）以及测试更新与兼容补测（4.1–4.3）必须在同一可运行批次内完成，避免在删除 `Canvas.set_corner_brackets_enabled` 或 `LabelingWidget.corner_brackets_action` 后产生无法启动主窗口或 `CompanionBar` 的中间坏提交。
+  - **批次 B（专属图标与翻译清理）**：在批次 A 移除 `icon="scan"` 与 `Corner Brackets` 引用之后（或与批次 A 合并），执行 `3.3` 删除 `scan.svg`、`resources.qrc` 注册项与 `zh_CN.ts` 词条并运行 `scripts/compile_languages.py` 重编资源产物。
+  - **批次 C（规格同步与台账收尾）**：`5.3`–`5.4` 同步文档与台账。
+
+### 6. 规格同步路径与归档顺序
+- **决策**：保持本变更 `New Capabilities: corner-brackets-retirement`、`Modified Capabilities: 无`（因 `openspec/specs/` 中尚未存在 `dense-visual-inspection` 主规格，不走主规格 `REMOVED`/`MODIFIED` 路径）。实施收尾时，直接更新未归档旧规格 `openspec/changes/add-dense-visual-inspection/specs/dense-visual-inspection/spec.md` 的两处冲突条款（L29-L40 与 L56-L61），标注已由 `retire-corner-brackets` 退役；后续归档 `add-dense-visual-inspection` 时须剔除已退役条款，并在归档后核对 `openspec/specs/` 主规格与 `corner-brackets-retirement` 无冲突。
 
 ## Risks / Trade-offs
 

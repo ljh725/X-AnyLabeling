@@ -3,8 +3,8 @@
 - 状态：方案
 - 功能分类：原功能移除 / 画布渲染与视图入口精简
 - 创建日期、最后更新日期：2026-12-03（Asia/Shanghai）
-- 原始版本与基线提交：X-AnyLabeling 4.2.1；工作分支 `codex/4.2.1/retire-corner-brackets`；起点提交 `23515fc8`（源自 `codex/4.2.1/selection-category-stats`，领先计划集成目标 `codex/4.2.1-baseline-organization` `1cb02b4a` 共 21 个前置提交）
-- 实现提交 / PR：无（方案规划提交：`d1c93f7a`）
+- 原始版本与基线提交：X-AnyLabeling 4.2.1；工作分支 `codex/4.2.1/retire-corner-brackets`；起点提交 `23515fc8`（源自 `codex/4.2.1/selection-category-stats`，比计划集成目标 `codex/4.2.1-baseline-organization` `1cb02b4a` 多 21 个前置提交）
+- 实现提交 / PR：无（方案规划提交：`d1c93f7a`、`c5e1ad0a`）
 - 工作区已有修改、前置依赖：依赖 `CUSTOM-136`（`add-dense-visual-inspection` 批次 3）与 `CUSTOM-140`（`6dda128b` 自定义图标）；工作区另有其他未提交文档与配置文件，本任务不纳入。
 
 ## 问题与目标
@@ -47,4 +47,6 @@
 
 | 日期 | 原因 | 实际改动 / 提交 | 验证结果 |
 | --- | --- | --- | --- |
-| 2026-12-03 | 制定退役 OpenSpec 方案并按复核意见补齐基线与台账 | 方案提交 `d1c93f7a` 及本轮方案修订（待提交） | `openspec validate retire-corner-brackets --strict` 通过；未实施代码 |
+| 2026-12-03 | 建立独立工作分支并落盘退役 OpenSpec 初版方案 | 方案提交 `d1c93f7a` | `openspec validate retire-corner-brackets --strict` 通过；未实施代码 |
+| 2026-12-03 | 首轮复核补齐起点验证状态、21 个前置提交说明、规格冲突与 CUSTOM-141 方案记录 | 方案提交 `c5e1ad0a` | `openspec validate retire-corner-brackets --strict` 通过；未实施代码 |
+| 2026-12-03 | 二轮复核明确可运行提交批次、基线对照回归门槛、规格验收对应、唯一同步路径及本地/远端交付边界 | 本轮方案修订（见最新提交） | `openspec validate retire-corner-brackets --strict` 通过；未实施代码 |
