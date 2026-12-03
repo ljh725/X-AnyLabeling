@@ -7,10 +7,10 @@
 
 ## 2. Model/Proxy 大表架构与三视角筛选组件（可独立验证批次 2）
 
-- [ ] 2.1 新增 `anylabeling/views/labeling/widgets/overview_models.py`，实现 `ImageStatsTableModel`（7 个基础列 + `Label: <label>` / `Type: <shape_type>` 前缀动态扩展列）、`LabelStatsTableModel`（类别×形状矩阵 + 底部 `Total` 汇总行）与 `ShapeDetailsTableModel`（对象明细及 `Difficult` 高亮背景），统一提供 `NUMERIC_SORT_ROLE` 原生数值排序值。
-- [ ] 2.2 在 `overview_models.py` 实现三视角对应的 `QSortFilterProxyModel` 子类：确保 `LabelStatsProxyModel` 在升/降序下始终将 `Total` 汇总行锚定在末尾；实现 `ImageStatsProxyModel`（文件名、`对象总数 Min~Max`、`仅空图`、`类别数 > N`、类别包含/白名单查越界双模、`shape_type` 包含/允许集合查越界双模）与 `ShapeDetailsProxyModel`（关键词、类别正向/白名单反向、`shape_type` 正向/集合反向、`Group ID`、`Difficult`）。
-- [ ] 2.3 实现可复用的双模多选筛选控件（支持切换「包含所选」与「仅允许白名单（筛越界）」并清晰提示当前模式与选中项数）及各页签一键重置筛选动作。
-- [ ] 2.4 在单元测试中验证三模型与代理：数值排序（`0, 2, 15, 68` 顺序正确）、标签名为 `"rectangle"` 时与形状列前缀无冲突、`Total` 行底端锚定、以及三大审核打法（极值区间、白名单越界类别、集合外非法形状）的正反向过滤结果准确性。
+- [x] 2.1 新增 `anylabeling/views/labeling/widgets/overview_models.py`，实现 `ImageStatsTableModel`（7 个基础列 + `Label: <label>` / `Type: <shape_type>` 前缀动态扩展列）、`LabelStatsTableModel`（类别×形状矩阵 + 底部 `Total` 汇总行）与 `ShapeDetailsTableModel`（对象明细及 `Difficult` 高亮背景），统一提供 `NUMERIC_SORT_ROLE` 原生数值排序值。
+- [x] 2.2 在 `overview_models.py` 实现三视角对应的 `QSortFilterProxyModel` 子类：确保 `LabelStatsProxyModel` 在升/降序下始终将 `Total` 汇总行锚定在末尾；实现 `ImageStatsProxyModel`（文件名、`对象总数 Min~Max`、`仅空图`、`类别数 > N`、类别包含/白名单查越界双模、`shape_type` 包含/允许集合查越界双模）与 `ShapeDetailsProxyModel`（关键词、类别正向/白名单反向、`shape_type` 正向/集合反向、`Group ID`、`Difficult`）。
+- [x] 2.3 实现可复用的双模多选筛选控件（支持切换「包含所选」与「仅允许白名单（筛越界）」并清晰提示当前模式与选中项数）及各页签一键重置筛选动作。
+- [x] 2.4 在单元测试中验证三模型与代理：数值排序（`0, 2, 15, 68` 顺序正确）、标签名为 `"rectangle"` 时与形状列前缀无冲突、`Total` 行底端锚定、以及三大审核打法（极值区间、白名单越界类别、集合外非法形状）的正反向过滤结果准确性。
 
 ## 3. 非模态 OverviewDialog 重构、下钻、原子导出与主窗口接入（可运行批次 3）
 
