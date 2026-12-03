@@ -31,5 +31,5 @@
 - **数据格式**：无影响。四角括号框为纯前端视图渲染开关，不写入标注 JSON，也不影响导出格式。
 - **版本与分支基线**：
   - 工作分支：`codex/4.2.1/retire-corner-brackets`
-  - 起点提交：`23515fc8`（源自 `codex/4.2.1/selection-category-stats`，包含待退役的 `add-dense-visual-inspection` 批次 3 及 `6dda128b` 自定义图标改动）
-  - 计划合入目标：`codex/4.2.1-baseline-organization`（开分支时位于 `1cb02b4a`，与起点 `23515fc8` 存在上游功能链差异，合入时按该依赖链顺序集成）
+  - 起点提交：`23515fc8`（源自 `codex/4.2.1/selection-category-stats`，包含待退役的 `add-dense-visual-inspection` 批次 3 及 `6dda128b` 自定义图标改动；前置功能验证见 `CUSTOM-136`/`CUSTOM-139`/`CUSTOM-140`，`23515fc8` 为文档提交，本身未重新运行产品测试）
+  - 计划合入目标：`codex/4.2.1-baseline-organization`（建分支时位于 `1cb02b4a`，为 `23515fc8` 的祖先，`23515fc8` 领先其 21 个前置提交；若直接面向 `codex/4.2.1-baseline-organization` 开 PR，该 21 个前置提交会一并进入比较范围，获授权后须先核对前置提交集成状态与实际 PR 范围）
