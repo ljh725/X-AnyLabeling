@@ -153,19 +153,20 @@ def test_top_toolbar_custom_feature_buttons_placement(open_window):
     )
 
     tool_items = list(view.actions.tool)
-    assert tool_items[-4:] == [
+    assert tool_items[-5:] == [
         None,
         view._rectangle_center_enable_action,
         view.rectangle_edge_action,
+        view.hover_spotlight_action,
         inspector_action,
     ]
 
     # Companion bar widget action sits immediately before the separator
-    companion_widget_action = tool_items[-5]
+    companion_widget_action = tool_items[-6]
     assert isinstance(companion_widget_action, QtWidgets.QWidgetAction)
     assert companion_widget_action.defaultWidget() is view.companion_bar_button
 
-    # Live ToolBar contains QToolButtons bound to all three actions
+    # Live ToolBar contains QToolButtons bound to all four actions
     toolbar_actions = view.tools.actions()
     buttons_by_action = {
         btn.defaultAction(): btn
@@ -175,13 +176,14 @@ def test_top_toolbar_custom_feature_buttons_placement(open_window):
     for act in (
         view._rectangle_center_enable_action,
         view.rectangle_edge_action,
+        view.hover_spotlight_action,
         inspector_action,
     ):
         assert act in toolbar_actions
         assert act in buttons_by_action
         assert not buttons_by_action[act].icon().isNull()
 
-    # Clicking the two toggle buttons updates their checked state
+    # Clicking the toggle buttons updates their checked state
     rect_center_btn = buttons_by_action[view._rectangle_center_enable_action]
     initial_center = view._rectangle_center_enable_action.isChecked()
     rect_center_btn.click()
@@ -193,3 +195,9 @@ def test_top_toolbar_custom_feature_buttons_placement(open_window):
     initial_edge = view.rectangle_edge_action.isChecked()
     rect_edge_btn.click()
     assert view.rectangle_edge_action.isChecked() is (not initial_edge)
+
+    spotlight_btn = buttons_by_action[view.hover_spotlight_action]
+    initial_spotlight = view.hover_spotlight_action.isChecked()
+    spotlight_btn.click()
+    assert view.hover_spotlight_action.isChecked() is (not initial_spotlight)
+    assert view.canvas.hover_spotlight_enabled is (not initial_spotlight)

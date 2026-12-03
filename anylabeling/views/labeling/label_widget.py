@@ -2991,6 +2991,7 @@ class LabelingWidget(LabelDialog):
             None,
             self._rectangle_center_enable_action,
             self.rectangle_edge_action,
+            self.hover_spotlight_action,
             open_inspector,
         )
         central_layout.addLayout(instruction_layout)

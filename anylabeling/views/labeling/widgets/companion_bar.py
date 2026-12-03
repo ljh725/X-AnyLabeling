@@ -153,12 +153,6 @@ class FilterBar(QtWidgets.QWidget):
         layout.addLayout(buttons, 1, 0, 1, 4)
         layout.addWidget(self.mode, 2, 0, 1, 2)
         layout.addWidget(self.filter_status, 2, 2, 1, 2)
-        inspection_controls = QtWidgets.QHBoxLayout()
-        spotlight_button = QtWidgets.QToolButton(self)
-        spotlight_button.setDefaultAction(view.hover_spotlight_action)
-        inspection_controls.addWidget(spotlight_button)
-        inspection_controls.addStretch(1)
-        layout.addLayout(inspection_controls, 3, 0, 1, 4)
 
         for count in _PANEL_COLUMNS:
             self.columns.addItem(

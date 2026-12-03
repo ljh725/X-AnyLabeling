@@ -311,14 +311,23 @@ def test_inspection_actions_are_shared_and_restore_on_restart(open_window):
     window, view = open_window()
     action = view.hover_spotlight_action
     assert action in view.menus.view.actions()
+    assert action in view.tools.actions()
     assert not action.isChecked()
-    view.detach_to_companion_bar()
     [button] = [
         button
-        for button in view._companion_bar.filter_bar.findChildren(QtWidgets.QToolButton)
+        for button in view.tools.findChildren(QtWidgets.QToolButton)
         if button.defaultAction() is action
     ]
     assert not button.icon().isNull()
+    view.detach_to_companion_bar()
+    companion_spotlight_buttons = [
+        btn
+        for btn in view._companion_bar.filter_bar.findChildren(
+            QtWidgets.QToolButton
+        )
+        if btn.defaultAction() is action
+    ]
+    assert companion_spotlight_buttons == []
     action.trigger()
     assert button.isChecked()
     assert view.canvas.hover_spotlight_enabled
@@ -332,6 +341,7 @@ def test_inspection_actions_are_shared_and_restore_on_restart(open_window):
 
     _, reopened = open_window()
     assert reopened.hover_spotlight_action in reopened.menus.view.actions()
+    assert reopened.hover_spotlight_action in reopened.tools.actions()
     assert reopened.hover_spotlight_action.isChecked()
     assert reopened.canvas.hover_spotlight_enabled
 
@@ -351,12 +361,24 @@ def test_retired_corner_brackets_setting_is_ignored(open_window):
     view.detach_to_companion_bar()
     retired_labels = {"Corner Brackets", "四角括号框"}
     menu_items = view.menus.view.actions()
-    buttons = view._companion_bar.filter_bar.findChildren(QtWidgets.QToolButton)
+    companion_buttons = view._companion_bar.filter_bar.findChildren(
+        QtWidgets.QToolButton
+    )
+    toolbar_buttons = view.tools.findChildren(QtWidgets.QToolButton)
     assert retired_labels.isdisjoint(item.text() for item in menu_items)
-    assert retired_labels.isdisjoint(button.text() for button in buttons)
+    assert retired_labels.isdisjoint(
+        button.text() for button in companion_buttons
+    )
+    assert retired_labels.isdisjoint(
+        button.text() for button in toolbar_buttons
+    )
+    assert not any(
+        button.defaultAction() is view.hover_spotlight_action
+        for button in companion_buttons
+    )
     [spotlight] = [
         button
-        for button in buttons
+        for button in toolbar_buttons
         if button.defaultAction() is view.hover_spotlight_action
     ]
     assert spotlight.isChecked()

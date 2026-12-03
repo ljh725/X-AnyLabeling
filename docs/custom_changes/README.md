@@ -20,6 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-142 | 将悬停聚光按钮移动到顶部工具栏 | 已验证（专项 23/23 通过，受影响目录回归零新增失败，远端操作待授权） | [实施记录](2026-12-03-move-hover-spotlight-to-top-toolbar.md) |
 | CUSTOM-141 | 四角括号框功能退役 | 已验证（`3dbf74aa`，专项 165 项通过，目录回归零新增失败，远端操作待授权） | [实施记录](2026-12-03-retire-corner-brackets.md) · [任务清单](../../openspec/changes/retire-corner-brackets/tasks.md) |
 | CUSTOM-140 | 自扩展功能图标补齐与顶部工具栏快捷按钮 | 已验证，离屏专项 23/23 通过，用户实测确认通过 | [实施记录](2026-12-02-custom-feature-icons-and-toolbar.md) |
 | CUSTOM-139 | 选中对象类别统计 | 已验证，13 项专项通过，人工核实与 Code Review 通过（`7a81eba3`） | [实施记录](2026-12-02-selection-category-stats.md) |
