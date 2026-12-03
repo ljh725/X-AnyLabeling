@@ -1,9 +1,9 @@
 ## 1. 起点复核与纯数据/筛选底座（可独立验证批次 1）
 
-- [ ] 1.1 实施开工前复核工作分支 `codex/4.2.1/refactor-info-filter-hub`、起点提交 `ab0e3a66`（基于 `codex/4.2.1/move-hover-spotlight-to-top-toolbar`，领先本地集成分支 `codex/4.2.1-baseline-organization` `1cb02b4a` 27 个前置提交）及工作区既有无关未提交文件归属；使用 Serena `s.lsp` 复核 `CompanionBarWindow`、`resolve_shape_display`、`_apply_shape_filter_visibility`、`clear_shape_filters`、`_update_selection_stats` 与 `overview` 动作的全部引用点。
-- [ ] 1.2 新增 `anylabeling/views/labeling/image_shape_stats.py`，实现无 Qt 依赖的单图统计计算纯函数（总数/可见数、按类别总数降序及大小写不敏感次序排列的 `类别 × 动态 shape_type` 矩阵、全图 `shape_type` 总计、非空去重 `valid_group_count`、整数优先自然升序的非空 `group_id` 计数 + `未分组` 计数且不生成 0 计数空组、空图与未命名标签哨兵处理）以及内部全量选区按数量降序汇总函数。
-- [ ] 1.3 扩展 `anylabeling/views/labeling/shape_filter.py`，新增 `StatsFilterCriteria`、`has_active_stats_filter`、`matches_stats_filter` 并在 `resolve_shape_display` 中实现与 `FilterBar` 条件的逻辑 AND 合成：复用 `dim/hide` 模式，保证 `invert` 仅包裹 `FilterBar` 自身条件，且区分未命名空标签与字面量标签名。
-- [ ] 1.4 新增 `tests/test_labeling/test_image_shape_stats.py` 并扩展 `tests/test_labeling/test_shape_filter.py`，完整覆盖空图、空标签、多类别同计数排序、动态 `shape_type` 列、稀疏组号（如 `#1, #500`）零空组生成、选区 >6 类无截断降序，以及 `stats_filter` 与 `FilterBar`（含反选、手动隐藏、临时豁免）的组合真值表。
+- [x] 1.1 实施开工前复核工作分支 `codex/4.2.1/refactor-info-filter-hub`、起点提交 `ab0e3a66`（基于 `codex/4.2.1/move-hover-spotlight-to-top-toolbar`，领先本地集成分支 `codex/4.2.1-baseline-organization` `1cb02b4a` 27 个前置提交）及工作区既有无关未提交文件归属；使用 Serena `s.lsp` 复核 `CompanionBarWindow`、`resolve_shape_display`、`_apply_shape_filter_visibility`、`clear_shape_filters`、`_update_selection_stats` 与 `overview` 动作的全部引用点。
+- [x] 1.2 新增 `anylabeling/views/labeling/image_shape_stats.py`，实现无 Qt 依赖的单图统计计算纯函数（总数/可见数、按类别总数降序及大小写不敏感次序排列的 `类别 × 动态 shape_type` 矩阵、全图 `shape_type` 总计、非空去重 `valid_group_count`、整数优先自然升序的非空 `group_id` 计数 + `未分组` 计数且不生成 0 计数空组、空图与未命名标签哨兵处理）以及内部全量选区按数量降序汇总函数。
+- [x] 1.3 扩展 `anylabeling/views/labeling/shape_filter.py`，新增 `StatsFilterCriteria`、`has_active_stats_filter`、`matches_stats_filter` 并在 `resolve_shape_display` 中实现与 `FilterBar` 条件的逻辑 AND 合成：复用 `dim/hide` 模式，保证 `invert` 仅包裹 `FilterBar` 自身条件，且区分未命名空标签与字面量标签名。
+- [x] 1.4 新增 `tests/test_labeling/test_image_shape_stats.py` 并扩展 `tests/test_labeling/test_shape_filter.py`，完整覆盖空图、空标签、多类别同计数排序、动态 `shape_type` 列、稀疏组号（如 `#1, #500`）零空组生成、选区 >6 类无截断降序，以及 `stats_filter` 与 `FilterBar`（含反选、手动隐藏、临时豁免）的组合真值表。
 
 ## 2. Info & Filter Hub 界面升级与宽窄自适应布局（与第 3、4 节同一可运行批次提交）
 

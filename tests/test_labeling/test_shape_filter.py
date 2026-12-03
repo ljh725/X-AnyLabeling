@@ -2,6 +2,7 @@
 
 import os
 import unittest
+from itertools import product
 from types import SimpleNamespace
 from unittest.mock import Mock
 
@@ -13,12 +14,15 @@ from anylabeling.views.labeling.label_widget import LabelingWidget
 from anylabeling.views.labeling.shape import Shape
 from anylabeling.views.labeling.shape_filter import (
     FILTER_MODE_HIDE,
+    StatsFilterCriteria,
     VISIBILITY_DIMMED,
     VISIBILITY_HIDDEN,
     VISIBILITY_VISIBLE,
     desired_visibility,
     has_active_filter,
+    has_active_stats_filter,
     matches_filter,
+    matches_stats_filter,
     resolve_shape_display,
 )
 
@@ -121,6 +125,53 @@ class TestFilterRules(unittest.TestCase):
         ):
             with self.subTest(flags=flags):
                 self.assertEqual(resolve_shape_display(dog, {"cat"}, **flags), expected)
+
+
+    def test_stats_filter_composition_truth_table(self):
+        shape = make_shape("dog", 500)
+        for bar, stats, invert, manual, exempt, label_visible, hide in product(
+            (None, False, True), (None, False, True), *((False, True),) * 5
+        ):
+            filters = dict(
+                labels=() if bar is None else ("dog" if bar else "cat",),
+                stats_filter=(
+                    None if stats is None else StatsFilterCriteria(group_id=500 if stats else 1)
+                ),
+                invert=invert,
+                manually_hidden=manual,
+                temp_exempt=exempt,
+                label_visible=label_visible,
+                filter_mode=FILTER_MODE_HIDE if hide else "dim",
+            )
+            matched = (bar is None or bar != invert) and stats is not False
+            if manual or not label_visible:
+                expected = VISIBILITY_HIDDEN
+            elif exempt or matched:
+                expected = VISIBILITY_VISIBLE
+            else:
+                expected = VISIBILITY_HIDDEN if hide else VISIBILITY_DIMMED
+            with self.subTest(**filters):
+                self.assertEqual(resolve_shape_display(shape, **filters), expected)
+
+    def test_stats_filter_matches_each_click_target(self):
+        unlabeled = make_shape("  ", "")
+        literal = make_shape("(Unlabeled)", 0)
+        for criteria, expected in (
+            (StatsFilterCriteria(is_unlabeled=True), (True, False)),
+            (StatsFilterCriteria(label="(Unlabeled)"), (False, True)),
+            (StatsFilterCriteria(shape_type="rectangle"), (True, True)),
+            (StatsFilterCriteria(label="(Unlabeled)", shape_type="rectangle"), (False, True)),
+            (StatsFilterCriteria(is_unlabeled=True, shape_type="point"), (False, False)),
+            (StatsFilterCriteria(group_id="0"), (False, True)),
+            (StatsFilterCriteria(ungrouped=True), (True, False)),
+        ):
+            self.assertTrue(has_active_stats_filter(criteria))
+            self.assertEqual(
+                tuple(matches_stats_filter(shape, criteria) for shape in (unlabeled, literal)),
+                expected,
+            )
+        self.assertFalse(has_active_stats_filter(None))
+        self.assertFalse(has_active_stats_filter(StatsFilterCriteria()))
 
 
 class TestFilterApplication(unittest.TestCase):
