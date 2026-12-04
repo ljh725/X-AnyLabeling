@@ -40,6 +40,7 @@ class TestLabelWidgetBrushMode(unittest.TestCase):
             actions=SimpleNamespace(**{name: Mock() for name in action_names}),
             _no_selection_slot=False,
             attributes=None,
+            _update_selection_stats=Mock(),
             refresh_shape_lock_action=Mock(),
             set_text_editing=Mock(),
             hide_attributes_panel=Mock(),
@@ -71,6 +72,7 @@ class TestLabelWidgetBrushMode(unittest.TestCase):
             ),
             label_list=label_list,
             _no_selection_slot=False,
+            _update_selection_stats=Mock(),
         )
 
         LabelingWidget.shape_selection_changed(widget, [object()])

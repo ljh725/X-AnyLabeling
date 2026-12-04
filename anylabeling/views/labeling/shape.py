@@ -446,12 +446,42 @@ class Shape:
         x2, y2 = pt2.x(), pt2.y()
         return QtCore.QRectF(x1, y1, x2 - x1, y2 - y1)
 
+    def _paint_dimmed(self, painter: QtGui.QPainter) -> None:
+        if not self.points:
+            return
+        color = QtGui.QColor(self.line_color)
+        color.setAlpha(46)
+        pen = QtGui.QPen(color, 1.0)
+        pen.setCosmetic(True)
+        painter.save()
+        painter.setPen(pen)
+        painter.setBrush(QtCore.Qt.BrushStyle.NoBrush)
+        if self.shape_type == "point":
+            radius = 1.5 / self.scale
+            painter.drawEllipse(self.points[0], radius, radius)
+        elif (
+            self.shape_type in ("rectangle", "rotation")
+            and len(self.points) == 2
+        ):
+            painter.drawRect(self.get_rect_from_line(*self.points))
+        else:
+            path = self.make_path()
+            if (
+                self.shape_type
+                in ("rectangle", "rotation", "quadrilateral", "polygon")
+                and self.is_closed()
+            ):
+                path.closeSubpath()
+            painter.drawPath(path)
+        painter.restore()
+
     def paint(
         self,
         painter: QtGui.QPainter,
         fill_opacity: float = 1.0,
         *,
         outline_path: QtGui.QPainterPath | None = None,
+        dimmed: bool = False,
     ):  # noqa: max-complexity: 18
         """Paint shape using QPainter.
 
@@ -461,7 +491,11 @@ class Shape:
         fills, vertices and selection handles keep using the full geometry.
         ``None`` keeps the original outline, while an empty path strokes
         nothing.
+        ``dimmed`` draws only the outline with a thin translucent pen.
         """
+        if dimmed:
+            self._paint_dimmed(painter)
+            return
         if self.points:
             color = (
                 self.select_line_color

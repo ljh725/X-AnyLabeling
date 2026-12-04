@@ -2,6 +2,7 @@
 
 import copy
 import math
+from itertools import pairwise
 from typing import Optional
 
 import cv2
@@ -17,6 +18,7 @@ from anylabeling.views.labeling.utils.theme import get_theme
 from .. import utils
 from .keypoint_markers import KeypointMarkers
 from .point_fit import PointFitMixin
+from .rectangle_center_markers import RectangleCenterMarkers, rectangle_center
 from .rectangle_crosshair import RectangleCrosshairMixin
 from .rectangle_edge import RectangleEdgeMixin
 from .rectangle_size_overlay import (
@@ -49,6 +51,13 @@ AUTO_DECODE_DELAY_MS = 100
 MAX_AUTO_DECODE_MARKS = 42
 AUTO_DECODE_MOVE_THRESHOLD = 5.0
 MOVE_SPEED = 1.0
+OVERLAP_RESET_DISTANCE = 4.0
+FREEHAND_SAMPLE_STEP = 3.0
+FREEHAND_SNAP_RADIUS = 14.0
+FREEHAND_LINE_WIDTH = 2.5
+FREEHAND_OUTLINE_WIDTH = 4.5
+FREEHAND_RING_WIDTH = 3.0
+FREEHAND_RING_OUTLINE_WIDTH = 5.0
 LARGE_ROTATION_INCREMENT = math.radians(1.0)
 SMALL_ROTATION_INCREMENT = math.radians(0.1)
 ROTATION_HANDLE_DISTANCE = 32.0
@@ -93,6 +102,8 @@ class Canvas(
     image_changed = QtCore.pyqtSignal()
     show_shape = QtCore.pyqtSignal(int, int, QtCore.QPointF)
     selection_changed = QtCore.pyqtSignal(list)
+    overlap_focus_changed = QtCore.pyqtSignal(str)
+    overlap_delete_requested = QtCore.pyqtSignal(object)
     shape_moved = QtCore.pyqtSignal()
     shape_rotated = QtCore.pyqtSignal()
     shapes_deleted = QtCore.pyqtSignal(list)
@@ -180,12 +191,22 @@ class Canvas(
         self.current = None
         self.selected_shapes = []  # save the selected shapes here
         self.keypoint_markers = KeypointMarkers()
+        self.rectangle_center_markers = RectangleCenterMarkers()
         self.selected_shapes_copy = []
         self._marquee_start = None
         self._marquee_end = None
         self._marquee_press_pos = None
         self._marquee_dragging = False
         self._marquee_cancelled = False
+        self._freehand_points = []
+        self._freehand_press_pos = None
+        self._freehand_tip = None
+        self._freehand_dragging = False
+        self._freehand_closed = False
+        self._freehand_left_start_zone = False
+        self._freehand_cancelled = False
+        self._freehand_center_mode = False
+        self._freehand_alt_captured = False
         self._point_fit_pressed = False
         self._point_fit_corner = None
         self._point_fit_hover_corner = None
@@ -216,6 +237,11 @@ class Canvas(
         self._rectangle_edge_enabled = False
         self._rectangle_edge_hover = None
         self._rectangle_edge_drag = None
+        self._hover_rect_edge: tuple[Shape, str] | None = None
+        self._pending_hover_edge: tuple[Shape, str, QtCore.QPointF] | None = (
+            None
+        )
+        self._rectangle_edge_release_pending = False
         # self.line represents:
         #   - create_mode == 'polygon': edge from last point to current
         #   - create_mode == 'rectangle': diagonal line of the rectangle
@@ -240,6 +266,12 @@ class Canvas(
         self.scale = 1.0
         self.pixmap = QtGui.QPixmap()
         self.visible = {}
+        self.dimmed_shapes: set[Shape] = set()
+        self.hover_spotlight_enabled = False
+        self._overlap_pointer = None
+        self._overlap_cycle_anchor = None
+        self._overlap_cycle_shape = None
+        self.selection_changed.connect(self._clear_overlap_on_selection)
         self._hide_backround = False
         self.hide_backround = False
         self.h_shape = None
@@ -446,7 +478,10 @@ class Canvas(
     def set_loading(self, is_loading: bool, loading_text: str = None):
         """Set loading state"""
         if is_loading:
+            self._reset_overlap_pointer()
             self._cancel_marquee_selection()
+            self._cancel_freehand_selection()
+            self._rectangle_edge_cancel()
             # A round cannot survive a new image loading: cancel it now and
             # keep consuming the left release the fit already owns, so that
             # release can never write geometry back.
@@ -730,6 +765,9 @@ class Canvas(
         # and app.py::load_shapes and our own Canvas::load_shapes function.
         if not self.is_shape_restorable:
             return
+        if self.hover_spotlight_enabled:
+            self._reset_overlap_pointer()
+            self.un_highlight()
         undone = self.shapes_backups.pop()  # latest
         previous = self.shapes_backups.pop() if self.shapes_backups else []
         self.shapes = previous
@@ -752,6 +790,9 @@ class Canvas(
         """Replay the collection removed by the latest undo."""
         if not self.shapes_redo:
             return
+        if self.hover_spotlight_enabled:
+            self._reset_overlap_pointer()
+            self.un_highlight()
         target = self.shapes_redo.pop()
         # Make the collection we are about to leave undoable again.
         self.shapes_backups.append([shape.copy() for shape in self.shapes])
@@ -771,8 +812,12 @@ class Canvas(
 
     def leaveEvent(self, _):
         """Mouse leave event"""
+        self._reset_overlap_pointer()
         self._clear_crosshair_cursor()
-        if self._rectangle_edge_drag is None:
+        if (
+            self._rectangle_edge_drag is None
+            and self._pending_hover_edge is None
+        ):
             self._rectangle_edge_cancel()
         self._clear_space_pan_state()
         self.store_moving_shape()
@@ -783,7 +828,10 @@ class Canvas(
 
     def focusOutEvent(self, _):
         """Window out of focus event"""
+        self._reset_overlap_pointer()
         self._cancel_marquee_selection()
+        self._cancel_freehand_selection()
+        self._freehand_alt_captured = False
         self._clear_crosshair_cursor()
         self._rectangle_edge_cancel()
         self._point_fit_cancel_round()
@@ -794,8 +842,53 @@ class Canvas(
         self.restore_cursor()
 
     def is_visible(self, shape):
-        """Return whether the canvas visibility map shows this shape."""
-        return self.visible.get(shape, True)
+        """Return whether a shape is displayed at full visibility."""
+        return not self.is_dimmed(shape) and self.visible.get(shape, True)
+
+    def is_dimmed(self, shape):
+        """Return whether a shape is shown as a non-interactive outline."""
+        return shape in self.dimmed_shapes
+
+    def set_dimmed_shapes(self, shapes):
+        """Apply the filter's dimmed shapes and release unavailable targets."""
+        self.dimmed_shapes = set(shapes).intersection(self.shapes)
+        if (
+            self._overlap_cycle_shape is not None
+            and not self._shape_display_visible(self._overlap_cycle_shape)
+        ):
+            self._clear_overlap_cycle()
+        if self.h_shape is not None and not self._overlay_visible(
+            self.h_shape
+        ):
+            self._clear_keypoint_hover()
+            self.h_shape_is_selected = False
+            self.is_move_editing = False
+        edge_targets = (
+            self._rectangle_edge_hover,
+            self._hover_rect_edge,
+            self._pending_hover_edge,
+        )
+        if any(
+            target and not self._overlay_visible(target[0])
+            for target in edge_targets
+        ):
+            self._rectangle_edge_cancel()
+        if self._brush_target_shape is not None and not self._overlay_visible(
+            self._brush_target_shape
+        ):
+            self.cancel_brush_mode()
+        selected = [
+            shape
+            for shape in self.selected_shapes
+            if self._overlay_visible(shape)
+        ]
+        if len(selected) != len(self.selected_shapes):
+            self._point_fit_cancel_round()
+            if selected:
+                self.select_shapes(selected)
+            else:
+                self.deselect_shape()
+        self.update()
 
     def label_text_visible(self, shape):
         """Return whether this shape may paint its label text.
@@ -823,6 +916,20 @@ class Canvas(
             self._clear_keypoint_hover()
         previous.configure(preferences)
         self.update()
+
+    def set_rectangle_center_preferences(self, preferences):
+        """Replace rectangle center icon preferences without changing data."""
+        self.rectangle_center_markers.configure(preferences)
+        self.update()
+
+    def _rectangle_center_hit_priority(self, shape, point, area, stack_index):
+        markers = self.rectangle_center_markers
+        if not markers.applies(shape):
+            return False, None
+        distance = markers.hit_distance(shape, point, self.scale)
+        if distance is not None:
+            return True, (1, distance, area, -stack_index)
+        return markers.should_hide_box(shape, self.h_shape), None
 
     def _clear_keypoint_hover(self):
         self.un_highlight()
@@ -957,7 +1064,7 @@ class Canvas(
         """Return whether a shape is currently painted and reachable."""
         if shape not in self.shapes:
             return False
-        if not shape.visible or not self.is_visible(shape):
+        if not self._overlay_visible(shape):
             return False
         return bool(shape.selected or not self._hide_backround)
 
@@ -1150,12 +1257,26 @@ class Canvas(
             self._size_overlay_viewport(),
         )
 
-    def _shape_hit_candidates(self, point):
+    def _shape_hit_vertex_distance(self, shape, point, epsilon):
+        if shape.shape_type == "cuboid" and len(shape.points) == 8:
+            index = self.nearest_cuboid_control(shape, point, epsilon)
+            if index is None:
+                return None
+            vertex = self.cuboid_control_point(shape, index)
+        else:
+            index = shape.nearest_vertex(point, epsilon)
+            if index is None:
+                return None
+            vertex = shape.points[index]
+        return utils.distance(vertex - point)
+
+    def _shape_hit_candidates(self, point, *, prefer_overlap=True):
         """Return shapes under a point in interaction priority order."""
         candidates = []
         keypoint_hits = []
         epsilon = self.epsilon / self.scale
         markers = self.keypoint_markers
+        spotlight_selection = self._spotlight_selection()
         context = (
             self._keypoint_focus_context()
             if markers.preferences.enabled
@@ -1164,7 +1285,11 @@ class Canvas(
         for stack_index, shape in enumerate(self.shapes):
             # Focus/background hiding stops painting unselected shapes, so
             # they must not stay hittable as invisible targets.
-            if not self.keypoint_visible(shape):
+            if (
+                not self._shape_display_visible(shape)
+                or (self._hide_backround and not shape.selected)
+                or (spotlight_selection and shape not in spotlight_selection)
+            ):
                 continue
             if markers.applies(shape):
                 distance = markers.hit_distance(
@@ -1177,26 +1302,21 @@ class Canvas(
                 continue
             rect = shape.bounding_rect()
             area = max(0.0, rect.width()) * max(0.0, rect.height())
+            handled, center_priority = self._rectangle_center_hit_priority(
+                shape, point, area, stack_index
+            )
+            if handled:
+                if center_priority is not None:
+                    candidates.append((center_priority, shape))
+                continue
             vertex_distance = None
-            if not shape.locked:
-                if shape.shape_type == "cuboid" and len(shape.points) == 8:
-                    vertex_index = self.nearest_cuboid_control(
-                        shape, point, epsilon
-                    )
-                    vertex = (
-                        self.cuboid_control_point(shape, vertex_index)
-                        if vertex_index is not None
-                        else None
-                    )
-                else:
-                    vertex_index = shape.nearest_vertex(point, epsilon)
-                    vertex = (
-                        shape.points[vertex_index]
-                        if vertex_index is not None
-                        else None
-                    )
-                if vertex is not None:
-                    vertex_distance = utils.distance(vertex - point)
+            if not shape.locked and (
+                shape.selected
+                or shape.shape_type in ("point", "line", "linestrip")
+            ):
+                vertex_distance = self._shape_hit_vertex_distance(
+                    shape, point, epsilon
+                )
 
             if vertex_distance is not None:
                 priority = (0, vertex_distance, area, -stack_index)
@@ -1242,6 +1362,42 @@ class Canvas(
 
         candidates.sort(key=lambda item: item[0])
         ordered = [shape for _, shape in candidates]
+        ordered = self._merge_keypoint_hits(point, ordered, keypoint_hits)
+        if prefer_overlap:
+            overlap_shape = self._overlap_cycle_at(point)
+            if overlap_shape in ordered:
+                ordered.remove(overlap_shape)
+                ordered.insert(0, overlap_shape)
+            elif self._overlap_cycle_shape is None:
+                self._retain_rectangle_hover(ordered)
+        return ordered
+
+    def _retain_rectangle_hover(self, ordered):
+        """Keep the hovered rectangle across a partial overlap."""
+        current = self.h_shape
+        if (
+            current is None
+            or current.selected
+            or current.shape_type != "rectangle"
+            or not ordered
+            or ordered[0] is current
+            or current not in ordered
+        ):
+            return
+        top = ordered[0]
+        if top.selected or top.shape_type != "rectangle":
+            return
+
+        current_rect = current.bounding_rect()
+        top_rect = top.bounding_rect()
+        current_area = current_rect.width() * current_rect.height()
+        top_area = top_rect.width() * top_rect.height()
+        if top_area < current_area * 0.7 and current_rect.contains(top_rect):
+            return
+        ordered.remove(current)
+        ordered.insert(0, current)
+
+    def _merge_keypoint_hits(self, point, ordered, keypoint_hits):
         if not keypoint_hits:
             return ordered
         keypoint_hits.sort(key=lambda item: item[0])
@@ -1254,6 +1410,117 @@ class Canvas(
             *keys,
             *(shape for shape in ordered if shape is not rectangle),
         ]
+
+    def set_hover_spotlight_enabled(self, enabled):
+        """Set the temporary hover and selection spotlight."""
+        self.hover_spotlight_enabled = bool(enabled)
+        self._reset_overlap_pointer()
+        self.update()
+
+    def _spotlight_active(self):
+        return (
+            self.hover_spotlight_enabled
+            and self.editing()
+            and not self.is_brush_mode
+            and not self.is_auto_labeling
+        )
+
+    def _spotlight_selection(self):
+        return self.selected_shapes if self._spotlight_active() else ()
+
+    def _spotlight_focus(self):
+        if not self._spotlight_active():
+            return ()
+        if self.selected_shapes:
+            return self.selected_shapes
+        if self.h_shape is not None and self._shape_display_visible(
+            self.h_shape
+        ):
+            return (self.h_shape,)
+        return ()
+
+    def _spotlight_dimmed(self, shape):
+        focus = self._spotlight_focus()
+        return bool(focus) and shape not in focus
+
+    def _clear_overlap_cycle(self):
+        if self._overlap_cycle_shape is not None:
+            self._overlap_cycle_shape = None
+            self._overlap_cycle_anchor = None
+            self.overlap_focus_changed.emit("")
+
+    def _clear_overlap_on_selection(self, shapes):
+        if shapes:
+            self._clear_overlap_cycle()
+
+    def _reset_overlap_pointer(self):
+        self._overlap_pointer = None
+        self._clear_overlap_cycle()
+
+    def _overlap_cycle_at(self, pos):
+        anchor = self._overlap_cycle_anchor
+        if anchor is not None and (
+            utils.distance(pos - anchor) * self.scale <= OVERLAP_RESET_DISTANCE
+        ):
+            return self._overlap_cycle_shape
+        return None
+
+    def _can_cycle_overlap(self, pos):
+        return (
+            pos is not None
+            and self._spotlight_active()
+            and not self.selected_shapes
+            and not self.is_loading
+            and not self._space_pressed
+            and not self.is_pointer_down
+            and not self.interaction_in_progress()
+        )
+
+    def _cycle_overlap(self, pos, step):
+        if not self._can_cycle_overlap(pos):
+            return False
+        shapes = self._shape_hit_candidates(pos, prefer_overlap=False)
+        if len(shapes) < 2:
+            return False
+        previous = self._overlap_cycle_at(pos) or self.h_shape
+        index = shapes.index(previous) if previous in shapes else 0
+        index = (index + step) % len(shapes)
+        if self._overlap_cycle_at(pos) is None:
+            self._overlap_cycle_anchor = QtCore.QPointF(pos)
+        self._overlap_pointer = QtCore.QPointF(pos)
+        self._overlap_cycle_shape = shapes[index]
+        self._update_shape_hover(pos, Qt.KeyboardModifier.NoModifier)
+        self.overlap_focus_changed.emit(
+            self.tr("Overlap focus {current}/{total}: {label}").format(
+                current=index + 1,
+                total=len(shapes),
+                label=self._overlap_cycle_shape.label,
+            )
+        )
+        return True
+
+    def _overlap_delete_target(self):
+        if not self._can_cycle_overlap(self._overlap_pointer):
+            return None
+        shape = self._overlap_cycle_at(self._overlap_pointer)
+        if (
+            shape is None
+            or shape is not self.h_shape
+            or shape.locked
+            or not self._shape_display_visible(shape)
+            or shape not in self._shape_hit_candidates(self._overlap_pointer)
+        ):
+            return None
+        return shape
+
+    def _delete_overlap_focus(self):
+        shape = self._overlap_delete_target()
+        if shape is None:
+            return False
+        self._reset_overlap_pointer()
+        self.un_highlight()
+        self.overlap_delete_requested.emit(shape)
+        return True
 
     def _keypoint_rectangle_handle_at(self, point):
         rectangle = self._point_fit_selected_rectangle()
@@ -2181,7 +2448,9 @@ class Canvas(
 
     def set_editing(self, value=True):
         """Set editing mode. Editing is set to False, user is drawing"""
+        self._reset_overlap_pointer()
         self._cancel_marquee_selection()
+        self._cancel_freehand_selection()
         self._rectangle_edge_cancel()
         self._point_fit_cancel_round()
         self.mode = self.EDIT if value else self.CREATE
@@ -2189,12 +2458,15 @@ class Canvas(
             self.cancel_drawing()
         if not value:  # Create
             self.un_highlight()
-            self.deselect_shape()
+            # A mode switch can interrupt a stroke while its press is held.
+            if not (self._freehand_cancelled and self._pointer_down):
+                self.deselect_shape()
             self.is_move_editing = False
             self.shape_hover_changed.emit()
 
     def un_highlight(self):
         """Unhighlight shape/vertex/edge"""
+        self._hover_rect_edge = None
         if self.h_shape:
             self.h_shape.highlight_clear()
             self.update()
@@ -2352,6 +2624,7 @@ class Canvas(
         return bool(QtCore.Qt.MouseButton.LeftButton & ev.buttons())
 
     def _clear_space_pan_hover_state(self):
+        self._reset_overlap_pointer()
         had_hover = any(
             item is not None
             for item in (
@@ -2415,8 +2688,7 @@ class Canvas(
                 for shape in candidates
                 if shape in self.shapes
                 and not shape.locked
-                and shape.visible
-                and self.is_visible(shape)
+                and self._overlay_visible(shape)
                 and shape.shape_type == "rotation"
                 and len(shape.points) == 4
             ],
@@ -2454,7 +2726,6 @@ class Canvas(
             self.tr("Click & drag to rotate shape '%s'") % shape.label
         )
         self.setStatusTip(self.toolTip())
-        self.update()
 
     def _rotation_mouse_angle(self, shape, pos):
         if shape is None or len(shape.points) != 4:
@@ -2656,6 +2927,7 @@ class Canvas(
 
         selected = list(self.selected_shapes)
         selected_ids = {id(shape) for shape in selected}
+        spotlight_selection = self._spotlight_selection()
         if not rect.isEmpty():
             for shape in self.shapes:
                 if (
@@ -2663,6 +2935,7 @@ class Canvas(
                     and shape.visible
                     and self.is_visible(shape)
                     and shape.points
+                    and not spotlight_selection
                 ):
                     if (
                         rect.contains(shape.points[0])
@@ -2692,11 +2965,259 @@ class Canvas(
         )
         painter.restore()
 
+    def _freehand_owns_left_press(self):
+        return self._freehand_press_pos is not None or self._freehand_cancelled
+
+    def _clear_freehand_selection(self):
+        was_visible = self._freehand_dragging
+        self._freehand_points.clear()
+        self._freehand_press_pos = None
+        self._freehand_tip = None
+        self._freehand_dragging = False
+        self._freehand_closed = False
+        self._freehand_left_start_zone = False
+        self._freehand_cancelled = False
+        self._freehand_center_mode = False
+        if was_visible:
+            self.update()
+
+    def _cancel_freehand_selection(self):
+        if self._freehand_press_pos is not None:
+            self._clear_freehand_selection()
+            # The interrupted gesture still owns the pending left release.
+            self._freehand_cancelled = True
+            self.override_cursor(CURSOR_DEFAULT)
+
+    def _is_freehand_selection_gesture(self, ev):
+        return (
+            ev.button() == Qt.MouseButton.LeftButton
+            and ev.modifiers() == Qt.KeyboardModifier.AltModifier
+            and self.editing()
+            and not self.is_brush_mode
+            and not self.can_erase_selected_vertices()
+            and self._has_valid_pixmap()
+        )
+
+    def _start_freehand_selection(self, widget_pos, pos):
+        self._rectangle_edge_cancel()
+        self._clear_point_fit()
+        self.is_move_editing = False
+        self._freehand_press_pos = QtCore.QPointF(widget_pos)
+        self._freehand_points.append(QtCore.QPointF(pos))
+        self._freehand_center_mode = (
+            self.rectangle_center_markers.preferences.enabled
+        )
+        self._freehand_alt_captured = True
+
+    def _update_freehand_selection(self, widget_pos):
+        if not self._freehand_dragging:
+            distance = (
+                widget_pos - self._freehand_press_pos
+            ).manhattanLength()
+            if distance < QtWidgets.QApplication.startDragDistance():
+                return
+            self._freehand_dragging = True
+            self._clear_space_pan_hover_state()
+            self._clear_crosshair_cursor()
+            self.override_cursor(CURSOR_DRAW)
+
+        pos = self.transform_pos(widget_pos)
+        self._freehand_tip = pos
+        points = self._freehand_points
+        if QtCore.QLineF(points[-1], pos).length() * self.scale >= (
+            FREEHAND_SAMPLE_STEP
+        ):
+            points.append(pos)
+        if self._freehand_center_mode:
+            near_start = (
+                QtCore.QLineF(points[0], pos).length() * self.scale
+                <= FREEHAND_SNAP_RADIUS
+            )
+            self._freehand_left_start_zone |= not near_start
+            self._freehand_closed = (
+                near_start
+                and self._freehand_left_start_zone
+                and len(points) >= 3
+            )
+        self.update()
+
+    def _freehand_polyline(self):
+        points = self._freehand_points.copy()
+        if self._freehand_tip != points[-1]:
+            points.append(self._freehand_tip)
+        return points
+
+    def _finish_freehand_selection(self, ev):
+        points = None
+        center_mode = self._freehand_center_mode
+        if (
+            not self._freehand_cancelled
+            and ev.modifiers() & Qt.KeyboardModifier.AltModifier
+        ):
+            self._update_freehand_selection(ev.position())
+            if self._freehand_dragging and (
+                not center_mode or self._freehand_closed
+            ):
+                points = self._freehand_polyline()
+        self._clear_freehand_selection()
+        self.override_cursor(CURSOR_DEFAULT)
+        ev.accept()
+        if points is not None:
+            self._select_freehand_rectangles(points, center_mode)
+
+    @staticmethod
+    def _freehand_lasso_path(points):
+        path = QtGui.QPainterPath()
+        path.addPolygon(QtGui.QPolygonF(points))
+        path.closeSubpath()
+        path.setFillRule(Qt.FillRule.WindingFill)
+        return path
+
+    @staticmethod
+    def _freehand_segment_hits_rect(start, end, rect):
+        # Clip the segment's parameter interval against both axes. Inclusive
+        # bounds keep tangencies and segments running along an edge.
+        lower, upper = 0.0, 1.0
+        for origin, delta, near, far in (
+            (start.x(), end.x() - start.x(), rect.left(), rect.right()),
+            (start.y(), end.y() - start.y(), rect.top(), rect.bottom()),
+        ):
+            if not delta:
+                if not near <= origin <= far:
+                    return False
+                continue
+            entry = (near - origin) / delta
+            exit_ = (far - origin) / delta
+            lower = max(lower, min(entry, exit_))
+            upper = min(upper, max(entry, exit_))
+            if lower > upper:
+                return False
+        return True
+
+    def _select_freehand_rectangles(self, points, center_mode):
+        selected = list(self.selected_shapes)
+        selected_ids = {id(shape) for shape in selected}
+        if center_mode:
+            path = self._freehand_lasso_path(points)
+        else:
+            bounds = QtGui.QPolygonF(points).boundingRect()
+            segments = tuple(pairwise(points))
+
+        for shape in self.shapes:
+            if (
+                shape.shape_type != "rectangle"
+                or id(shape) in selected_ids
+                or len(shape.points) < 2
+                or not self._overlay_visible(shape)
+            ):
+                continue
+            if center_mode:
+                if not path.contains(rectangle_center(shape)):
+                    continue
+            else:
+                rect = shape.bounding_rect()
+                # QRectF.intersects excludes edge-only and zero-height or
+                # zero-width overlap, which must count for a sweep.
+                if (
+                    bounds.right() < rect.left()
+                    or rect.right() < bounds.left()
+                    or bounds.bottom() < rect.top()
+                    or rect.bottom() < bounds.top()
+                    or not any(
+                        self._freehand_segment_hits_rect(start, end, rect)
+                        for start, end in segments
+                    )
+                ):
+                    continue
+            selected.append(shape)
+            selected_ids.add(id(shape))
+
+        if len(selected) > len(self.selected_shapes):
+            self.select_shapes(selected)
+
+    @staticmethod
+    def _make_freehand_pen(color, width):
+        pen = QtGui.QPen(color)
+        pen.setCosmetic(True)
+        pen.setWidthF(width)
+        pen.setCapStyle(Qt.PenCapStyle.RoundCap)
+        pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
+        return pen
+
+    def _paint_freehand_selection(self, painter):
+        if not self._freehand_dragging:
+            return
+        points = self._freehand_polyline()
+        painter.save()
+        painter.setRenderHint(QtGui.QPainter.RenderHint.Antialiasing)
+        painter.setOpacity(1.0)
+        outline_pen = self._make_freehand_pen(
+            QtGui.QColor(255, 255, 255, 210), FREEHAND_OUTLINE_WIDTH
+        )
+        stroke_pen = self._make_freehand_pen(
+            QtGui.QColor("#3399ff"), FREEHAND_LINE_WIDTH
+        )
+        if self._freehand_closed:
+            path = self._freehand_lasso_path(points)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QtGui.QColor(51, 153, 255, 45))
+            painter.drawPath(path)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for pen in (outline_pen, stroke_pen):
+                painter.setPen(pen)
+                painter.drawPath(path)
+        else:
+            polyline = QtGui.QPolygonF(points)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            for pen in (outline_pen, stroke_pen):
+                painter.setPen(pen)
+                painter.drawPolyline(polyline)
+        if self._freehand_center_mode:
+            if self._freehand_closed:
+                ring_pens = (
+                    self._make_freehand_pen(
+                        QtGui.QColor(255, 255, 255, 220),
+                        FREEHAND_RING_OUTLINE_WIDTH,
+                    ),
+                    self._make_freehand_pen(
+                        QtGui.QColor("#3399ff"), FREEHAND_RING_WIDTH
+                    ),
+                )
+            else:
+                ring_pens = (
+                    self._make_freehand_pen(
+                        QtGui.QColor(255, 255, 255, 140),
+                        FREEHAND_LINE_WIDTH + 1.0,
+                    ),
+                    self._make_freehand_pen(
+                        QtGui.QColor(51, 153, 255, 150), 2.0
+                    ),
+                )
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            radius = FREEHAND_SNAP_RADIUS / self.scale
+            for pen in ring_pens:
+                painter.setPen(pen)
+                painter.drawEllipse(points[0], radius, radius)
+        painter.restore()
+
     # QT Overload
     def mouseMoveEvent(self, ev):  # noqa: C901
         """Update line with last point and current coordinates"""
         if self.is_loading:
             return
+        if self._freehand_owns_left_press():
+            if ev.buttons() & Qt.MouseButton.LeftButton:
+                if not ev.modifiers() & Qt.KeyboardModifier.AltModifier:
+                    self._cancel_freehand_selection()
+                elif not self._freehand_cancelled:
+                    self._update_freehand_selection(ev.position())
+                ev.accept()
+                return
+            if not self._freehand_cancelled:
+                # Qt can send a buttonless move just before the left release.
+                ev.accept()
+                return
+            self._pointer_down = False
         if self._point_fit_release_pending:
             # A cancelled fit gesture still owns its left release. Moves made
             # with the button down belong to that gesture and must never reach
@@ -2772,7 +3293,10 @@ class Canvas(
         if (
             self._point_fit_pressed or not ev.buttons()
         ) and self._point_fit_move(pos, ev.modifiers()):
-            if self._rectangle_edge_hover is not None:
+            if (
+                self._rectangle_edge_hover is not None
+                or self._hover_rect_edge is not None
+            ):
                 self._rectangle_edge_cancel()
             ev.accept()
             return
@@ -2780,6 +3304,8 @@ class Canvas(
             ev.accept()
             return
 
+        if ev.buttons():
+            self._hover_rect_edge = None
         if self.is_brush_mode and self.editing():
             self._brush_mouse_move(ev, pos)
             return
@@ -2806,14 +3332,14 @@ class Canvas(
             ev.accept()
             return
 
-        prev_hover_shape = self.h_shape
         self.prev_move_point = pos
-        # CUSTOM-003: schedule instead of painting synchronously.  Branches
-        # below that change geometry request their own repaint, so the event
-        # loop paints the newest state once instead of painting the stale
-        # state first.  Hover-only paths rely on this request to clear the
-        # previous highlight.
-        self.update()
+        if (
+            not self._spotlight_active()
+            or ev.buttons()
+            or self.is_move_editing
+            or self._native_crosshair_enabled()
+        ):
+            self.update()
 
         # Handle auto decode mode
         if (
@@ -3065,6 +3591,37 @@ class Canvas(
 
             return
 
+        self._update_shape_hover(pos, ev.modifiers())
+
+    def _shape_hover_state(self):
+        return (
+            self.h_shape,
+            self.h_vertex,
+            self.h_edge,
+            self.h_cuboid_face,
+            self.h_rotation_shape,
+            self._hover_rect_edge,
+            self._hovered_group_id,
+        )
+
+    def _update_shape_hover(self, pos, modifiers):
+        old_state = self._shape_hover_state()
+        if self._spotlight_active():
+            self._overlap_pointer = QtCore.QPointF(pos)
+        # Resolve an expired cycle with the default order before clearing it.
+        self._apply_shape_hover(pos, modifiers)
+        if self._overlap_cycle_shape is not None and (
+            self._overlap_cycle_shape is not self.h_shape
+            or self._overlap_cycle_at(pos) is None
+        ):
+            self._clear_overlap_cycle()
+        if self._shape_hover_state() != old_state:
+            self.update()
+        if old_state[0] is not self.h_shape:
+            self.shape_hover_changed.emit()
+
+    def _apply_shape_hover(self, pos, modifiers):  # noqa: C901
+        self._hover_rect_edge = None
         self.show_shape.emit(-1, -1, pos)
 
         self._hovered_group_id = None
@@ -3073,8 +3630,6 @@ class Canvas(
         if rotation_handle_shape is not None:
             self._set_rotation_handle_hover(rotation_handle_shape)
             self.vertex_selected.emit(False)
-            if prev_hover_shape != self.h_shape:
-                self.shape_hover_changed.emit()
             return
         if self.h_rotation_shape is not None:
             self.prev_h_rotation_shape = self.h_rotation_shape
@@ -3085,7 +3640,12 @@ class Canvas(
         # - Highlight vertex
         # Update shape/vertex fill and tooltip value accordingly.
         # self.setToolTip(self.tr("Image"))
-        for shape in self._shape_hit_candidates(pos):
+        hits = self._shape_hit_candidates(pos)
+        if hits and modifiers == QtCore.Qt.KeyboardModifier.NoModifier:
+            self._hover_rect_edge = self._preselected_rectangle_edge(
+                hits[0], pos
+            )
+        for shape in hits:
             if self.keypoint_markers.applies(shape):
                 self._set_keypoint_hover(shape)
                 break
@@ -3130,7 +3690,6 @@ class Canvas(
                             % shape.label
                         )
                     self.setStatusTip(self.toolTip())
-                    self.update()
                     break
                 front_path = self.cuboid_face_path(shape, CUBOID_FACE_FRONT)
                 if front_path is not None and front_path.contains(pos):
@@ -3149,7 +3708,6 @@ class Canvas(
                     )
                     self.setStatusTip(self.toolTip())
                     self.override_cursor(CURSOR_GRAB)
-                    self.update()
                     break
                 face_name = self.cuboid_face_hit_test(shape, pos)
                 if face_name and face_name != CUBOID_FACE_FRONT:
@@ -3170,7 +3728,6 @@ class Canvas(
                         % (face_name, shape.label)
                     )
                     self.setStatusTip(self.toolTip())
-                    self.update()
                     break
             # Look for a nearby vertex to highlight. If that fails,
             # check if we happen to be inside a shape.
@@ -3196,7 +3753,6 @@ class Canvas(
                 shape.highlight_vertex(index, shape.MOVE_VERTEX)
                 self.override_cursor(CURSOR_POINT)
                 self._set_shape_hover_tip(shape, vertex=True)
-                self.update()
                 break
             if (
                 index_edge is not None
@@ -3218,9 +3774,13 @@ class Canvas(
                     % shape.label
                 )
                 self.setStatusTip(self.toolTip())
-                self.update()
                 break
-            shape_hit = index_edge is not None
+            preselected_edge = (
+                self._hover_rect_edge[1]
+                if self._hover_rect_edge and self._hover_rect_edge[0] is shape
+                else None
+            )
+            shape_hit = index_edge is not None or preselected_edge is not None
             if shape.shape_type in ["point", "line", "linestrip"]:
                 nearest_index = shape.nearest_vertex(
                     pos, self.epsilon * 3 / self.scale
@@ -3244,18 +3804,19 @@ class Canvas(
                 self.prev_h_cuboid_face = self.h_cuboid_face
                 self.h_cuboid_face = None
                 self._set_shape_hover_tip(shape)
-                self.override_cursor(
-                    CURSOR_DEFAULT if shape.locked else CURSOR_GRAB
-                )
-                # [Feature] Automatically highlight shape when the mouse is moved inside it
-                self.update()
-
-                if shape.shape_type == "rectangle":
-                    p1 = self.h_shape[0]
-                    p2 = self.h_shape[2]
-                    shape_width = int(abs(p2.x() - p1.x()))
-                    shape_height = int(abs(p2.y() - p1.y()))
-                    self.show_shape.emit(shape_height, shape_width, pos)
+                if preselected_edge is not None:
+                    self.override_cursor(
+                        self._rectangle_edge_cursor(preselected_edge)
+                    )
+                else:
+                    self.override_cursor(
+                        CURSOR_DEFAULT if shape.locked else CURSOR_GRAB
+                    )
+                if shape.shape_type == "rectangle" and len(shape.points) >= 2:
+                    rect = shape.bounding_rect()
+                    self.show_shape.emit(
+                        int(rect.height()), int(rect.width()), pos
+                    )
                 elif shape.shape_type == "cuboid" and len(self.h_shape) >= 4:
                     p1 = self.h_shape[0]
                     p2 = self.h_shape[2]
@@ -3274,9 +3835,6 @@ class Canvas(
             self.setToolTip("")
             self.setStatusTip("")
         self.vertex_selected.emit(self.h_vertex is not None)
-
-        if prev_hover_shape != self.h_shape:
-            self.shape_hover_changed.emit()
 
     def _set_shape_hover_tip(self, shape, *, vertex=False):
         if shape.locked:
@@ -3413,8 +3971,10 @@ class Canvas(
     def _begin_left_press(self):
         """Start left-button ownership for a press or double click."""
         self._pointer_down = True
+        self._rectangle_edge_release_pending = False
         self._point_fit_abandon_pending_release()
         self._clear_marquee_selection()
+        self._clear_freehand_selection()
 
     # QT Overload
     def mousePressEvent(self, ev):  # noqa: C901
@@ -3480,6 +4040,10 @@ class Canvas(
                 self._marquee_press_pos = QtCore.QPointF(ev.position())
                 ev.accept()
                 return
+            if self._is_freehand_selection_gesture(ev):
+                self._start_freehand_selection(ev.position(), pos)
+                ev.accept()
+                return
             if self._point_fit_press(pos, ev.modifiers()):
                 self._rectangle_edge_cancel()
                 ev.accept()
@@ -3487,6 +4051,7 @@ class Canvas(
             if self._rectangle_edge_press(pos, ev):
                 ev.accept()
                 return
+            self._hover_rect_edge = None
             if self.is_magic_wand_mode and self.drawing():
                 if self._start_magic_wand(pos, ev.position()):
                     ev.accept()
@@ -3708,25 +4273,31 @@ class Canvas(
             )
             self._prepare_right_click(pos, group_mode)
 
+    def _handle_selection_release(self, ev):
+        if ev.button() != Qt.MouseButton.LeftButton:
+            return False
+        if self._freehand_owns_left_press():
+            self._finish_freehand_selection(ev)
+            return True
+        if self._marquee_cancelled:
+            self._clear_marquee_selection()
+            ev.accept()
+            return True
+        return (
+            self._marquee_start is not None
+            and self._finish_marquee_selection(ev)
+        )
+
     # QT Overload
     def mouseReleaseEvent(self, ev):
         """Mouse release event"""
         self._pointer_down = False
-        if ev.button() == QtCore.Qt.MouseButton.LeftButton:
-            if self._marquee_cancelled:
-                self._clear_marquee_selection()
-                ev.accept()
-                return
-            if self._marquee_start is not None:
-                if self._finish_marquee_selection(ev):
-                    return
-        # The fit owns a cancelled press until its release arrives, so it is
-        # asked first: the release must be consumed even while the next image
-        # is still loading.
+        # Let gestures consume pending releases even during image loading.
         if (
-            self._point_fit_handle_release_event(ev)
-            or self.is_loading
+            self._handle_selection_release(ev)
+            or self._point_fit_handle_release_event(ev)
             or self._rectangle_edge_release_event(ev)
+            or self.is_loading
         ):
             return
         right_click = False
@@ -3848,6 +4419,7 @@ class Canvas(
         if (
             ev.button() == QtCore.Qt.MouseButton.RightButton
             or self._is_pan_gesture(ev)
+            or self._is_freehand_selection_gesture(ev)
             or (
                 ev.button() == QtCore.Qt.MouseButton.LeftButton
                 and self.editing()
@@ -3936,8 +4508,9 @@ class Canvas(
 
     def select_shapes(self, shapes):
         """Select some shapes"""
+        shapes = [shape for shape in shapes if not self.is_dimmed(shape)]
         self._selected_group_id = None
-        self.set_hiding()
+        self.set_hiding(bool(shapes))
         self.selection_changed.emit(shapes)
         self.update()
 
@@ -4041,11 +4614,21 @@ class Canvas(
 
     def _overlay_visible(self, shape) -> bool:
         """Return whether an overlay component may paint for this shape."""
+        return self._shape_display_visible(
+            shape
+        ) and not self._spotlight_dimmed(shape)
+
+    def _shape_display_visible(self, shape) -> bool:
         return bool(shape.visible) and self.is_visible(shape)
 
     def _group_visible_shapes(self, group_shapes):
         """Return visible members for group geometry and hit testing."""
-        return [shape for shape in group_shapes if shape.visible]
+        return [
+            shape
+            for shape in group_shapes
+            if shape.visible
+            and not (self.is_dimmed(shape) or self._spotlight_dimmed(shape))
+        ]
 
     def _group_rect(self, shapes):
         min_x = float("inf")
@@ -4119,7 +4702,11 @@ class Canvas(
     def _active_group_shapes(self):
         if not self.show_groups or self._selected_group_id is None:
             return []
-        shapes = self._group_shapes(self._selected_group_id)
+        shapes = [
+            shape
+            for shape in self._group_shapes(self._selected_group_id)
+            if not self.is_dimmed(shape)
+        ]
         if not shapes:
             return []
         if len(shapes) != len(self.selected_shapes):
@@ -4136,7 +4723,13 @@ class Canvas(
         # copy), so restrict it to the effective editable members.  The formal
         # grouping, the reported count and ordinary canvas behaviour stay
         # untouched.
-        shapes = members
+        spotlight_selection = self._spotlight_selection()
+        shapes = [
+            shape
+            for shape in members
+            if not self.is_dimmed(shape)
+            and (not spotlight_selection or shape in spotlight_selection)
+        ]
         if not shapes:
             return
         self._selected_group_id = group_id
@@ -4169,7 +4762,6 @@ class Canvas(
         self.setToolTip(tooltip)
         self.setStatusTip(tooltip)
         self.override_cursor(CURSOR_DEFAULT if locked else CURSOR_GRAB)
-        self.update()
 
     def calculate_offsets(self, point):
         """Calculate offsets of a point to pixmap borders"""
@@ -4756,6 +5348,9 @@ class Canvas(
         """Deselect all shapes"""
         self._selected_group_id = None
         if self.selected_shapes:
+            if self._spotlight_active():
+                self._rectangle_edge_cancel()
+                self.un_highlight()
             self.set_hiding(False)
             self.selection_changed.emit([])
             self.h_shape_is_selected = False
@@ -4767,10 +5362,19 @@ class Canvas(
         deleted_shapes = []
         if self.selected_shapes:
             for shape in self.selected_shapes:
-                if not shape.locked and shape in self.shapes:
+                if (
+                    not shape.locked
+                    and shape in self.shapes
+                    and not self.is_dimmed(shape)
+                ):
                     self.shapes.remove(shape)
                     deleted_shapes.append(shape)
             if deleted_shapes:
+                if (
+                    self.hover_spotlight_enabled
+                    and self.h_shape in deleted_shapes
+                ):
+                    self.un_highlight()
                 self.store_shapes()
             self.selected_shapes = [
                 shape for shape in self.selected_shapes if shape.locked
@@ -4786,6 +5390,9 @@ class Canvas(
             self.selected_shapes.remove(shape)
         if shape in self.shapes:
             self.shapes.remove(shape)
+            if self.hover_spotlight_enabled and self.h_shape is shape:
+                self._clear_overlap_cycle()
+                self.un_highlight()
         self.store_shapes()
         self.update()
 
@@ -4923,6 +5530,18 @@ class Canvas(
             self.update()
 
     # QT Overload
+    def _paint_dimmed_shapes(self, painter):
+        focus = self._spotlight_focus()
+        if self._hide_backround or not (self.dimmed_shapes or focus):
+            return
+        for shape in self.shapes:
+            if (
+                (self.is_dimmed(shape) or (focus and shape not in focus))
+                and shape.visible
+                and self.visible.get(shape, True)
+            ):
+                shape.paint(painter, dimmed=True)
+
     def paintEvent(self, event):  # noqa: C901
         """Paint event for canvas"""
         if (
@@ -5001,6 +5620,7 @@ class Canvas(
         preview = self._point_fit_preview
         preview_target = preview.target if preview is not None else None
         preview_outline = preview.outline_path if preview is not None else None
+        self._paint_dimmed_shapes(p)
 
         # Draw KIE linking
         if self.show_linking:
@@ -5066,6 +5686,10 @@ class Canvas(
         if self.show_masks:
             for shape in self.shapes:
                 if not self._overlay_visible(shape):
+                    continue
+                if self.rectangle_center_markers.should_hide_box(
+                    shape, self.h_shape
+                ):
                     continue
                 # Shapes under live brush editing render their own overlay.
                 if getattr(shape, "_brush_using_mask", False):
@@ -5169,15 +5793,22 @@ class Canvas(
 
         # Draw committed keypoints once, separately from editing vertices.
         markers = self.keypoint_markers
+        center_markers = self.rectangle_center_markers
         keypoints = []
+        center_rectangles = []
         for shape in self.shapes:
             if markers.applies(shape):
                 if self.keypoint_visible(shape):
                     keypoints.append(shape)
                 continue
-            if (
+            visible = (
                 shape.selected or not self._hide_backround
-            ) and self.is_visible(shape):
+            ) and self._overlay_visible(shape)
+            if visible and center_markers.applies(shape):
+                center_rectangles.append(shape)
+                if center_markers.should_hide_box(shape, self.h_shape):
+                    continue
+            if visible:
                 shape.hovered = shape == self.h_shape
                 shape.fill = (
                     self._fill_drawing
@@ -5199,7 +5830,7 @@ class Canvas(
             if (
                 shape.shape_type == "rotation"
                 and len(shape.points) == 4
-                and self.is_visible(shape)
+                and self._overlay_visible(shape)
             ):
                 d = shape.point_size / shape.scale
                 center = QtCore.QPointF(
@@ -5258,6 +5889,14 @@ class Canvas(
             p,
             keypoints,
             self._keypoint_focus_context() if keypoints else None,
+            self.pixmap,
+            self.compare_pixmap,
+            int(self.split_position * self.pixmap.width()),
+            self.scale,
+        )
+        center_markers.paint(
+            p,
+            center_rectangles,
             self.pixmap,
             self.compare_pixmap,
             int(self.split_position * self.pixmap.width()),
@@ -5702,6 +6341,7 @@ class Canvas(
         self._paint_rectangle_edge(p)
         self._paint_rectangle_size(p)
         self._paint_marquee_selection(p)
+        self._paint_freehand_selection(p)
 
         self._point_fit_preview = None
         p.end()
@@ -5988,7 +6628,9 @@ class Canvas(
             )
             or self._point_fit_locked_target is not None
             or self._rectangle_edge_drag is not None
+            or self._pending_hover_edge is not None
             or self._marquee_start is not None
+            or self._freehand_press_pos is not None
             or self._vertex_erasing
             or self._magic_wand_active
             or self._brush_drawing
@@ -5999,7 +6641,15 @@ class Canvas(
     # QT Overload
     def wheelEvent(self, ev: QWheelEvent):
         """Mouse wheel event"""
-        if self._marquee_start is not None or self._marquee_cancelled:
+        if (
+            self._marquee_start is not None
+            or self._marquee_cancelled
+            or self._freehand_press_pos is not None
+            or (
+                self._freehand_cancelled
+                and ev.buttons() & Qt.MouseButton.LeftButton
+            )
+        ):
             ev.accept()
             return
         mods = ev.modifiers()
@@ -6020,6 +6670,16 @@ class Canvas(
         ctrl = QtCore.Qt.KeyboardModifier.ControlModifier
         shift = QtCore.Qt.KeyboardModifier.ShiftModifier
         no_modifier = QtCore.Qt.KeyboardModifier.NoModifier
+
+        if (
+            mods == alt
+            and delta.y()
+            and self._cycle_overlap(
+                self.transform_pos(ev.position()), 1 if delta.y() > 0 else -1
+            )
+        ):
+            ev.accept()
+            return
 
         if self.is_brush_mode and mods == alt:
             # Resize the brush instead of zooming/scrolling.
@@ -6263,20 +6923,60 @@ class Canvas(
                 break
 
     # QT Overload
+    def event(self, event):
+        """Route overlap keys before QWidget handles Tab traversal."""
+        if (
+            event.type() == QtCore.QEvent.Type.ShortcutOverride
+            and event.key() == Qt.Key.Key_Delete
+            and event.modifiers() == Qt.KeyboardModifier.NoModifier
+            and self._overlap_delete_target() is not None
+        ):
+            event.accept()
+            return True
+        if self.handle_overlap_key(event):
+            event.accept()
+            return True
+        return super().event(event)
+
+    def handle_overlap_key(self, event):
+        """Handle Tab or Delete when an overlap target is available."""
+        if (
+            event.type() != QtCore.QEvent.Type.KeyPress
+            or event.modifiers() != Qt.KeyboardModifier.NoModifier
+        ):
+            return False
+        if event.key() == Qt.Key.Key_Tab:
+            return self._cycle_overlap(self._overlap_pointer, 1)
+        if event.key() == Qt.Key.Key_Delete and not event.isAutoRepeat():
+            return self._delete_overlap_focus()
+        return False
+
     def keyPressEvent(self, ev):  # noqa: C901
         """Key press event"""
         modifiers = ev.modifiers()
         key = ev.key()
+        if self._freehand_press_pos is not None or (
+            self._freehand_cancelled and self._pointer_down
+        ):
+            if key == Qt.Key.Key_Escape:
+                self._cancel_freehand_selection()
+            ev.accept()
+            return
         if self._marquee_start is not None:
             if key == Qt.Key.Key_Escape:
                 self._cancel_marquee_selection()
             ev.accept()
             return
-        if key == Qt.Key.Key_Escape and self._rectangle_edge_drag is not None:
+        if key == Qt.Key.Key_Escape and (
+            self._rectangle_edge_drag is not None
+            or self._pending_hover_edge is not None
+        ):
             self._rectangle_edge_cancel()
             ev.accept()
             return
         if key == QtCore.Qt.Key.Key_Space and not ev.isAutoRepeat():
+            if self._pending_hover_edge is not None:
+                self._rectangle_edge_cancel()
             self._space_pressed = True
             self._clear_space_pan_hover_state()
             if self._space_panning:
@@ -6357,6 +7057,14 @@ class Canvas(
         """Key release event"""
         modifiers = ev.modifiers()
         key = ev.key()
+        if key == Qt.Key.Key_Alt and (
+            self._freehand_alt_captured or self._freehand_owns_left_press()
+        ):
+            if not ev.isAutoRepeat():
+                self._cancel_freehand_selection()
+                self._freehand_alt_captured = False
+            ev.accept()
+            return
         if key == QtCore.Qt.Key.Key_Shift and not ev.isAutoRepeat():
             self._point_fit_end_round(
                 keep_press=self._point_fit_left_press_owned(),
@@ -6434,6 +7142,7 @@ class Canvas(
         self, pixmap: QtGui.QPixmap, clear_shapes: bool = True
     ) -> None:
         """Load pixmap"""
+        self._cancel_freehand_selection()
         self._clear_crosshair_cursor()
         self._rectangle_edge_cancel()
         self._point_fit_cancel_round()
@@ -6442,10 +7151,13 @@ class Canvas(
         self._magic_wand_source = None
         self.pixmap = pixmap
         if clear_shapes:
+            self._reset_overlap_pointer()
             if self.h_shape is not None and self.keypoint_markers.applies(
                 self.h_shape
             ):
                 self._clear_keypoint_hover()
+            elif self.hover_spotlight_enabled:
+                self.un_highlight()
             self.shapes = []
             self.visible.clear()
             self.image_changed.emit()
@@ -6490,12 +7202,16 @@ class Canvas(
 
     def load_shapes(self, shapes, replace=True, record_history=True):
         """Load shapes"""
+        self._reset_overlap_pointer()
         self._cancel_marquee_selection()
+        self._cancel_freehand_selection()
+        self._rectangle_edge_cancel()
         shapes = self._normalize_incoming_shape_ids(shapes, replace)
         self.cancel_brush_mode()
         self._clear_magic_wand_preview()
         if replace:
             self.shapes = list(shapes)
+            self.dimmed_shapes.clear()
         else:
             self.shapes.extend(shapes)
         if record_history:
@@ -6566,7 +7282,9 @@ class Canvas(
 
     def reset_state(self) -> None:
         """Clear shapes and pixmap"""
+        self._reset_overlap_pointer()
         self._cancel_marquee_selection()
+        self._cancel_freehand_selection()
         self._rectangle_edge_cancel()
         self._point_fit_cancel_round()
         self._clear_space_pan_state()
@@ -6576,6 +7294,7 @@ class Canvas(
         self._right_panning = False
         self.restore_cursor()
         self.pixmap = None
+        self.dimmed_shapes.clear()
         self.shapes_backups = []
         self.shapes_redo = []
         self.is_move_editing = False

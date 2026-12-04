@@ -99,6 +99,29 @@ def test_switch_drops_old_objects_and_batches_list_updates(window, tmp_path):
         assert len(widget.canvas.shapes_backups[0]) == count
 
 
+def test_checked_labels_survive_opening_an_image_without_annotations(
+    window, tmp_path
+):
+    widget = window.labeling_widget.view
+    paths = generate_images(tmp_path / "filtered_images", [0, 10], 64)
+    assert widget.load_file(paths[10][0])
+    widget.set_active_label_filters({"object_2", "object_3"})
+    assert widget.load_file(paths[0][0])
+
+    scores = {
+        action.data(): (action.text(), action.isChecked())
+        for action in widget.view_label_filter_menu.actions()
+    }
+    assert scores["object_2"] == ("object_2 (0)", True)
+    assert scores["object_3"] == ("object_3 (0)", True)
+    assert not widget.shape_filter_status.text()
+    assert widget.load_file(paths[10][0])
+    assert {s.label for s in widget.canvas.shapes if widget.canvas.is_visible(s)} == {
+        "object_2", "object_3"
+    }
+    assert len(widget.canvas.dimmed_shapes) == 8
+
+
 def test_loaded_shapes_keep_filter_checkbox_lock_and_undo_behavior(
     window, tmp_path
 ):
@@ -122,10 +145,14 @@ def test_loaded_shapes_keep_filter_checkbox_lock_and_undo_behavior(
     item.setCheckState(QtCore.Qt.CheckState.Checked)
     assert item.shape().visible
     widget.set_label_filter_value("object_2")
-    assert [s.label for s in widget.canvas.shapes if s.visible] == ["object_2"]
+    assert [
+        s.label for s in widget.canvas.shapes if widget.canvas.is_visible(s)
+    ] == ["object_2"]
     widget.set_label_filter_value("")
     widget.set_gid_filter_value("1")
-    assert [s.group_id for s in widget.canvas.shapes if s.visible] == [1] * 5
+    assert [
+        s.group_id for s in widget.canvas.shapes if widget.canvas.is_visible(s)
+    ] == [1] * 5
     widget.set_gid_filter_value("-1")
     assert all(s.visible for s in widget.canvas.shapes)
     widget.toggle_select_all()

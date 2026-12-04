@@ -66,11 +66,26 @@ class MainWindow(QMainWindow):
             f"{__appname__} v{__version__} - {__appdescription__}"
         )
         self._restore_window_geometry()
+        self._restore_companion_on_show = self.settings.value(
+            "info_filter_hub/open", False, type=bool
+        )
+
+    def showEvent(self, event):
+        """Restore the companion after the main window has been laid out."""
+        super().showEvent(event)
+        if self._restore_companion_on_show:
+            self._restore_companion_on_show = False
+            QtCore.QTimer.singleShot(0, self._restore_companion_bar)
+
+    def _restore_companion_bar(self):
+        if self.isVisible():
+            self.labeling_widget.view.detach_to_companion_bar()
 
     def closeEvent(self, event):
         self.labeling_widget.closeEvent(event)
         if not event.isAccepted():
             return
+        self.labeling_widget.view.attach_from_companion_bar(exiting=True)
         if hasattr(self, "update_controller"):
             self.update_controller.prepare_for_close()
         if self._is_wsl_environment:

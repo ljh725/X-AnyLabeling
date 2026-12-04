@@ -44,6 +44,7 @@ def send(
     kind: QtCore.QEvent.Type,
     point: tuple[float, float],
     held: bool = False,
+    modifiers: QtCore.Qt.KeyboardModifier = QtCore.Qt.KeyboardModifier.NoModifier,
 ) -> None:
     """Send a normal left-button event at an image-space point."""
     pos = (QtCore.QPointF(*point) + canvas.offset_to_center()) * canvas.scale
@@ -58,7 +59,7 @@ def send(
         else QtCore.Qt.MouseButton.NoButton
     )
     event = QtGui.QMouseEvent(
-        kind, pos, pos, button, buttons, QtCore.Qt.KeyboardModifier.NoModifier
+        kind, pos, pos, button, buttons, modifiers
     )
     {
         QtCore.QEvent.Type.MouseMove: canvas.mouseMoveEvent,
@@ -84,6 +85,213 @@ def _make_rectangle(label, left, top, right, bottom):
     ]
     shape.close()
     return shape
+
+
+@pytest.fixture
+def unselected_canvas(canvas: Canvas) -> Canvas:
+    """Enable preselection and reflect the widget's selection signal."""
+    canvas.shapes[0].selected = False
+    canvas.selected_shapes = []
+    canvas.set_rectangle_edge_enabled(True)
+
+    def apply_selection(shapes):
+        for shape in canvas.selected_shapes:
+            shape.selected = False
+        canvas.selected_shapes = shapes
+        for shape in shapes:
+            shape.selected = True
+
+    canvas.selection_changed.connect(apply_selection)
+    return canvas
+
+
+@pytest.mark.parametrize(
+    ("point", "edge", "cursor", "other_edge_point"),
+    [
+        ((100, 150), "left", QtCore.Qt.CursorShape.SizeHorCursor, (150, 100)),
+        ((150, 100), "top", QtCore.Qt.CursorShape.SizeVerCursor, (100, 150)),
+    ],
+)
+def test_preselected_edge_highlight(
+    unselected_canvas, point, edge, cursor, other_edge_point
+):
+    canvas = unselected_canvas
+    target = canvas.shapes[0]
+    send(canvas, QtCore.QEvent.Type.MouseMove, point)
+
+    assert canvas._hover_rect_edge == (target, edge)
+    assert canvas.h_shape is target
+    assert canvas.current_cursor() == cursor
+    assert canvas.selected_shapes == []
+    image = QtGui.QImage(300, 300, QtGui.QImage.Format.Format_ARGB32)
+    image.fill(QtGui.QColor("black"))
+    painter = QtGui.QPainter(image)
+    canvas._paint_rectangle_edge(painter)
+    painter.end()
+    assert image.pixelColor(*point) == QtGui.QColor("white")
+    assert image.pixelColor(*other_edge_point) == QtGui.QColor("black")
+
+    send(canvas, QtCore.QEvent.Type.MouseMove, (150, 150))
+    assert canvas._hover_rect_edge is None
+    assert canvas.current_cursor() == QtCore.Qt.CursorShape.OpenHandCursor
+
+
+def test_unselected_rectangle_does_not_capture_from_outside(unselected_canvas):
+    canvas = unselected_canvas
+    point = (99, 150)
+
+    send(canvas, QtCore.QEvent.Type.MouseMove, point)
+    assert canvas.h_shape is None
+    assert canvas._hover_rect_edge is None
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, point)
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, point)
+    assert not canvas.selected_shapes
+
+
+def test_preselected_edge_click_does_not_change_geometry_or_history(
+    unselected_canvas,
+):
+    canvas = unselected_canvas
+    target = canvas.shapes[0]
+    original = bounds(target)
+    undo_count = len(canvas.shapes_backups)
+    moved = []
+    canvas.shape_moved.connect(lambda: moved.append(True))
+
+    send(canvas, QtCore.QEvent.Type.MouseMove, (100, 150))
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, (100, 150))
+    send(canvas, QtCore.QEvent.Type.MouseMove, (102, 152), held=True)
+    assert canvas.selected_shapes == []
+    assert canvas.interaction_in_progress()
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, (102, 152))
+
+    assert canvas.selected_shapes == [target]
+    assert bounds(target) == original
+    assert len(canvas.shapes_backups) == undo_count
+    assert moved == []
+    assert not canvas.interaction_in_progress()
+
+
+@pytest.mark.parametrize("scale", [0.3, 0.5, 1.0, 2.0])
+def test_preselected_edge_drag_uses_screen_dead_zone_and_one_undo(
+    unselected_canvas, scale
+):
+    canvas = unselected_canvas
+    canvas.scale = scale
+    target = canvas.shapes[0]
+    original = bounds(target)
+    undo_count = len(canvas.shapes_backups)
+    moved = []
+    canvas.shape_moved.connect(lambda: moved.append(True))
+    start = (101, 150)
+    end = (101 - 7 / scale, 151)
+
+    send(canvas, QtCore.QEvent.Type.MouseMove, start)
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, start)
+    send(
+        canvas, QtCore.QEvent.Type.MouseMove, (101 - 3 / scale, 150), held=True
+    )
+    assert canvas.selected_shapes == []
+    assert bounds(target) == original
+    send(
+        canvas,
+        QtCore.QEvent.Type.MouseMove,
+        (101 - 3.5 / scale, 150),
+        held=True,
+    )
+    assert canvas.selected_shapes == [target]
+    assert bounds(target) == pytest.approx((100 - 3.5 / scale, 100, 200, 200))
+    send(canvas, QtCore.QEvent.Type.MouseMove, end, held=True)
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, end)
+
+    assert bounds(target) == pytest.approx((100 - 7 / scale, 100, 200, 200))
+    assert len(canvas.shapes_backups) == undo_count + 1
+    assert moved == [True]
+    canvas.restore_shape()
+    assert bounds(canvas.shapes[0]) == original
+
+
+def test_preselected_edge_capture_is_cancelled_on_loading(unselected_canvas):
+    canvas = unselected_canvas
+    original = bounds(canvas.shapes[0])
+    start = (100, 150)
+    send(canvas, QtCore.QEvent.Type.MouseMove, start)
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, start)
+
+    canvas.set_loading(True)
+    canvas.set_loading(False)
+    send(canvas, QtCore.QEvent.Type.MouseMove, (85, 150), held=True)
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, (85, 150))
+
+    assert canvas.selected_shapes == []
+    assert bounds(canvas.shapes[0]) == original
+    assert canvas._hover_rect_edge is None
+    assert not canvas.interaction_in_progress()
+
+
+@pytest.mark.parametrize("delta", [2, 12])
+def test_hovered_edge_in_overlap_selects_or_resizes_only_hovered_box(
+    unselected_canvas, delta
+):
+    canvas = unselected_canvas
+    target = canvas.shapes[0]
+    neighbor = _make_rectangle("neighbor", 150, 100, 242, 200)
+    canvas.load_shapes([target, neighbor])
+    canvas.set_hover_spotlight_enabled(True)
+    original = bounds(target), bounds(neighbor)
+    undo_count = len(canvas.shapes_backups)
+    move = QtCore.QEvent.Type.MouseMove
+
+    send(canvas, move, (125, 150))
+    send(canvas, move, (151, 150))
+    assert canvas.h_shape is target
+    assert canvas._hover_rect_edge is None
+    start = (199, 150)
+    end = (199 + delta, 150)
+    send(canvas, move, start)
+    assert canvas._hover_rect_edge == (target, "right")
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, start)
+    send(canvas, move, end, held=True)
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, end)
+
+    assert canvas.selected_shapes == [target]
+    assert bounds(neighbor) == original[1]
+    if delta == 2:
+        assert bounds(target) == original[0]
+        assert len(canvas.shapes_backups) == undo_count
+    else:
+        assert bounds(target) == (100, 100, 200 + delta, 200)
+        assert len(canvas.shapes_backups) == undo_count + 1
+        canvas.restore_shape()
+        assert tuple(map(bounds, canvas.shapes)) == original
+
+
+@pytest.mark.parametrize(
+    "modifiers",
+    [
+        QtCore.Qt.KeyboardModifier.ControlModifier,
+        QtCore.Qt.KeyboardModifier.ShiftModifier,
+        QtCore.Qt.KeyboardModifier.NoModifier,
+    ],
+)
+def test_preselected_edge_capture_respects_modifiers_and_lock(
+    unselected_canvas, modifiers
+):
+    canvas = unselected_canvas
+    target = canvas.shapes[0]
+    start = (101, 150)
+    send(canvas, QtCore.QEvent.Type.MouseMove, start)
+    assert canvas._hover_rect_edge == (target, "left")
+    target.locked = modifiers == QtCore.Qt.KeyboardModifier.NoModifier
+
+    send(canvas, QtCore.QEvent.Type.MouseButtonPress, start, modifiers=modifiers)
+    assert canvas._pending_hover_edge is None
+    assert canvas._rectangle_edge_drag is None
+    if modifiers == QtCore.Qt.KeyboardModifier.ControlModifier:
+        assert canvas._marquee_start == QtCore.QPointF(*start)
+    send(canvas, QtCore.QEvent.Type.MouseButtonRelease, start, modifiers=modifiers)
+    if target.locked:
+        assert canvas.selected_shapes == [target]
 
 
 @pytest.mark.parametrize(("width", "inset"), [(100, 0), (12, 2)])

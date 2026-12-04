@@ -741,6 +741,10 @@ Review the prompt before generating.</source>
         <translation>群组 %s · %d 个对象</translation>
     </message>
     <message>
+        <source>Overlap focus {current}/{total}: {label}</source>
+        <translation>重叠聚焦 {current}/{total}：{label}</translation>
+    </message>
+    <message>
         <location filename="..\..\views\labeling\widgets\canvas.py" line="3792" />
         <source>Locked %s</source>
         <translation>已锁定：%s</translation>
@@ -3530,6 +3534,38 @@ Continue?</source>
 </context><context>
     <name>LabelingWidget</name>
     <message>
+        <source>Info &amp; Filter Hub</source>
+        <translation>信息与筛选中心</translation>
+    </message>
+    <message>
+        <source>(Unlabeled)</source>
+        <translation>（未命名）</translation>
+    </message>
+    <message>
+        <source>Selected {total}: {details}</source>
+        <translation>已选 {total} 个：{details}</translation>
+    </message>
+    <message>
+        <source>Selected {total} · Categories: {categories}</source>
+        <translation>已选 {total} 个（共 {categories} 类）</translation>
+    </message>
+    <message>
+        <source>… ({categories} classes total)</source>
+        <translation>… 等共 {categories} 类</translation>
+    </message>
+    <message>
+        <source>Rectangle Center Icon Display</source>
+        <translation>矩形中心图标显示</translation>
+    </message>
+    <message>
+        <source>Rectangle Center Display Manager</source>
+        <translation>矩形中心显示管理器</translation>
+    </message>
+    <message>
+        <source>Rectangle Center Legend</source>
+        <translation>矩形中心图例</translation>
+    </message>
+    <message>
         <source>全局标注显示已关闭</source>
         <translation>全局标注显示已关闭</translation>
     </message>
@@ -5354,6 +5390,34 @@ Reset the label as {}.</source>
         <translation>按标签筛选</translation>
     </message>
     <message>
+        <source>Filter Display</source>
+        <translation>筛选显示方式</translation>
+    </message>
+    <message>
+        <source>Hover Spotlight</source>
+        <translation>悬停聚光灯</translation>
+    </message>
+    <message>
+        <source>Dim Unmatched</source>
+        <translation>退隐未匹配对象</translation>
+    </message>
+    <message>
+        <source>Hide Unmatched</source>
+        <translation>隐藏未匹配对象</translation>
+    </message>
+    <message numerus="yes">
+        <source>Dimmed objects: %n</source>
+        <translation><numerusform>已退隐 %n 个对象</numerusform></translation>
+    </message>
+    <message numerus="yes">
+        <source>Filtered-out objects: %n</source>
+        <translation><numerusform>已筛除 %n 个对象</numerusform></translation>
+    </message>
+    <message>
+        <source>New object is visible until you change images.</source>
+        <translation>新建对象将在切换图片前保持可见。</translation>
+    </message>
+    <message>
         <location filename="..\..\views\labeling\label_widget.py" line="5777" />
         <source>Filter by Group ID</source>
         <translation>按组 ID 筛选</translation>
@@ -6359,6 +6423,106 @@ Continue?</source>
 </context><context>
     <name>OverviewDialog</name>
     <message>
+        <source>Jump and Select</source>
+        <translation>跳转并选中</translation>
+    </message>
+    <message>
+        <source>Refresh Current Image</source>
+        <translation>刷新当前图</translation>
+    </message>
+    <message>
+        <source>Batch selection is only available for objects in the same image.</source>
+        <translation>批量选中仅支持同一张图片内的多个对象。</translation>
+    </message>
+    <message>
+        <source>Selected %d objects. Skipped %d changed or deleted objects. Refresh Current Image or rescan.</source>
+        <translation>已选中 %d 个对象，跳过 %d 个已变更或删除的对象。请刷新当前图或重新扫描。</translation>
+    </message>
+    <message>
+        <source>Target objects changed or were deleted. Refresh Current Image or rescan.</source>
+        <translation>目标对象已变更或被删除，请刷新当前图或重新扫描。</translation>
+    </message>
+    <message>
+        <source>The current image is not in this scan.</source>
+        <translation>当前图片不在本次扫描列表范围内。</translation>
+    </message>
+    <message>
+        <source>Save changes to the current image before refreshing statistics.</source>
+        <translation>请先保存当前图片的修改，再刷新统计。</translation>
+    </message>
+    <message>
+        <source>Current image refreshed</source>
+        <translation>当前图片已刷新</translation>
+    </message>
+    <message>
+        <source>Images</source>
+        <translation>图片统计</translation>
+    </message>
+    <message>
+        <source>Labels</source>
+        <translation>类别统计</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>对象明细</translation>
+    </message>
+    <message>
+        <source>Rescan</source>
+        <translation>重新扫描</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>起始序号</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>结束序号</translation>
+    </message>
+    <message>
+        <source>Go</source>
+        <translation>应用范围</translation>
+    </message>
+    <message>
+        <source>Reset Filters</source>
+        <translation>重置筛选</translation>
+    </message>
+    <message>
+        <source>Preparing the file list…</source>
+        <translation>正在准备文件列表…</translation>
+    </message>
+    <message>
+        <source>No images in the current file list</source>
+        <translation>当前文件列表没有图片</translation>
+    </message>
+    <message>
+        <source>Scanning %d/%d (%d%%) · Errors: %d</source>
+        <translation>正在扫描 %d/%d（%d%%） · 异常 %d</translation>
+    </message>
+    <message>
+        <source>Scan cancelled. Rescan to export.</source>
+        <translation>扫描已取消。重新扫描后可导出。</translation>
+    </message>
+    <message>
+        <source>File list or annotation directory changed. Rescan to update.</source>
+        <translation>文件列表或标注目录已变更，请重新扫描。</translation>
+    </message>
+    <message>
+        <source>Incomplete scan: %d unreadable or damaged annotations. Repair them and rescan to export.</source>
+        <translation>统计不完整：%d 个标注文件不可读或已损坏。修复并重新扫描后可导出。</translation>
+    </message>
+    <message>
+        <source>Scan complete: %d images</source>
+        <translation>扫描完成，共 %d 张图片</translation>
+    </message>
+    <message>
+        <source>A complete scan of the current file list is required.</source>
+        <translation>导出需要当前文件列表的完整扫描结果。</translation>
+    </message>
+    <message>
+        <source>Error occurred while exporting annotations statistics file.</source>
+        <translation>导出标注统计文件失败。</translation>
+    </message>
+    <message>
         <location filename="..\..\views\labeling\widgets\overview_dialog.py" line="102" />
         <source>Overview</source>
         <translation>统计总览</translation>
@@ -6407,6 +6571,152 @@ Results have been saved to:
         <location filename="..\..\views\labeling\widgets\overview_dialog.py" line="513" />
         <source>Label</source>
         <translation>标签</translation>
+    </message>
+</context><context>
+    <name>LabelStatsTableModel</name>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Total</source>
+        <translation>总计</translation>
+    </message>
+</context><context>
+    <name>ShapeDetailsTableModel</name>
+    <message>
+        <source>Filename</source>
+        <translation>文件名</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>形状</translation>
+    </message>
+    <message>
+        <source>Linking</source>
+        <translation>关联</translation>
+    </message>
+    <message>
+        <source>Group ID</source>
+        <translation>组号</translation>
+    </message>
+    <message>
+        <source>Difficult</source>
+        <translation>困难对象</translation>
+    </message>
+    <message>
+        <source>Description</source>
+        <translation>描述</translation>
+    </message>
+    <message>
+        <source>Flags</source>
+        <translation>标记</translation>
+    </message>
+    <message>
+        <source>Points</source>
+        <translation>坐标</translation>
+    </message>
+</context><context>
+    <name>ImageFilterBar</name>
+    <message>
+        <source>Search filename</source>
+        <translation>搜索文件名</translation>
+    </message>
+    <message>
+        <source>Any</source>
+        <translation>不限</translation>
+    </message>
+    <message>
+        <source>Empty Images Only</source>
+        <translation>仅看空图</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>形状</translation>
+    </message>
+    <message>
+        <source>Reset Filters</source>
+        <translation>重置筛选</translation>
+    </message>
+    <message>
+        <source>Min Objects</source>
+        <translation>最少对象</translation>
+    </message>
+    <message>
+        <source>Max Objects</source>
+        <translation>最多对象</translation>
+    </message>
+    <message>
+        <source>Categories &gt;</source>
+        <translation>类别数大于</translation>
+    </message>
+</context><context>
+    <name>ObjectFilterBar</name>
+    <message>
+        <source>Search filename or description</source>
+        <translation>搜索文件名或描述</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Type</source>
+        <translation>形状</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
+    <message>
+        <source>Difficult Only</source>
+        <translation>仅困难对象</translation>
+    </message>
+    <message>
+        <source>Not Difficult</source>
+        <translation>非困难对象</translation>
+    </message>
+    <message>
+        <source>Reset Filters</source>
+        <translation>重置筛选</translation>
+    </message>
+    <message>
+        <source>Group ID</source>
+        <translation>组号</translation>
+    </message>
+    <message>
+        <source>Difficult</source>
+        <translation>困难对象</translation>
+    </message>
+    <message>
+        <source>Ungrouped</source>
+        <translation>未分组</translation>
+    </message>
+</context><context>
+    <name>MultiSelectFilterControl</name>
+    <message>
+        <source>Outside Whitelist</source>
+        <translation>白名单外</translation>
+    </message>
+    <message>
+        <source>Include Selected</source>
+        <translation>包含所选</translation>
+    </message>
+    <message>
+        <source>%s: %s (%d)</source>
+        <translation>%s：%s（%d）</translation>
+    </message>
+    <message>
+        <source>(Unlabeled)</source>
+        <translation>（未命名）</translation>
     </message>
 </context><context>
     <name>PPOCRApiSettingsDialog</name>
@@ -12031,6 +12341,252 @@ Response preview:
     <message>
         <source>Right ankle</source>
         <translation>右踝</translation>
+    </message>
+</context>
+<context>
+    <name>FilterBar</name>
+    <message>
+        <source>Dataset Overview</source>
+        <translation>数据集总览</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>标签</translation>
+    </message>
+    <message numerus="yes">
+        <source>Label (%n)</source>
+        <translation><numerusform>标签 (%n)</numerusform></translation>
+    </message>
+    <message>
+        <source>Group ID</source>
+        <translation>组号</translation>
+    </message>
+    <message>
+        <source>Display: Dim</source>
+        <translation>显示: 退隐</translation>
+    </message>
+    <message>
+        <source>Display: Hide</source>
+        <translation>显示: 隐藏</translation>
+    </message>
+    <message>
+        <source>Invert</source>
+        <translation>反选</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清除</translation>
+    </message>
+    <message>
+        <source>Invert Filter Result</source>
+        <translation>反选筛选结果</translation>
+    </message>
+    <message>
+        <source>Clear Filters</source>
+        <translation>清除筛选</translation>
+    </message>
+    <message>
+        <source>Number of columns</source>
+        <translation>列数</translation>
+    </message>
+    <message>
+        <source>1 column</source>
+        <translation>1 列</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n columns</source>
+        <translation><numerusform>%n 列</numerusform></translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>全部</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n selected</source>
+        <translation><numerusform>已选 %n 类</numerusform></translation>
+    </message>
+</context>
+<context>
+    <name>CompanionBarWindow</name>
+    <message>
+        <source>Info &amp; Filter Hub</source>
+        <translation>信息与筛选中心</translation>
+    </message>
+    <message>
+        <source>Objects {objects} · {categories} classes · {groups} groups · Selected {selected}</source>
+        <translation>对象 {objects} · {categories}类 · {groups}组 · 已选 {selected}</translation>
+    </message>
+    <message>
+        <source>Operations</source>
+        <translation>操作</translation>
+    </message>
+    <message>
+        <source>Statistics</source>
+        <translation>统计</translation>
+    </message>
+    <message>
+        <source>Selection Statistics</source>
+        <translation>当前选区统计</translation>
+    </message>
+    <message>
+        <source>No objects selected</source>
+        <translation>未选中对象</translation>
+    </message>
+    <message>
+        <source>Selected {count}</source>
+        <translation>已选 {count} 个</translation>
+    </message>
+</context>
+<context>
+    <name>ImageStatsPanel</name>
+    <message>
+        <source>Image Statistics</source>
+        <translation>单图统计</translation>
+    </message>
+    <message>
+        <source>No objects in current image</source>
+        <translation>当前图片无标注对象</translation>
+    </message>
+    <message>
+        <source>Group ID</source>
+        <translation>组号</translation>
+    </message>
+    <message>
+        <source>Ungrouped</source>
+        <translation>未分组</translation>
+    </message>
+</context>
+<context>
+    <name>ImageStatsTableModel</name>
+    <message>
+        <source>No.</source>
+        <translation>序号</translation>
+    </message>
+    <message>
+        <source>Filename</source>
+        <translation>文件名</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>对象总数</translation>
+    </message>
+    <message>
+        <source>Categories</source>
+        <translation>类别种类数</translation>
+    </message>
+    <message>
+        <source>Shape Types</source>
+        <translation>形状种类数</translation>
+    </message>
+    <message>
+        <source>Groups</source>
+        <translation>组数</translation>
+    </message>
+    <message>
+        <source>Difficult</source>
+        <translation>困难对象数</translation>
+    </message>
+    <message>
+        <source>Label: %s</source>
+        <translation>类别: %s</translation>
+    </message>
+    <message>
+        <source>Type: %s</source>
+        <translation>形状: %s</translation>
+    </message>
+    <message>
+        <source>Category</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Total</source>
+        <translation>总数</translation>
+    </message>
+    <message>
+        <source>Image shape totals</source>
+        <translation>全图形状总计</translation>
+    </message>
+</context>
+<context>
+    <name>RectangleCenterDisplayDialog</name>
+    <message>
+        <source>Rectangle Center Display Manager</source>
+        <translation>矩形中心显示管理器</translation>
+    </message>
+    <message>
+        <source>Icon size (px)</source>
+        <translation>图标尺寸（像素）</translation>
+    </message>
+    <message>
+        <source>Show rectangle outline on hover or selection</source>
+        <translation>悬停或选中时显示矩形轮廓</translation>
+    </message>
+    <message>
+        <source>Label</source>
+        <translation>类别</translation>
+    </message>
+    <message>
+        <source>Symbol</source>
+        <translation>符号</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>颜色</translation>
+    </message>
+    <message>
+        <source>Add preset</source>
+        <translation>添加预设</translation>
+    </message>
+    <message>
+        <source>Remove preset</source>
+        <translation>删除预设</translation>
+    </message>
+    <message>
+        <source>Use label color</source>
+        <translation>跟随类别颜色</translation>
+    </message>
+    <message>
+        <source>Enter #RRGGBB or #RRGGBBAA</source>
+        <translation>输入 #RRGGBB 或 #RRGGBBAA</translation>
+    </message>
+    <message>
+        <source>Choose…</source>
+        <translation>选择…</translation>
+    </message>
+    <message>
+        <source>Choose color</source>
+        <translation>选择颜色</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>保存</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <source>Enter a label for every preset.</source>
+        <translation>请为每条预设填写类别名。</translation>
+    </message>
+    <message>
+        <source>Label '%s' is already used.</source>
+        <translation>类别“%s”已有预设。</translation>
+    </message>
+    <message>
+        <source>Color '%s' must use #RRGGBB or #RRGGBBAA.</source>
+        <translation>颜色“%s”须使用 #RRGGBB 或 #RRGGBBAA 格式。</translation>
+    </message>
+    <message>
+        <source>The rectangle center display settings are invalid.</source>
+        <translation>矩形中心显示设置无效。</translation>
+    </message>
+</context>
+<context>
+    <name>RectangleCenterLegend</name>
+    <message>
+        <source>Rectangle Center Legend</source>
+        <translation>矩形中心图例</translation>
     </message>
 </context>
 </TS>

@@ -20,6 +20,18 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-146 | 信息与筛选中心顶部紧凑两行布局调整 | 已验证，6/6，41 项专项通过，待真实窗口视觉确认 | [实现记录](2026-12-04-compact-hub-header-layout.md) · [OpenSpec 提案](../../openspec/changes/compact-hub-header-layout/proposal.md) · [任务清单](../../openspec/changes/compact-hub-header-layout/tasks.md) |
+| CUSTOM-145 | 数据集统计总览精准跳转选中、批量定位与单图增量刷新 | 已验证，14/14，24 项专项通过，受影响目录零新增失败 | [实现记录](2026-12-03-add-overview-jump-and-selection.md) · [任务清单](../../openspec/changes/add-overview-jump-and-selection/tasks.md) · [验证记录](../../reports/overview_jump_selection_20261203/REPORT.md) |
+| CUSTOM-144 | 数据集统计总览三视角重构、后台可取消扫描与多维异常筛选 | 已验证，17/17，目录回归零新增失败，万图十万对象性能达标 | [实现记录](2026-12-03-upgrade-overview-multiview-filter.md) · [任务清单](../../openspec/changes/upgrade-overview-multiview-filter/tasks.md) · [验证记录](../../reports/overview_multiview_20261203/REPORT.md) |
+| CUSTOM-143 | 信息与筛选中心（Info & Filter Hub）升级（更名、单图统计直筛、选区统计内移与宽窄自适应布局） | 已实现待验证，60 项专项通过，受影响目录零新增失败，待双屏人工验收 | [实现记录](2026-12-03-refactor-info-filter-hub.md) · [任务清单](../../openspec/changes/refactor-info-filter-hub/tasks.md) · [验证记录](../../reports/info_filter_hub_20261203/REPORT.md) · [总体蓝图](../../openspec/2026-12-03-info-filter-hub-and-overview-design.md) |
+| CUSTOM-142 | 将悬停聚光按钮移动到顶部工具栏 | 已验证（专项 23/23 通过，受影响目录回归零新增失败，远端操作待授权） | [实施记录](2026-12-03-move-hover-spotlight-to-top-toolbar.md) |
+| CUSTOM-141 | 四角括号框功能退役 | 已验证（`3dbf74aa`，专项 165 项通过，目录回归零新增失败，远端操作待授权） | [实施记录](2026-12-03-retire-corner-brackets.md) · [任务清单](../../openspec/changes/retire-corner-brackets/tasks.md) |
+| CUSTOM-140 | 自扩展功能图标补齐与顶部工具栏快捷按钮 | 已验证，离屏专项 23/23 通过，用户实测确认通过 | [实施记录](2026-12-02-custom-feature-icons-and-toolbar.md) |
+| CUSTOM-139 | 选中对象类别统计 | 已验证，13 项专项通过，人工核实与 Code Review 通过（`7a81eba3`） | [实施记录](2026-12-02-selection-category-stats.md) |
+| CUSTOM-138 | Alt 自由手绘多选矩形 | 已验证，31 项专项通过，人工实测与 Code Review 通过（`31a0cd7a`） | [实施记录](2026-12-02-alt-freehand-selection.md) |
+| CUSTOM-137 | 矩形框中心点类别图标显示 | 已验证，含显示管理器和类别图例，定向 30 项通过 | [实施记录](2026-12-02-rectangle-center-display.md) |
+| CUSTOM-136 | 多目标视觉降噪与矩形命中预选边优化 | 已验证，原变更 13/13，悬停稳定化修订 5/5 | [实施记录](2026-12-01-dense-visual-inspection.md) · [原变更任务](../../openspec/changes/add-dense-visual-inspection/tasks.md) · [修订任务](../../openspec/changes/stabilize-rectangle-hover-selection/tasks.md) |
+| CUSTOM-135 | 独立工具栏窗口（双屏弹出/归还、多列布局与筛选栏） | 已验证，定向 13 项通过，真实双屏人工验收通过 | [实现记录](2026-12-01-detached-companion-bar.md) · [OpenSpec 提案](../../openspec/changes/add-detached-companion-bar/proposal.md) · [任务清单](../../openspec/changes/add-detached-companion-bar/tasks.md) |
 | CUSTOM-134 | 标签管理器扫描进度与取消 | 已验证，专项通过，标注目录无新增失败 | [定制记录](2026-11-30-label-manager-responsive-init.md) |
 | CUSTOM-133 | 精简标注加载时的 Shape ID 日志 | 已验证，定向 23 项通过 | [定制记录](2026-11-26-shape-id-load-log.md) |
 | CUSTOM-132 | 批量补全标注对象 ID | 已验证，Windows 离屏专项 35 项通过 | [定制记录](2026-11-26-shape-id-batch-manager.md) |

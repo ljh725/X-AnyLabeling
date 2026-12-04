@@ -165,6 +165,7 @@ class TestLabelWidgetAttributes(unittest.TestCase):
             _update_shape_color=Mock(),
             set_dirty=Mock(),
             _refresh_shape_filters=Mock(),
+            _update_selection_stats=Mock(),
             update_attributes=Mock(),
         )
 
@@ -233,6 +234,7 @@ class TestLabelWidgetAttributes(unittest.TestCase):
             tr=lambda text: text,
             set_dirty=Mock(),
             _refresh_shape_filters=Mock(),
+            _update_selection_stats=Mock(),
         )
         widget._resolve_label_attributes = (
             lambda shape, label: LabelingWidget._resolve_label_attributes(

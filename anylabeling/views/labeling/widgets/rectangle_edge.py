@@ -1,4 +1,4 @@
-"""Direct edge dragging for one selected rectangle."""
+"""Hit testing and direct dragging for rectangle edges."""
 
 from __future__ import annotations
 
@@ -9,6 +9,8 @@ from PyQt6 import QtCore, QtGui
 from PyQt6.QtCore import Qt
 
 from ..shape import Shape
+
+HOVER_EDGE_DRAG_THRESHOLD = 3.5
 
 
 @dataclass
@@ -23,7 +25,7 @@ class EdgeDrag:
 
 
 class RectangleEdgeMixin:
-    """Provide transient selected-rectangle edge editing."""
+    """Provide transient rectangle edge editing."""
 
     def set_rectangle_edge_enabled(self, enabled: bool) -> None:
         """Enable edge editing or cancel an in-progress drag on disable."""
@@ -39,7 +41,23 @@ class RectangleEdgeMixin:
         if not self._rectangle_edge_enabled:
             return None
         shape = self._point_fit_selected_rectangle()
-        if shape is None or self.scale <= 0:
+        if shape is None:
+            return None
+        hit = self._rectangle_edge_hit_for_shape(
+            shape, pos, include_handles=True
+        )
+        return (shape, hit[1]) if hit is not None else None
+
+    def _rectangle_edge_hit_for_shape(
+        self, shape: Shape, pos: QtCore.QPointF, *, include_handles=False
+    ) -> tuple[float, str] | None:
+        """Return the edge distance and name without changing canvas state."""
+        if (
+            shape.shape_type != "rectangle"
+            or len(shape.points) != 4
+            or self.scale <= 0
+            or not self._has_valid_pixmap()
+        ):
             return None
         epsilon = self.epsilon / self.scale
         left, top, right, bottom = self._point_fit_shape_box(shape)
@@ -51,14 +69,15 @@ class RectangleEdgeMixin:
             or bottom - top < 1
         ):
             return None
-        for center, radius, edge in self._rectangle_edge_handles(shape):
-            if (
-                math.hypot(pos.x() - center.x(), pos.y() - center.y())
-                <= radius
-            ):
-                return (shape, edge)
-        if shape.nearest_vertex(pos, epsilon) is not None:
-            return None
+        if include_handles:
+            for center, radius, edge in self._rectangle_edge_handles(shape):
+                distance = math.hypot(
+                    pos.x() - center.x(), pos.y() - center.y()
+                )
+                if distance <= radius:
+                    return (distance, edge)
+            if shape.nearest_vertex(pos, epsilon) is not None:
+                return None
         small = min(right - left, bottom - top) * self.scale < 3 * self.epsilon
         x, y = pos.x(), pos.y()
         candidates = []
@@ -108,7 +127,7 @@ class RectangleEdgeMixin:
             distance, tolerance, rel_tol=1e-12, abs_tol=1e-12
         ):
             return None
-        return (shape, edge)
+        return (distance, edge)
 
     def _rectangle_edge_handles(self, shape: Shape) -> list:
         """Expose small-box edge midpoints without covering its centre."""
@@ -134,16 +153,30 @@ class RectangleEdgeMixin:
     def _rectangle_edge_cancel(self) -> None:
         """Restore live geometry and clear the current edge interaction."""
         drag = self._rectangle_edge_drag
-        had_interaction = (
-            drag is not None or self._rectangle_edge_hover is not None
+        captured = drag is not None or self._pending_hover_edge is not None
+        had_hover = (
+            self._rectangle_edge_hover is not None
+            or self._hover_rect_edge is not None
         )
         if drag is not None and drag.changed and drag.shape in self.shapes:
             drag.shape.points = [QtCore.QPointF(p) for p in drag.points]
+        if captured:
+            self._rectangle_edge_release_pending = True
+        self._pending_hover_edge = None
+        self._hover_rect_edge = None
         self._rectangle_edge_drag = None
         self._rectangle_edge_hover = None
-        if had_interaction:
+        if captured or had_hover:
             self.restore_cursor()
             self.update()
+
+    @staticmethod
+    def _rectangle_edge_cursor(edge: str) -> Qt.CursorShape:
+        return (
+            Qt.CursorShape.SizeHorCursor
+            if edge in ("left", "right")
+            else Qt.CursorShape.SizeVerCursor
+        )
 
     def _rectangle_edge_hover_move(self, pos: QtCore.QPointF) -> bool:
         """Update edge highlight when no button gesture is active."""
@@ -155,50 +188,129 @@ class RectangleEdgeMixin:
                 self.restore_cursor()
                 self.update()
             return False
-        cursor = (
-            Qt.CursorShape.SizeHorCursor
-            if hit[1] in ("left", "right")
-            else Qt.CursorShape.SizeVerCursor
-        )
-        self.override_cursor(cursor)
-        self.update()
+        if self._hover_rect_edge is not None:
+            self.un_highlight()
+            self.shape_hover_changed.emit()
+        self.override_cursor(self._rectangle_edge_cursor(hit[1]))
+        if hit != old or not self.hover_spotlight_enabled:
+            self.update()
         return True
+
+    def _can_preselect_rectangle_edge(self, shape: Shape) -> bool:
+        return (
+            self._rectangle_edge_enabled
+            and self.editing()
+            and not self.is_auto_labeling
+            and not self.is_brush_mode
+            and not self.is_magic_wand_mode
+            and not shape.selected
+            and not shape.locked
+            and shape.shape_type == "rectangle"
+            and len(shape.points) == 4
+            and self._shape_display_visible(shape)
+            and not self._hide_backround
+        )
+
+    def _preselected_rectangle_edge(
+        self, shape: Shape, pos: QtCore.QPointF
+    ) -> tuple[Shape, str] | None:
+        if not self._can_preselect_rectangle_edge(shape):
+            return None
+        hit = self._rectangle_edge_hit_for_shape(shape, pos)
+        return (shape, hit[1]) if hit is not None else None
 
     def _rectangle_edge_press(
         self, pos: QtCore.QPointF, event: QtGui.QMouseEvent
     ) -> bool:
-        """Capture a direct edge press without changing selection."""
+        """Capture a selected edge or defer selection on a preselected edge."""
         if event.modifiers() != Qt.KeyboardModifier.NoModifier:
             return False
         hit = self._rectangle_edge_hit(pos)
+        if hit is not None:
+            self._start_rectangle_edge_drag(*hit, pos)
+            return True
+        if (
+            not self._rectangle_edge_enabled
+            or not self.editing()
+            or self.is_move_editing
+            or self._rotation_handle_shape_at(pos) is not None
+        ):
+            return False
+        candidates = self._shape_hit_candidates(pos)
+        if not candidates:
+            return False
+        hit = self._preselected_rectangle_edge(candidates[0], pos)
         if hit is None:
             return False
-        shape, edge = hit
+        self._pending_hover_edge = (*hit, QtCore.QPointF(pos))
+        if self._hover_rect_edge != hit:
+            self._hover_rect_edge = hit
+            self.update()
+        return True
+
+    def _start_rectangle_edge_drag(
+        self, shape: Shape, edge: str, pos: QtCore.QPointF
+    ) -> None:
         self._rectangle_edge_drag = EdgeDrag(
             shape,
             edge,
             QtCore.QPointF(pos),
             [QtCore.QPointF(p) for p in shape.points],
         )
-        self._rectangle_edge_hover = hit
+        self._hover_rect_edge = None
+        self._rectangle_edge_hover = (shape, edge)
         self.update()
-        return True
+
+    def _resolve_pending_hover_edge(
+        self, pos: QtCore.QPointF, *, released: bool = False
+    ) -> None:
+        shape, edge, press = self._pending_hover_edge
+        if (
+            not self._can_preselect_rectangle_edge(shape)
+            or shape not in self.shapes
+        ):
+            self._rectangle_edge_cancel()
+            return
+        delta = pos - press
+        distance = math.hypot(delta.x(), delta.y()) * self.scale
+        start_drag = distance >= HOVER_EDGE_DRAG_THRESHOLD or math.isclose(
+            distance, HOVER_EDGE_DRAG_THRESHOLD, rel_tol=1e-12
+        )
+        if not start_drag and not released:
+            return
+        self._pending_hover_edge = None
+        self._hover_rect_edge = None
+        self.h_shape_is_selected = False
+        self.select_shapes([shape])
+        if start_drag and shape is self._point_fit_selected_rectangle():
+            self._start_rectangle_edge_drag(shape, edge, press)
+            self.override_cursor(self._rectangle_edge_cursor(edge))
+            self._move_rectangle_edge(pos)
 
     def _rectangle_edge_drag_move(
         self, pos: QtCore.QPointF, event: QtGui.QMouseEvent
     ) -> bool:
         """Move the captured edge after the first actual pointer movement."""
+        held = bool(event.buttons() & Qt.MouseButton.LeftButton)
+        if self._rectangle_edge_release_pending and held:
+            return True
+        if self._pending_hover_edge is not None:
+            if held:
+                self._resolve_pending_hover_edge(pos)
+            return True
         drag = self._rectangle_edge_drag
         if drag is None:
             return False
-        if not event.buttons() & Qt.MouseButton.LeftButton:
+        if not held or drag.shape is not self._point_fit_selected_rectangle():
             self._rectangle_edge_cancel()
             return True
-        if drag.shape is not self._point_fit_selected_rectangle():
-            self._rectangle_edge_cancel()
-            return True
+        self._move_rectangle_edge(pos)
+        return True
+
+    def _move_rectangle_edge(self, pos: QtCore.QPointF) -> None:
+        drag = self._rectangle_edge_drag
         if pos == drag.press and not drag.changed:
-            return True
+            return
         original = self._point_fit_shape_box(drag.shape)
         xs, ys = [p.x() for p in drag.points], [p.y() for p in drag.points]
         left, top, right, bottom = min(xs), min(ys), max(xs), max(ys)
@@ -214,7 +326,7 @@ class RectangleEdgeMixin:
             bottom = min(float(max_y), max(bottom + delta.y(), top + 1))
         updated = (left, top, right, bottom)
         if updated == original:
-            return True
+            return
         if not drag.changed:
             current = [shape.to_dict() for shape in self.shapes]
             if (
@@ -231,13 +343,23 @@ class RectangleEdgeMixin:
         ]
         drag.changed = True
         self.repaint()
-        return True
 
     def _rectangle_edge_release_event(self, event: QtGui.QMouseEvent) -> bool:
         """Commit a captured drag as one undo entry on mouse release."""
-        drag = self._rectangle_edge_drag
-        if drag is None or event.button() != Qt.MouseButton.LeftButton:
+        if event.button() != Qt.MouseButton.LeftButton:
             return False
+        pending = self._pending_hover_edge is not None
+        if pending:
+            self._resolve_pending_hover_edge(
+                self.transform_pos(event.position()), released=True
+            )
+        consumed = pending or self._rectangle_edge_release_pending
+        self._rectangle_edge_release_pending = False
+        drag = self._rectangle_edge_drag
+        if drag is None:
+            if consumed:
+                event.accept()
+            return consumed
         original = [(p.x(), p.y()) for p in drag.points]
         changed = (
             drag.changed
@@ -270,10 +392,13 @@ class RectangleEdgeMixin:
                     painter.drawEllipse(center, radius, radius)
                 painter.restore()
         hit = self._rectangle_edge_hover
+        if hit is None and self._hover_rect_edge is not None:
+            if self._can_preselect_rectangle_edge(self._hover_rect_edge[0]):
+                hit = self._hover_rect_edge
         if hit is None:
             return
         shape, edge = hit
-        if shape not in self.shapes:
+        if shape not in self.shapes or not self.keypoint_visible(shape):
             return
         left, top, right, bottom = self._point_fit_shape_box(shape)
         endpoints = {

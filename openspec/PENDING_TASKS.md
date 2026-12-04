@@ -1,9 +1,22 @@
 # OpenSpec 当前状态与历史记录
 
-更新于 2026-11-26。当前 5 个活动目录，合计 42/51，9 项未勾。各源 `tasks.md` 保留实际状态。
+更新于 2026-12-04。当前 18 个活动目录，合计 177/188，11 项未勾。各源 `tasks.md` 保留实际状态。
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
+| [compact-hub-header-layout](changes/compact-hub-header-layout/tasks.md) | 6/6 | 信息与筛选中心顶部收紧为紧凑两行布局（单行筛选工具栏 + 带底色摘要条带），41 项专项通过，`black`/`flake8`/OpenSpec strict 通过，待真实窗口视觉确认。 [CUSTOM-146](../docs/custom_changes/2026-12-04-compact-hub-header-layout.md) |
+| [add-overview-jump-and-selection](changes/add-overview-jump-and-selection/tasks.md) | 14/14 | 批次 3 已验证，24 项专项通过，三个受影响目录回归零新增失败。 [CUSTOM-145](../docs/custom_changes/2026-12-03-add-overview-jump-and-selection.md) · [验证记录](../reports/overview_jump_selection_20261203/REPORT.md) |
+| [upgrade-overview-multiview-filter](changes/upgrade-overview-multiview-filter/tasks.md) | 17/17 | 批次 2 已验证，13 项专项与 43 项相邻回归通过，受影响目录对照起点零新增失败，万图十万对象性能达标。 [CUSTOM-144](../docs/custom_changes/2026-12-03-upgrade-overview-multiview-filter.md) · [验证记录](../reports/overview_multiview_20261203/REPORT.md) |
+| [refactor-info-filter-hub](changes/refactor-info-filter-hub/tasks.md) | 17/18 | 批次 1 已实施，60 项专项通过，三个受影响目录对照起点零新增失败。任务 5.4 待真实窗口和双屏验收及远端操作授权。 [CUSTOM-143](../docs/custom_changes/2026-12-03-refactor-info-filter-hub.md) · [验证记录](../reports/info_filter_hub_20261203/REPORT.md) |
+| [retire-corner-brackets](changes/retire-corner-brackets/tasks.md) | 14/15 | 四角括号框退役已在本地实施并验证（`3dbf74aa`），目录回归零新增失败。任务 5.5 的远端操作待授权。 [CUSTOM-141](../docs/custom_changes/2026-12-03-retire-corner-brackets.md) |
+| [add-selection-category-stats](changes/add-selection-category-stats/tasks.md) | 8/8 | 主窗口及 Companion Bar 选中类别统计已实现（`7a81eba3`），13 项专项、人工核实与 Code Review 均通过，1 项低优先级备忘见 [review-notes](changes/add-selection-category-stats/review-notes-20261202.md)（[CUSTOM-139](../docs/custom_changes/2026-12-02-selection-category-stats.md)） |
+| [add-alt-freehand-selection](changes/add-alt-freehand-selection/tasks.md) | 9/9 | 编辑模式 `Alt + 左键` 双模式自由手绘多选矩形已实现（`31a0cd7a`），31 项专项、人工实测与 Code Review 均通过，2 项低优先级备忘见 [review-notes](changes/add-alt-freehand-selection/review-notes-20261202.md)（[CUSTOM-138](../docs/custom_changes/2026-12-02-alt-freehand-selection.md)） |
+| [add-rectangle-center-display-ui](changes/add-rectangle-center-display-ui/tasks.md) | 9/9 | 矩形中心显示管理器与图标图例面板已实施，定向 30 项（矩形中心 13 + 关键点预设 17）通过，`black` 与 `flake8` 通过（[CUSTOM-137](../docs/custom_changes/2026-12-02-rectangle-center-display.md)） |
+| [stabilize-rectangle-hover-selection](changes/stabilize-rectangle-hover-selection/tasks.md) | 5/5 | 框体命中与交错重叠悬停保持已实现。画布回归和 91 框真实样本轨迹复验通过（[CUSTOM-136](../docs/custom_changes/2026-12-01-dense-visual-inspection.md) 后续修订） |
+| [add-dense-visual-inspection](changes/add-dense-visual-inspection/tasks.md) | 13/13 | 三批代码已实现。两份真实案例当前标注版本通过主窗口视觉验收（[CUSTOM-136](../docs/custom_changes/2026-12-01-dense-visual-inspection.md)） |
+| [add-detached-companion-bar](changes/add-detached-companion-bar/tasks.md) | 12/12 | 独立工具栏已实施、完成 Code Review 修复与 13 项定向复验，真实双屏标题栏拖拽及物理断开人工验收已通过，待归档（[CUSTOM-135](../docs/custom_changes/2026-12-01-detached-companion-bar.md)） |
+| [shape-id-batch-manager](changes/shape-id-batch-manager/tasks.md) | 4/4 | 对象唯一 ID 批量管理已完成 |
+| [label-manager-responsive-init](changes/label-manager-responsive-init/tasks.md) | 7/7 | 标签管理器启动防卡顿与取消已完成 |
 | [configure-inspector-screen-project](changes/configure-inspector-screen-project/tasks.md) | 0/4 | 自 `inspector-rule-templates` 拆出的屏幕四角点项目配置，待核对含角点样本后填写与验证 |
 | [remove-inspector-and-dense-review](changes/remove-inspector-and-dense-review/tasks.md) | 15/15 | 已实施并同步九份增量。Windows 完整范围的 14 个失败项均有基线记录。变更待归档 |
 | [fix-windows-training-stop](changes/fix-windows-training-stop/tasks.md) | 0/5 | 训练停止问题已复现，修复方案待实施 |
