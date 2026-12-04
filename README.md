@@ -105,7 +105,8 @@ xanylabeling
 | --- | --- | --- |
 | **`main`**（默认） | 稳定发布版 | 基于 X-AnyLabeling v4.2.1 的对外可用增强版，推荐直接克隆使用 |
 | **`dev`** | 日常开发主线 | 新扩展功能的日常集成与回归验证分支，稳定后定期合入 `main` |
-| `versions/4.0.0-beta.4` | 历史旧版 | 早期基于 4.0.0-beta.4 的定制版本归档入口 |
+
+> 历史旧版（4.0.0-beta.4）已归档至标签 [`archive/versions/4.0.0-beta.4`](https://github.com/ljh725/X-AnyLabeling/tree/archive/versions/4.0.0-beta.4)。
 
 - 📋 [定制功能台账与验证记录](docs/custom_changes/README.md)
 - 🧭 [GitHub 版本管理操作说明](GitHub操作说明.md)
