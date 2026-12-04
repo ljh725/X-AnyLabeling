@@ -932,3 +932,29 @@ def test_hidden_column_receives_width_when_shown_in_three_column_mode(
     qt_application.processEvents()
     assert bar.columns[0].isVisible()
     assert bar.splitter.sizes()[0] > 0
+
+
+def test_detach_while_dim_filter_active_counts_undimmed_and_disconnects_overview(
+    open_window, qt_application
+):
+    _, view = open_window()
+    for label in ("car", "car", "person"):
+        shape = Shape(label=label, shape_type="rectangle")
+        shape.points = [QtCore.QPointF(0, 0), QtCore.QPointF(10, 10)]
+        view.add_label(shape)
+    view.canvas.load_shapes([item.shape() for item in view.label_list])
+    view.set_shape_filter_mode("dim")
+    view.set_label_filter_value("car")
+    qt_application.processEvents()
+
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    qt_application.processEvents()
+    assert bar.summary.text().startswith("Objects 2/3")
+
+    bar.close()
+    qt_application.processEvents()
+    view.actions.overview.setEnabled(False)
+    view.actions.overview.setEnabled(True)
+    qt_application.processEvents()
+    assert view._companion_bar is None

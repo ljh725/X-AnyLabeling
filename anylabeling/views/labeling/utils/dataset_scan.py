@@ -209,6 +209,15 @@ def _near_coordinates(first, second):
     )
 
 
+def _matches_verified_points(shape, record):
+    signature = compute_points_signature(shape.points)
+    if signature == record.points_signature:
+        return True
+    if shape.shape_type == "rectangle" and len(shape.points) == 4:
+        return _signature(_record_coordinates(record)) == signature
+    return False
+
+
 def match_shapes_in_canvas(records, canvas_shapes):
     """Match by persistent ID, verified index, or unambiguous geometry."""
     records = tuple(records)
@@ -243,8 +252,7 @@ def match_shapes_in_canvas(records, canvas_shapes):
         if (
             id(shape) not in used
             and _shape_kind(shape) == _shape_kind(record)
-            and compute_points_signature(shape.points)
-            == record.points_signature
+            and _matches_verified_points(shape, record)
         ):
             matched[row] = shape
             used.add(id(shape))

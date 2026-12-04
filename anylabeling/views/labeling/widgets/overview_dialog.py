@@ -97,6 +97,9 @@ def export_dataset_snapshot(snapshot, directory):
     return destination
 
 
+_live_exports = set()
+
+
 class _ExportResult(QtCore.QObject):
     done = QtCore.pyqtSignal(object, object)
 
@@ -653,11 +656,20 @@ class OverviewDialog(QtWidgets.QWidget):
         self._exporting = True
         self._sync_buttons()
         task = _ExportTask(snapshot, directory)
-        task.result.done.connect(self._finish_export)
+        result = task.result
+        _live_exports.add(result)
+        queued = QtCore.Qt.ConnectionType.QueuedConnection
+        result.done.connect(
+            lambda *_args, emitter=result: _live_exports.discard(emitter),
+            queued,
+        )
+        result.done.connect(self._finish_export)
         QtCore.QThreadPool.globalInstance().start(task)
 
     @QtCore.pyqtSlot(object, object)
     def _finish_export(self, path, error):
+        if self._state == "closed":
+            return
         self._exporting = False
         self._sync_buttons()
         if error is not None:

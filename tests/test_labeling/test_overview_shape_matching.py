@@ -110,3 +110,11 @@ def test_single_image_refresh_updates_counts_and_error_gate(tmp_path):
         before.with_replaced_image(scan_single_image_record(str(second)))
     with pytest.raises(ValueError, match="index"):
         before.with_replaced_image(scan_single_image_record(str(second), index_1based=3))
+
+
+def test_legacy_two_point_rectangle_matches_verified_index_directly(tmp_path):
+    records = _records(tmp_path, _raw(20), _raw(20))
+    shapes = [_canvas_shape(_raw(20), expand=True) for _ in range(2)]
+    result = match_shapes_in_canvas((records[1],), shapes)
+    assert result.matched_shapes == (shapes[1],)
+    assert result.missing_count == 0

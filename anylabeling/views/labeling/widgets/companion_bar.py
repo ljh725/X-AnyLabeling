@@ -707,6 +707,9 @@ class CompanionBarWindow(QtWidgets.QWidget):
         self._view.window().statusBar().messageChanged.disconnect(
             self.status_bar.showMessage
         )
+        self._view.actions.overview.changed.disconnect(
+            self.filter_bar._sync_overview
+        )
         self._release_canvas_keys()
         view = self._view
         layout = view.right_sidebar_layout

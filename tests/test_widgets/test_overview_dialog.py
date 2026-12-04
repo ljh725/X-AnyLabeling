@@ -279,3 +279,41 @@ def test_overview_chinese_labels(qt_application):
         assert translate("MultiSelectFilterControl", "Outside Whitelist") == "白名单外"
     finally:
         qt_application.removeTranslator(translator)
+
+
+def test_closing_dialog_during_background_export_cleans_up_safely(
+    view, tmp_path, qt_application, monkeypatch
+):
+    paths = _dataset(tmp_path / "dataset")
+    _install_list(view, paths)
+    view.overview()
+    dialog = view._overview_dialog
+    _wait(qt_application, lambda: dialog.export_button.isEnabled())
+    export_dir = tmp_path / "out"
+    export_dir.mkdir()
+    started = Event()
+    release = Event()
+    real_export = overview_dialog.export_dataset_snapshot
+
+    def slow_export(snapshot, directory):
+        started.set()
+        release.wait(4)
+        return real_export(snapshot, directory)
+
+    monkeypatch.setattr(
+        QtWidgets.QFileDialog,
+        "getExistingDirectory",
+        lambda *_args: str(export_dir),
+    )
+    monkeypatch.setattr(overview_dialog, "export_dataset_snapshot", slow_export)
+    try:
+        dialog.export_to_csv()
+        assert started.wait(2)
+        assert overview_dialog._live_exports
+        dialog.close()
+        qt_application.processEvents()
+        release.set()
+        _wait(qt_application, lambda: not overview_dialog._live_exports)
+        assert (export_dir / "export_data.zip").is_file()
+    finally:
+        release.set()

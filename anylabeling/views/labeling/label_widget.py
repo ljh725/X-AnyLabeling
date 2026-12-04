@@ -3462,7 +3462,10 @@ class LabelingWidget(LabelDialog):
         self.companion_bar_action.setChecked(True)
         self.settings.setValue("info_filter_hub/open", True)
         self._hub_visible_count = sum(
-            map(self.canvas.is_visible, self._hub_image_shapes())
+            1
+            for shape in self._hub_image_shapes()
+            if self.canvas.is_visible(shape)
+            and not self.canvas.is_dimmed(shape)
         )
         self._update_selection_stats()
         self._refresh_hub_stats()
