@@ -20,28 +20,28 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
-| CUSTOM-146 | 信息与筛选中心顶部紧凑两行布局调整 | 已验证，6/6，41 项专项通过，待真实窗口视觉确认 | [实现记录](2026-12-04-compact-hub-header-layout.md) · [OpenSpec 提案](../../openspec/changes/compact-hub-header-layout/proposal.md) · [任务清单](../../openspec/changes/compact-hub-header-layout/tasks.md) |
-| CUSTOM-145 | 数据集统计总览精准跳转选中、批量定位与单图增量刷新 | 已验证，14/14，24 项专项通过，受影响目录零新增失败 | [实现记录](2026-12-03-add-overview-jump-and-selection.md) · [任务清单](../../openspec/changes/add-overview-jump-and-selection/tasks.md) · [验证记录](../../reports/overview_jump_selection_20261203/REPORT.md) |
-| CUSTOM-144 | 数据集统计总览三视角重构、后台可取消扫描与多维异常筛选 | 已验证，17/17，目录回归零新增失败，万图十万对象性能达标 | [实现记录](2026-12-03-upgrade-overview-multiview-filter.md) · [任务清单](../../openspec/changes/upgrade-overview-multiview-filter/tasks.md) · [验证记录](../../reports/overview_multiview_20261203/REPORT.md) |
+| CUSTOM-146 | 信息与筛选中心顶部紧凑两行布局调整 | 已验证并归档，6/6，41 项专项通过，待真实窗口视觉确认 | [实现记录](2026-12-04-compact-hub-header-layout.md) · [OpenSpec 归档提案](../../openspec/changes/archive/2026-12-04-compact-hub-header-layout/proposal.md) · [归档任务](../../openspec/changes/archive/2026-12-04-compact-hub-header-layout/tasks.md) |
+| CUSTOM-145 | 数据集统计总览精准跳转选中、批量定位与单图增量刷新 | 已验证并归档，14/14，24 项专项通过，受影响目录零新增失败 | [实现记录](2026-12-03-add-overview-jump-and-selection.md) · [归档任务](../../openspec/changes/archive/2026-12-04-add-overview-jump-and-selection/tasks.md) · [验证记录](../../reports/overview_jump_selection_20261203/REPORT.md) |
+| CUSTOM-144 | 数据集统计总览三视角重构、后台可取消扫描与多维异常筛选 | 已验证并归档，17/17，目录回归零新增失败，万图十万对象性能达标 | [实现记录](2026-12-03-upgrade-overview-multiview-filter.md) · [归档任务](../../openspec/changes/archive/2026-12-04-upgrade-overview-multiview-filter/tasks.md) · [验证记录](../../reports/overview_multiview_20261203/REPORT.md) |
 | CUSTOM-143 | 信息与筛选中心（Info & Filter Hub）升级（更名、单图统计直筛、选区统计内移与宽窄自适应布局） | 已实现待验证，60 项专项通过，受影响目录零新增失败，待双屏人工验收 | [实现记录](2026-12-03-refactor-info-filter-hub.md) · [任务清单](../../openspec/changes/refactor-info-filter-hub/tasks.md) · [验证记录](../../reports/info_filter_hub_20261203/REPORT.md) · [总体蓝图](../../openspec/2026-12-03-info-filter-hub-and-overview-design.md) |
-| CUSTOM-142 | 将悬停聚光按钮移动到顶部工具栏 | 已验证（专项 23/23 通过，受影响目录回归零新增失败，远端操作待授权） | [实施记录](2026-12-03-move-hover-spotlight-to-top-toolbar.md) |
-| CUSTOM-141 | 四角括号框功能退役 | 已验证（`3dbf74aa`，专项 165 项通过，目录回归零新增失败，远端操作待授权） | [实施记录](2026-12-03-retire-corner-brackets.md) · [任务清单](../../openspec/changes/retire-corner-brackets/tasks.md) |
+| CUSTOM-142 | 将悬停聚光按钮移动到顶部工具栏 | 已验证并合入集成分支（专项 23/23 通过，受影响目录回归零新增失败） | [实施记录](2026-12-03-move-hover-spotlight-to-top-toolbar.md) |
+| CUSTOM-141 | 四角括号框功能退役 | 已验证并归档（`3dbf74aa`，15/15，专项 165 项通过，已合入集成分支） | [实施记录](2026-12-03-retire-corner-brackets.md) · [归档任务](../../openspec/changes/archive/2026-12-04-retire-corner-brackets/tasks.md) |
 | CUSTOM-140 | 自扩展功能图标补齐与顶部工具栏快捷按钮 | 已验证，离屏专项 23/23 通过，用户实测确认通过 | [实施记录](2026-12-02-custom-feature-icons-and-toolbar.md) |
-| CUSTOM-139 | 选中对象类别统计 | 已验证，13 项专项通过，人工核实与 Code Review 通过（`7a81eba3`） | [实施记录](2026-12-02-selection-category-stats.md) |
-| CUSTOM-138 | Alt 自由手绘多选矩形 | 已验证，31 项专项通过，人工实测与 Code Review 通过（`31a0cd7a`） | [实施记录](2026-12-02-alt-freehand-selection.md) |
-| CUSTOM-137 | 矩形框中心点类别图标显示 | 已验证，含显示管理器和类别图例，定向 30 项通过 | [实施记录](2026-12-02-rectangle-center-display.md) |
-| CUSTOM-136 | 多目标视觉降噪与矩形命中预选边优化 | 已验证，原变更 13/13，悬停稳定化修订 5/5 | [实施记录](2026-12-01-dense-visual-inspection.md) · [原变更任务](../../openspec/changes/add-dense-visual-inspection/tasks.md) · [修订任务](../../openspec/changes/stabilize-rectangle-hover-selection/tasks.md) |
-| CUSTOM-135 | 独立工具栏窗口（双屏弹出/归还、多列布局与筛选栏） | 已验证，定向 13 项通过，真实双屏人工验收通过 | [实现记录](2026-12-01-detached-companion-bar.md) · [OpenSpec 提案](../../openspec/changes/add-detached-companion-bar/proposal.md) · [任务清单](../../openspec/changes/add-detached-companion-bar/tasks.md) |
-| CUSTOM-134 | 标签管理器扫描进度与取消 | 已验证，专项通过，标注目录无新增失败 | [定制记录](2026-11-30-label-manager-responsive-init.md) |
+| CUSTOM-139 | 选中对象类别统计 | 已验证并归档，13 项专项通过，人工核实与 Code Review 通过（`7a81eba3`） | [实施记录](2026-12-02-selection-category-stats.md) |
+| CUSTOM-138 | Alt 自由手绘多选矩形 | 已验证并归档，31 项专项通过，人工实测与 Code Review 通过（`31a0cd7a`） | [实施记录](2026-12-02-alt-freehand-selection.md) |
+| CUSTOM-137 | 矩形框中心点类别图标显示 | 已验证并归档，含显示管理器和类别图例，定向 30 项通过 | [实施记录](2026-12-02-rectangle-center-display.md) |
+| CUSTOM-136 | 多目标视觉降噪与矩形命中预选边优化 | 已验证并归档，原变更 13/13，悬停稳定化修订 5/5 | [实施记录](2026-12-01-dense-visual-inspection.md) · [原变更归档](../../openspec/changes/archive/2026-12-04-add-dense-visual-inspection/tasks.md) · [修订归档](../../openspec/changes/archive/2026-12-04-stabilize-rectangle-hover-selection/tasks.md) |
+| CUSTOM-135 | 独立工具栏窗口（双屏弹出/归还、多列布局与筛选栏） | 已验证并归档，定向 13 项通过，真实双屏人工验收通过 | [实现记录](2026-12-01-detached-companion-bar.md) · [OpenSpec 归档提案](../../openspec/changes/archive/2026-12-04-add-detached-companion-bar/proposal.md) · [归档任务](../../openspec/changes/archive/2026-12-04-add-detached-companion-bar/tasks.md) |
+| CUSTOM-134 | 标签管理器扫描进度与取消 | 已验证并归档，专项通过，标注目录无新增失败 | [定制记录](2026-11-30-label-manager-responsive-init.md) |
 | CUSTOM-133 | 精简标注加载时的 Shape ID 日志 | 已验证，定向 23 项通过 | [定制记录](2026-11-26-shape-id-load-log.md) |
-| CUSTOM-132 | 批量补全标注对象 ID | 已验证，Windows 离屏专项 35 项通过 | [定制记录](2026-11-26-shape-id-batch-manager.md) |
+| CUSTOM-132 | 批量补全标注对象 ID | 已验证并归档，Windows 离屏专项 35 项通过 | [定制记录](2026-11-26-shape-id-batch-manager.md) |
 | CUSTOM-131 | Inspector 检查规则分组与问题处理 | 已验证，课堂真实验收、共享盘扫描性能与批次留存已验证，OpenSpec 已归档；屏幕四角点配置已拆出至 [configure-inspector-screen-project](../../openspec/changes/configure-inspector-screen-project/proposal.md) | [技术文档](2026-11-23-inspector-rule-grouping.md) · [OpenSpec 归档任务](../../openspec/changes/archive/2026-11-26-inspector-rule-templates/tasks.md) |
 | CUSTOM-130 | 重叠矩形的拖边优先级 | 自动化与真实窗口实测通过，已合入本地集成分支并归档 | [定制记录](2026-11-19-rectangle-edge-selection-priority.md) · [OpenSpec 归档任务](../../openspec/changes/archive/2026-11-23-prioritize-selected-rectangle-edge/tasks.md) |
 | CUSTOM-128 | 修正成本统计浮动窗口 | 定向回归和 Windows 原生启动验证通过。支持手动刷新和关窗继续记录 | [定制记录](2026-11-18-correction-metrics-floating-window.md) |
 | CUSTOM-127 | Windows 空窗口打开修正成本统计崩溃 | 已修复。Windows 原生启动复验与 336 项自动化回归通过 | [定制记录](2026-11-18-fix-correction-metrics-windows-startup.md) |
-| CUSTOM-126 | 退役 Inspector 和 Dense Review | 已验证退役和旧数据兼容。Windows 全量保留既有失败 | [定制记录](2026-11-18-remove-inspector-and-dense-review.md) · [任务](../../openspec/changes/remove-inspector-and-dense-review/tasks.md) |
-| CUSTOM-125 | 维护基线规格校正与 Windows 训练停止复核 | 规格和链接已验证。训练停止延迟已确认，修复另立变更 | [定制记录](2026-11-18-stabilize-maintenance-baseline.md) |
-| CUSTOM-124 | 维护基线整理与 agent 执行交接 | 维护整理 18/18 已实施验证；完整回归 20 失败，候选未稳定，原验收缺口保留 | [说明](2026-11-17-maintenance-baseline-plan.md) · [执行入口](../../openspec/changes/organize-maintenance-baseline/HANDOFF.md) |
+| CUSTOM-126 | 退役 Inspector 和 Dense Review | 已验证并归档。Windows 全量保留既有失败 | [定制记录](2026-11-18-remove-inspector-and-dense-review.md) · [归档任务](../../openspec/changes/archive/2026-12-04-remove-inspector-and-dense-review/tasks.md) |
+| CUSTOM-125 | 维护基线规格校正与 Windows 训练停止复核 | 已归档。训练停止延迟已确认，修复另立变更 | [定制记录](2026-11-18-stabilize-maintenance-baseline.md) |
+| CUSTOM-124 | 维护基线整理与 agent 执行交接 | 已归档，维护整理 18/18 已实施验证；完整回归 20 失败，候选未稳定，原验收缺口保留 | [说明](2026-11-17-maintenance-baseline-plan.md) · [归档执行入口](../../openspec/changes/archive/2026-12-04-organize-maintenance-baseline/HANDOFF.md) |
 | CUSTOM-001 | 统计总览、标签管理器后台扫描与进度反馈 | 方案，未实施；11-02 已完成真实共享盘诊断 | [修改方案](2026-10-29-dataset-scan-progress.md) · [实测与代码分类](../../reports/tool_scan_diagnosis_20261102/REPORT.md) |
 | CUSTOM-002 | 分阶段标注加载、搜索与审核一致性 | 已有实现，历史验证见报告 | [实现归档](2026-10-30-staged-loading.md) |
 | CUSTOM-003 | 大数据集拖动响应优化 | 已实施，历史回归与用户体验确认见修复记录 | [修复记录](2026-10-30-canvas-dragging.md) |
