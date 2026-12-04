@@ -12351,11 +12351,31 @@ Response preview:
     </message>
     <message>
         <source>Label</source>
-        <translation>类别</translation>
+        <translation>标签</translation>
+    </message>
+    <message numerus="yes">
+        <source>Label (%n)</source>
+        <translation><numerusform>标签 (%n)</numerusform></translation>
     </message>
     <message>
         <source>Group ID</source>
         <translation>组号</translation>
+    </message>
+    <message>
+        <source>Display: Dim</source>
+        <translation>显示: 退隐</translation>
+    </message>
+    <message>
+        <source>Display: Hide</source>
+        <translation>显示: 隐藏</translation>
+    </message>
+    <message>
+        <source>Invert</source>
+        <translation>反选</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>清除</translation>
     </message>
     <message>
         <source>Invert Filter Result</source>

@@ -958,3 +958,49 @@ def test_detach_while_dim_filter_active_counts_undimmed_and_disconnects_overview
     view.actions.overview.setEnabled(True)
     qt_application.processEvents()
     assert view._companion_bar is None
+
+
+def test_hub_header_uses_compact_two_row_layout_and_icon(
+    open_window, qt_application
+):
+    _, view = open_window()
+    for label, gid in (("car", 1), ("person", 2)):
+        shape = Shape(label=label, shape_type="rectangle", group_id=gid)
+        shape.points = [QtCore.QPointF(0, 0), QtCore.QPointF(10, 10)]
+        view.add_label(shape)
+    view.canvas.load_shapes([item.shape() for item in view.label_list])
+    view.set_label_filter_value("car")
+
+    view.detach_to_companion_bar()
+    bar = view._companion_bar
+    bar.resize(1150, 720)
+    qt_application.processEvents()
+
+    filters = bar.filter_bar
+    controls = (
+        filters.label,
+        filters.group_id,
+        filters.mode,
+        filters.invert,
+        filters.clear,
+        filters.columns,
+        filters.overview,
+    )
+    centers_y = [
+        c.mapTo(bar, c.rect().center()).y() for c in controls
+    ]
+    assert max(centers_y) - min(centers_y) <= 4
+    left_edges = [c.mapTo(bar, QtCore.QPoint(0, 0)).x() for c in controls]
+    assert left_edges == sorted(left_edges)
+    assert not filters.overview.icon().isNull()
+
+    summary_y = bar.summary.mapTo(bar, bar.summary.rect().center()).y()
+    status_y = filters.filter_status.mapTo(
+        bar, filters.filter_status.rect().center()
+    ).y()
+    assert abs(summary_y - status_y) <= 4
+    assert summary_y > max(centers_y)
+    assert filters.filter_status.isVisible()
+    assert filters.filter_status.mapTo(bar, QtCore.QPoint(0, 0)).x() > (
+        bar.summary.mapTo(bar, QtCore.QPoint(0, 0)).x()
+    )

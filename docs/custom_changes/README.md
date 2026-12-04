@@ -20,6 +20,7 @@
 
 | 编号 | 功能 | 状态 | 记录 |
 | --- | --- | --- | --- |
+| CUSTOM-146 | 信息与筛选中心顶部紧凑两行布局调整 | 已验证，6/6，41 项专项通过，待真实窗口视觉确认 | [实现记录](2026-12-04-compact-hub-header-layout.md) · [OpenSpec 提案](../../openspec/changes/compact-hub-header-layout/proposal.md) · [任务清单](../../openspec/changes/compact-hub-header-layout/tasks.md) |
 | CUSTOM-145 | 数据集统计总览精准跳转选中、批量定位与单图增量刷新 | 已验证，14/14，24 项专项通过，受影响目录零新增失败 | [实现记录](2026-12-03-add-overview-jump-and-selection.md) · [任务清单](../../openspec/changes/add-overview-jump-and-selection/tasks.md) · [验证记录](../../reports/overview_jump_selection_20261203/REPORT.md) |
 | CUSTOM-144 | 数据集统计总览三视角重构、后台可取消扫描与多维异常筛选 | 已验证，17/17，目录回归零新增失败，万图十万对象性能达标 | [实现记录](2026-12-03-upgrade-overview-multiview-filter.md) · [任务清单](../../openspec/changes/upgrade-overview-multiview-filter/tasks.md) · [验证记录](../../reports/overview_multiview_20261203/REPORT.md) |
 | CUSTOM-143 | 信息与筛选中心（Info & Filter Hub）升级（更名、单图统计直筛、选区统计内移与宽窄自适应布局） | 已实现待验证，60 项专项通过，受影响目录零新增失败，待双屏人工验收 | [实现记录](2026-12-03-refactor-info-filter-hub.md) · [任务清单](../../openspec/changes/refactor-info-filter-hub/tasks.md) · [验证记录](../../reports/info_filter_hub_20261203/REPORT.md) · [总体蓝图](../../openspec/2026-12-03-info-filter-hub-and-overview-design.md) |

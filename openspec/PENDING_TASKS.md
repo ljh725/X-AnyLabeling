@@ -1,9 +1,10 @@
 # OpenSpec 当前状态与历史记录
 
-更新于 2026-12-03。当前 17 个活动目录，合计 123/182，59 项未勾。各源 `tasks.md` 保留实际状态。
+更新于 2026-12-04。当前 18 个活动目录，合计 177/188，11 项未勾。各源 `tasks.md` 保留实际状态。
 
 | 当前变更（源清单） | 勾选 / 总数 | 实际状态 |
 | --- | ---: | --- |
+| [compact-hub-header-layout](changes/compact-hub-header-layout/tasks.md) | 6/6 | 信息与筛选中心顶部收紧为紧凑两行布局（单行筛选工具栏 + 带底色摘要条带），41 项专项通过，`black`/`flake8`/OpenSpec strict 通过，待真实窗口视觉确认。 [CUSTOM-146](../docs/custom_changes/2026-12-04-compact-hub-header-layout.md) |
 | [add-overview-jump-and-selection](changes/add-overview-jump-and-selection/tasks.md) | 14/14 | 批次 3 已验证，24 项专项通过，三个受影响目录回归零新增失败。 [CUSTOM-145](../docs/custom_changes/2026-12-03-add-overview-jump-and-selection.md) · [验证记录](../reports/overview_jump_selection_20261203/REPORT.md) |
 | [upgrade-overview-multiview-filter](changes/upgrade-overview-multiview-filter/tasks.md) | 17/17 | 批次 2 已验证，13 项专项与 43 项相邻回归通过，受影响目录对照起点零新增失败，万图十万对象性能达标。 [CUSTOM-144](../docs/custom_changes/2026-12-03-upgrade-overview-multiview-filter.md) · [验证记录](../reports/overview_multiview_20261203/REPORT.md) |
 | [refactor-info-filter-hub](changes/refactor-info-filter-hub/tasks.md) | 17/18 | 批次 1 已实施，60 项专项通过，三个受影响目录对照起点零新增失败。任务 5.4 待真实窗口和双屏验收及远端操作授权。 [CUSTOM-143](../docs/custom_changes/2026-12-03-refactor-info-filter-hub.md) · [验证记录](../reports/info_filter_hub_20261203/REPORT.md) |

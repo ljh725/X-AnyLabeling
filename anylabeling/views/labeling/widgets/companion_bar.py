@@ -103,68 +103,60 @@ def _move_panel(panel, layout):
 
 
 class FilterBar(QtWidgets.QWidget):
-    """Expose the labeling view's filter state and companion layout selector."""
+    """Expose the labeling view's filter state in a single compact row."""
 
     def __init__(self, view, parent):
         super().__init__(parent)
         self._view = view
+        self._mode_titles = {}
+        compact = (
+            QtWidgets.QSizePolicy.Policy.Maximum,
+            QtWidgets.QSizePolicy.Policy.Fixed,
+        )
+        adjust_policy = (
+            QtWidgets.QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
+        )
+
         self.label = QtWidgets.QToolButton()
         self.label.setPopupMode(
             QtWidgets.QToolButton.ToolButtonPopupMode.InstantPopup
         )
         self.label.setMenu(view.create_label_filter_menu(self.label))
-        self.label.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Expanding,
-            QtWidgets.QSizePolicy.Policy.Fixed,
-        )
+        self.label.setSizePolicy(*compact)
+        self.label.setAccessibleName(self.tr("Label"))
+
         self.group_id = QtWidgets.QComboBox()
+        self.group_id.setAccessibleName(self.tr("Group ID"))
+        self.group_id.setSizePolicy(*compact)
+        self.group_id.setMinimumContentsLength(6)
+        self.group_id.setSizeAdjustPolicy(adjust_policy)
+
         self.mode = QtWidgets.QComboBox()
         self.mode.setAccessibleName(view.tr("Filter Display"))
+        self.mode.setSizePolicy(*compact)
+        self.mode.setMinimumContentsLength(8)
+        self.mode.setSizeAdjustPolicy(adjust_policy)
+        short_modes = {
+            "dim": self.tr("Display: Dim"),
+            "hide": self.tr("Display: Hide"),
+        }
         for mode, title in view.shape_filter_modes():
-            self.mode.addItem(title, mode)
-        self.invert = QtWidgets.QCheckBox(self.tr("Invert Filter Result"))
-        self.clear = QtWidgets.QPushButton(self.tr("Clear Filters"))
-        self.overview = QtWidgets.QPushButton(self.tr("Dataset Overview"))
-        self.overview.clicked.connect(view.actions.overview.trigger)
-        view.actions.overview.changed.connect(self._sync_overview)
-        self._sync_overview()
-        self.filter_status = QtWidgets.QLabel()
-        self.filter_status.setSizePolicy(
-            QtWidgets.QSizePolicy.Policy.Ignored,
-            QtWidgets.QSizePolicy.Policy.Preferred,
-        )
+            self._mode_titles[mode] = title
+            self.mode.addItem(short_modes.get(mode, title), mode)
+            self.mode.setItemData(
+                self.mode.count() - 1, title, Qt.ItemDataRole.ToolTipRole
+            )
+
+        self.invert = QtWidgets.QCheckBox(self.tr("Invert"))
+        self.invert.setToolTip(self.tr("Invert Filter Result"))
+        self.clear = QtWidgets.QPushButton(self.tr("Clear"))
+        self.clear.setToolTip(self.tr("Clear Filters"))
+
         self.columns = QtWidgets.QComboBox()
         self.columns.setAccessibleName(self.tr("Number of columns"))
-
-        layout = QtWidgets.QGridLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        adjust_policy = QtWidgets.QComboBox.SizeAdjustPolicy
-        for column, (title, control) in enumerate(
-            (
-                (self.tr("Label"), self.label),
-                (self.tr("Group ID"), self.group_id),
-            )
-        ):
-            caption = QtWidgets.QLabel(title)
-            caption.setBuddy(control)
-            control.setAccessibleName(title)
-            layout.addWidget(caption, 0, column * 2)
-            layout.addWidget(control, 0, column * 2 + 1)
-            layout.setColumnStretch(column * 2 + 1, 1)
-        self.group_id.setMinimumContentsLength(6)
-        self.group_id.setSizeAdjustPolicy(
-            adjust_policy.AdjustToMinimumContentsLengthWithIcon
-        )
-        buttons = QtWidgets.QHBoxLayout()
-        buttons.addWidget(self.invert)
-        buttons.addWidget(self.clear)
-        buttons.addStretch(1)
-        layout.addLayout(buttons, 1, 0, 1, 5)
-        layout.addWidget(self.mode, 2, 0, 1, 2)
-        layout.addWidget(self.filter_status, 2, 2, 1, 2)
-        layout.addWidget(self.columns, 2, 4)
-        layout.addWidget(self.overview, 0, 4)
-
+        self.columns.setSizePolicy(*compact)
+        self.columns.setMinimumContentsLength(5)
+        self.columns.setSizeAdjustPolicy(adjust_policy)
         for count in _PANEL_COLUMNS:
             self.columns.addItem(
                 (
@@ -174,6 +166,36 @@ class FilterBar(QtWidgets.QWidget):
                 ),
                 count,
             )
+
+        self.overview = QtWidgets.QPushButton(self.tr("Dataset Overview"))
+        self.overview.setIcon(view.actions.overview.icon())
+        self.overview.setToolTip(view.actions.overview.toolTip())
+        self.overview.clicked.connect(view.actions.overview.trigger)
+        view.actions.overview.changed.connect(self._sync_overview)
+        self._sync_overview()
+
+        self.filter_status = QtWidgets.QLabel()
+        self.filter_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.filter_status.setSizePolicy(
+            QtWidgets.QSizePolicy.Policy.Maximum,
+            QtWidgets.QSizePolicy.Policy.Preferred,
+        )
+
+        layout = QtWidgets.QHBoxLayout(self)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(6)
+        for control in (
+            self.label,
+            self.group_id,
+            self.mode,
+            self.invert,
+            self.clear,
+        ):
+            layout.addWidget(control)
+        layout.addStretch(1)
+        layout.addWidget(self.columns)
+        layout.addWidget(self.overview)
+
         self.group_id.activated.connect(
             lambda index: view.set_gid_filter_value(
                 self.group_id.itemData(index)
@@ -186,6 +208,11 @@ class FilterBar(QtWidgets.QWidget):
         self.clear.clicked.connect(view.clear_shape_filters)
         self.sync()
 
+    def minimumSizeHint(self):
+        """Allow compact windows to shrink below the wide-bar width."""
+        hint = super().minimumSizeHint()
+        return QtCore.QSize(0, hint.height())
+
     def _sync_overview(self):
         self.overview.setEnabled(self._view.actions.overview.isEnabled())
 
@@ -195,6 +222,11 @@ class FilterBar(QtWidgets.QWidget):
         view._populate_label_filter_menu(self.label.menu())
         label_count = len(view._active_label_filters)
         self.label.setText(
+            self.tr("Label (%n)", None, label_count)
+            if label_count
+            else self.tr("Label")
+        )
+        self.label.setToolTip(
             self.tr("%n selected", None, label_count)
             if label_count
             else self.tr("All")
@@ -205,15 +237,22 @@ class FilterBar(QtWidgets.QWidget):
         with QtCore.QSignalBlocker(combo):
             if values != [combo.itemData(i) for i in range(combo.count())]:
                 combo.clear()
+                group_prefix = self.tr("Group ID")
                 for value in values:
-                    combo.addItem(
-                        self.tr("All") if value == "-1" else value, value
+                    caption = (
+                        group_prefix
+                        if value == "-1"
+                        else f"{group_prefix} #{value}"
                     )
+                    combo.addItem(caption, value)
             combo.setCurrentIndex(combo.findData(source.currentText() or "-1"))
         with QtCore.QSignalBlocker(self.mode):
             self.mode.setCurrentIndex(
                 self.mode.findData(view._shape_filter_mode)
             )
+        self.mode.setToolTip(
+            self._mode_titles.get(view._shape_filter_mode, "")
+        )
         status = view.shape_filter_status.text()
         self.filter_status.setText(status)
         self.filter_status.setToolTip(status)
@@ -475,12 +514,26 @@ class CompanionBarWindow(QtWidgets.QWidget):
             self._active_tab = 0
 
         self.filter_bar = FilterBar(view, self)
+        self.summary_bar = QtWidgets.QFrame(self)
+        self.summary_bar.setObjectName("hubSummaryBar")
+        self.summary_bar.setStyleSheet(
+            "#hubSummaryBar {"
+            " background-color: rgba(128, 128, 128, 26);"
+            " border: 1px solid rgba(128, 128, 128, 45);"
+            " border-radius: 4px;"
+            "}"
+        )
         self.summary = QtWidgets.QLabel()
         self.summary.setTextFormat(Qt.TextFormat.PlainText)
         self.summary.setSizePolicy(
             QtWidgets.QSizePolicy.Policy.Ignored,
             QtWidgets.QSizePolicy.Policy.Preferred,
         )
+        summary_layout = QtWidgets.QHBoxLayout(self.summary_bar)
+        summary_layout.setContentsMargins(8, 4, 8, 4)
+        summary_layout.setSpacing(8)
+        summary_layout.addWidget(self.summary, 1)
+        summary_layout.addWidget(self.filter_bar.filter_status)
         self._image_stats = None
         self._selected_count = 0
         self.splitter = QtWidgets.QSplitter(Qt.Orientation.Horizontal)
@@ -528,8 +581,9 @@ class CompanionBarWindow(QtWidgets.QWidget):
         main.statusBar().messageChanged.connect(self.status_bar.showMessage)
 
         layout = QtWidgets.QVBoxLayout(self)
+        layout.setSpacing(6)
         layout.addWidget(self.filter_bar)
-        layout.addWidget(self.summary)
+        layout.addWidget(self.summary_bar)
         layout.addWidget(self._content, 1)
         layout.addWidget(self.status_bar)
 
